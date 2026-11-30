@@ -1,18 +1,19 @@
 {
   "source": "tossinvest.com web bundles (www + service)",
-  "build_id": "5k-9eJxWhwD2QmEbdsUpd",
+  "build_id": "zMtsAheUIMoXTqjuPUuHq",
   "build_ids": [
-    "5k-9eJxWhwD2QmEbdsUpd",
-    "IItTiuFKyPGqI7tiPt5D7"
+    "WfYOMWZD9yjBFWpdUzuo7",
+    "iPxN7CCc8VSUsE9ymOGzL",
+    "zMtsAheUIMoXTqjuPUuHq"
   ],
-  "chunk_count": 573,
-  "total": 2060,
+  "chunk_count": 579,
+  "total": 2064,
   "counts": {
     "implemented": 190,
-    "candidate": 816,
-    "excluded": 1054,
+    "candidate": 818,
+    "excluded": 1056,
     "candidate_next": 3,
-    "meaningful": 1006
+    "meaningful": 1008
   },
   "overrides": {
     "/api/v1/openapi/client/allowed-ips": {
@@ -3082,6 +3083,12 @@
       "method": "POST",
       "host": "wts-cert-api",
       "first_seen": "2026-11-23"
+    },
+    "/api/v1/company-events/ipo-lounge/{loungeKey}/share-status": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "first_seen": "2026-11-30"
     },
     "/api/v1/company-events/ipo-lounge/{loungeKey}/stock": {
       "status": "candidate",
@@ -7718,6 +7725,20 @@
       "host": "wts-cert-api",
       "first_seen": "2026-08-24"
     },
+    "/api/v1/promotion/dividend-schedule/daily/{date}": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "first_seen": "2026-11-30"
+    },
+    "/api/v1/promotion/dividend-schedule/monthly/{yearMonth}": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "first_seen": "2026-11-30"
+    },
     "/api/v1/promotion/fractional-buy/orders/none": {
       "status": "excluded",
       "note": "marketing/promotion",
@@ -11041,6 +11062,10 @@
       "method": "GET",
       "host": "wts-cert-api",
       "first_seen": "2026-09-21"
+    },
+    "/api/v1/trading/settings/openapi-order-block": {
+      "status": "candidate",
+      "first_seen": "2026-11-30"
     },
     "/api/v1/trading/settings/simple-trade": {
       "status": "implemented",
@@ -16423,10 +16448,11 @@
     "paper-trading-us-options": {
       "lifecycle": "rolling_out",
       "stability": "experimental",
-      "checked_at": "2026-11-23",
+      "checked_at": "2026-11-30",
       "active_build_ids": [
-        "5k-9eJxWhwD2QmEbdsUpd",
-        "IItTiuFKyPGqI7tiPt5D7"
+        "WfYOMWZD9yjBFWpdUzuo7",
+        "iPxN7CCc8VSUsE9ymOGzL",
+        "zMtsAheUIMoXTqjuPUuHq"
       ],
       "bundle_markers": {
         "option.paper.wts.open": true
@@ -16533,5 +16559,5 @@
       ]
     }
   },
-  "updated_at": "2026-11-23"
+  "updated_at": "2026-11-30"
 }
