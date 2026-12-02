@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/client"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/routing"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 )
 
@@ -28,6 +30,7 @@ type fakeWTS struct {
 	cancelRes trading.MutationResult
 	amendRes  trading.MutationResult
 	actions   map[string]any
+	actionErr error
 }
 
 func (f *fakeWTS) PlacePendingOrder(_ context.Context, _ orderintent.PlaceIntent) (trading.MutationResult, error) {
@@ -47,7 +50,7 @@ func (f *fakeWTS) AmendPendingOrder(_ context.Context, _ orderintent.AmendIntent
 
 func (f *fakeWTS) GetOrderAvailableActions(_ context.Context, _ string) (map[string]any, error) {
 	f.actionCalls++
-	return f.actions, nil
+	return f.actions, f.actionErr
 }
 
 type fakeOfficial struct {
@@ -288,23 +291,157 @@ func TestAmendOfficialErrorNoFallback(t *testing.T) {
 	}
 }
 
-// --- GetOrderAvailableActions: always WTS ----------------------------------
+// --- GetOrderAvailableActions: follows Cancel/Amend routing -----------------
 
-func TestGetOrderAvailableActionsAlwaysWTS(t *testing.T) {
-	fw := &fakeWTS{actions: map[string]any{"cancelable": true}}
-	fo := &fakeOfficial{}
-	b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: "auto", Fallback: true}, stderr: io.Discard}
+func TestGetOrderAvailableActionsSkipsWTSWhenOfficialActive(t *testing.T) {
+	for _, prefer := range []routing.Preference{routing.Auto, routing.OpenAPI} {
+		t.Run(string(prefer), func(t *testing.T) {
+			fw := &fakeWTS{actionErr: errors.New("could not locate tossinvest main bundle")}
+			fo := &fakeOfficial{}
+			b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: prefer, Fallback: true}, stderr: io.Discard}
 
-	got, err := b.GetOrderAvailableActions(context.Background(), "X")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+			got, err := b.GetOrderAvailableActions(context.Background(), "2026-11-26/11623888")
+			if err != nil {
+				t.Fatalf("unexpected error on %s: %v", prefer, err)
+			}
+			if fw.actionCalls != 0 {
+				t.Fatalf("WTS GetOrderAvailableActions must NOT be called when routing to official (%s); got %d", prefer, fw.actionCalls)
+			}
+			if len(got) != 0 {
+				t.Fatalf("want empty action map on official path; got %v", got)
+			}
+		})
 	}
-	if fw.actionCalls != 1 {
-		t.Fatalf("want WTS GetOrderAvailableActions called once even with off set; got %d", fw.actionCalls)
+}
+
+func TestGetOrderAvailableActionsUsesWTSWhenWTSSelected(t *testing.T) {
+	cases := []struct {
+		name   string
+		off    officialOrderer
+		prefer routing.Preference
+	}{
+		{"prefer wts with off set", &fakeOfficial{}, routing.WTS},
+		{"prefer auto without off", nil, routing.Auto},
+		{"prefer openapi without off", nil, routing.OpenAPI},
 	}
-	if v, _ := got["cancelable"].(bool); !v {
-		t.Fatalf("want actions from WTS path; got %v", got)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fw := &fakeWTS{actions: map[string]any{"cancelable": true}}
+			b := &hybridBroker{wts: fw, off: tc.off, pol: Policy{Prefer: tc.prefer, Fallback: true}, stderr: io.Discard}
+
+			got, err := b.GetOrderAvailableActions(context.Background(), "2026-11-26/11623888")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if fw.actionCalls != 1 {
+				t.Fatalf("want WTS GetOrderAvailableActions called once; got %d", fw.actionCalls)
+			}
+			if v, _ := got["cancelable"].(bool); !v {
+				t.Fatalf("want actions from WTS path; got %v", got)
+			}
+		})
 	}
+}
+
+// --- End-to-end trading.Service Cancel/Amend through hybridBroker (#414) ----
+
+func TestServiceCancelExecuteAcrossBackends(t *testing.T) {
+	policy := config.Trading{Cancel: true, AllowLiveOrderActions: true}
+	intent := orderintent.CancelIntent{OrderID: "2026-11-26/11623888", Symbol: "A272580"}
+
+	t.Run("auto with official skips WTS even when WTS bundle fails", func(t *testing.T) {
+		fw := &fakeWTS{actionErr: errors.New("could not locate tossinvest main bundle")}
+		fo := &fakeOfficial{cancelRes: trading.MutationResult{Kind: "cancel", Status: "accepted", OrderID: "OFF-C-1"}}
+		b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: routing.Auto, Fallback: true}, stderr: io.Discard}
+		svc := trading.NewService(policy, b)
+
+		preview := svc.PreviewCancel(intent)
+		res, err := svc.Cancel(context.Background(), intent, trading.ExecuteOptions{Execute: true, Confirm: preview.ConfirmToken})
+		if err != nil {
+			t.Fatalf("Cancel(auto) failed: %v", err)
+		}
+		if res.OrderID != "OFF-C-1" || fo.cancelCalls != 1 || fw.actionCalls != 0 || fw.cancelCalls != 0 {
+			t.Fatalf("unexpected calls/result: res=%+v off=%d wtsActions=%d wtsCancel=%d", res, fo.cancelCalls, fw.actionCalls, fw.cancelCalls)
+		}
+	})
+
+	t.Run("openapi with official skips WTS even when WTS bundle fails", func(t *testing.T) {
+		fw := &fakeWTS{actionErr: errors.New("could not locate tossinvest main bundle")}
+		fo := &fakeOfficial{cancelRes: trading.MutationResult{Kind: "cancel", Status: "accepted", OrderID: "OFF-C-2"}}
+		b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: routing.OpenAPI, Fallback: false}, stderr: io.Discard}
+		svc := trading.NewService(policy, b)
+
+		preview := svc.PreviewCancel(intent)
+		res, err := svc.Cancel(context.Background(), intent, trading.ExecuteOptions{Execute: true, Confirm: preview.ConfirmToken})
+		if err != nil {
+			t.Fatalf("Cancel(openapi) failed: %v", err)
+		}
+		if res.OrderID != "OFF-C-2" || fo.cancelCalls != 1 || fw.actionCalls != 0 || fw.cancelCalls != 0 {
+			t.Fatalf("unexpected calls/result: res=%+v off=%d wtsActions=%d wtsCancel=%d", res, fo.cancelCalls, fw.actionCalls, fw.cancelCalls)
+		}
+	})
+
+	t.Run("wts backend runs WTS pre-check and WTS cancel", func(t *testing.T) {
+		fw := &fakeWTS{
+			actions:   map[string]any{"cancelable": true},
+			cancelRes: trading.MutationResult{Kind: "cancel", Status: "canceled", OrderID: "WTS-C-1"},
+		}
+		fo := &fakeOfficial{}
+		b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: routing.WTS, Fallback: true}, stderr: io.Discard}
+		svc := trading.NewService(policy, b)
+
+		preview := svc.PreviewCancel(intent)
+		res, err := svc.Cancel(context.Background(), intent, trading.ExecuteOptions{Execute: true, Confirm: preview.ConfirmToken})
+		if err != nil {
+			t.Fatalf("Cancel(wts) failed: %v", err)
+		}
+		if res.OrderID != "WTS-C-1" || fo.cancelCalls != 0 || fw.actionCalls != 1 || fw.cancelCalls != 1 {
+			t.Fatalf("unexpected calls/result: res=%+v off=%d wtsActions=%d wtsCancel=%d", res, fo.cancelCalls, fw.actionCalls, fw.cancelCalls)
+		}
+	})
+}
+
+func TestServiceAmendExecuteAcrossBackends(t *testing.T) {
+	policy := config.Trading{Amend: true, AllowLiveOrderActions: true}
+	price := 70000.0
+	intent := orderintent.AmendIntent{OrderID: "2026-11-26/11623888", Price: &price}
+
+	for _, prefer := range []routing.Preference{routing.Auto, routing.OpenAPI} {
+		t.Run(string(prefer)+" with official skips WTS", func(t *testing.T) {
+			fw := &fakeWTS{actionErr: errors.New("could not locate tossinvest main bundle")}
+			fo := &fakeOfficial{modifyRes: trading.MutationResult{Kind: "amend", Status: "accepted", OrderID: "OFF-A-1"}}
+			b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: prefer, Fallback: true}, stderr: io.Discard}
+			svc := trading.NewService(policy, b)
+
+			preview := svc.PreviewAmend(intent)
+			res, err := svc.Amend(context.Background(), intent, trading.ExecuteOptions{Execute: true, Confirm: preview.ConfirmToken})
+			if err != nil {
+				t.Fatalf("Amend(%s) failed: %v", prefer, err)
+			}
+			if res.OrderID != "OFF-A-1" || fo.modifyCalls != 1 || fw.actionCalls != 0 || fw.amendCalls != 0 {
+				t.Fatalf("unexpected calls/result: res=%+v off=%d wtsActions=%d wtsAmend=%d", res, fo.modifyCalls, fw.actionCalls, fw.amendCalls)
+			}
+		})
+	}
+
+	t.Run("wts backend runs WTS pre-check and WTS amend", func(t *testing.T) {
+		fw := &fakeWTS{
+			actions:  map[string]any{"amendable": true},
+			amendRes: trading.MutationResult{Kind: "amend", Status: "amended", OrderID: "WTS-A-1"},
+		}
+		fo := &fakeOfficial{}
+		b := &hybridBroker{wts: fw, off: fo, pol: Policy{Prefer: routing.WTS, Fallback: true}, stderr: io.Discard}
+		svc := trading.NewService(policy, b)
+
+		preview := svc.PreviewAmend(intent)
+		res, err := svc.Amend(context.Background(), intent, trading.ExecuteOptions{Execute: true, Confirm: preview.ConfirmToken})
+		if err != nil {
+			t.Fatalf("Amend(wts) failed: %v", err)
+		}
+		if res.OrderID != "WTS-A-1" || fo.modifyCalls != 0 || fw.actionCalls != 1 || fw.amendCalls != 1 {
+			t.Fatalf("unexpected calls/result: res=%+v off=%d wtsActions=%d wtsAmend=%d", res, fo.modifyCalls, fw.actionCalls, fw.amendCalls)
+		}
+	})
 }
 
 // --- officialEligiblePlace ---------------------------------------------------

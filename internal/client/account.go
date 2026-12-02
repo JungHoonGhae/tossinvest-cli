@@ -342,13 +342,14 @@ func (c *Client) applySession(req *http.Request) {
 }
 
 func (c *Client) applyTradingHeaders(req *http.Request) {
-	if strings.TrimSpace(c.browserTabID) != "" {
-		req.Header.Set("Browser-Tab-Id", c.browserTabID)
+	browserTabID, appVersion := c.tradingMetadata()
+	if strings.TrimSpace(browserTabID) != "" {
+		req.Header.Set("Browser-Tab-Id", browserTabID)
 	}
 	if req.Header.Get("X-Tossinvest-Account") == "" {
 		req.Header.Set("X-Tossinvest-Account", "1")
 	}
-	if strings.TrimSpace(c.appVersion) != "" {
-		req.Header.Set("App-Version", c.appVersion)
+	if strings.TrimSpace(appVersion) != "" {
+		req.Header.Set("App-Version", appVersion)
 	}
 }

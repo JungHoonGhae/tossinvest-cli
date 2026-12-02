@@ -13,7 +13,9 @@ package hybrid
 //   - PlacePendingOrder: WTS when off==nil, preference is WTS, or the intent is a
 //     WTS-unique capability (see officialEligiblePlace); otherwise official.
 //   - Cancel/Amend: WTS when off==nil or preference is WTS; otherwise official.
-//   - GetOrderAvailableActions: ALWAYS WTS — the official API has no equivalent.
+//   - GetOrderAvailableActions: follows the same Cancel/Amend routing — skips WTS
+//     when routing to official (which validates cancellability server-side), and
+//     delegates to WTS only when the mutation itself runs on WTS.
 
 import (
 	"context"
@@ -98,9 +100,15 @@ func (b *hybridBroker) AmendPendingOrder(ctx context.Context, intent orderintent
 	return res, nil
 }
 
-// GetOrderAvailableActions ALWAYS uses WTS: the official Open API exposes no
-// equivalent pre-check, so there is nothing to route.
+// GetOrderAvailableActions follows the same Cancel/Amend routing policy.
+// The official Open API has no available-actions pre-check — its cancel and
+// modify endpoints validate cancellability server-side — so when routing to
+// official, return an empty set without touching the WTS web session (matching
+// ops.OfficialBroker). On the WTS path, delegate to the WTS pre-check.
 func (b *hybridBroker) GetOrderAvailableActions(ctx context.Context, orderID string) (map[string]any, error) {
+	if b.pol.mutationPath(b.off != nil, nil) == mutationOfficial {
+		return map[string]any{}, nil
+	}
 	return b.wts.GetOrderAvailableActions(ctx, orderID)
 }
 

@@ -3,6 +3,7 @@ module github.com/JungHoonGhae/tossinvest-cli
 go 1.26.11
 
 require (
+	github.com/andybalholm/brotli v1.3.0
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/huh v1.0.0
