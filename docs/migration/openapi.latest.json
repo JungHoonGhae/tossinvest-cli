@@ -4714,7 +4714,7 @@
   "info": {
     "description": "토스증권 트레이딩 Open API 의 REST 스펙입니다. 실시간 체결·호가·본인 주문 이벤트 스트리밍은 REST 가 아닌 웹소켓 API(`wss://openapi-ws.tossinvest.com/ws/v1`)로 제공되며, 별도의 AsyncAPI 3.0 문서 (https://openapi.tossinvest.com/openapi-docs/latest/asyncapi.json)가 실시간 스펙의 source of truth 입니다.",
     "title": "토스증권 Open API",
-    "version": "1.2.31"
+    "version": "1.2.32"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8391,6 +8391,16 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "oppositePendingOrderCancelInProgress": {
+                    "summary": "반대 방향 주문 취소 처리 중",
+                    "value": {
+                      "error": {
+                        "code": "opposite-pending-order-exists",
+                        "message": "동일 종목에 취소 처리 중인 반대 방향 주문이 있습니다. 취소가 완료된 뒤 다시 시도해 주세요.",
+                        "requestId": "01HXYZABCDEFG123456789"
+                      }
+                    }
+                  },
                   "oppositePendingOrderExists": {
                     "summary": "반대 방향 미체결 주문 존재",
                     "value": {
@@ -9220,6 +9230,16 @@
                           "retryAfterSeconds": 1
                         },
                         "message": "주문이 처리 중입니다. 잠시 후 다시 시도해 주세요.",
+                        "requestId": "01HXYZABCDEFG123456789"
+                      }
+                    }
+                  },
+                  "oppositePendingOrderCancelInProgress": {
+                    "summary": "반대 방향 주문 취소 처리 중",
+                    "value": {
+                      "error": {
+                        "code": "opposite-pending-order-exists",
+                        "message": "동일 종목에 취소 처리 중인 반대 방향 주문이 있습니다. 취소가 완료된 뒤 다시 시도해 주세요.",
                         "requestId": "01HXYZABCDEFG123456789"
                       }
                     }
