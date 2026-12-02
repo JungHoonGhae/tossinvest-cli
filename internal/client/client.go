@@ -19,6 +19,7 @@ import (
 const defaultAPIBaseURL = "https://wts-api.tossinvest.com"
 const defaultInfoBaseURL = "https://wts-info-api.tossinvest.com"
 const defaultCertBaseURL = "https://wts-cert-api.tossinvest.com"
+const defaultWebBaseURL = "https://www.tossinvest.com"
 
 // DefaultBrowserUserAgent is the User-Agent that tossctl HTTP traffic uses
 // when the caller does not set one explicitly. Toss servers (wts-api,
@@ -47,6 +48,7 @@ type Config struct {
 	APIBaseURL    string
 	InfoBaseURL   string
 	CertBaseURL   string
+	WebBaseURL    string
 	Session       *session.Session
 	TradingPolicy config.Trading
 }
@@ -56,8 +58,10 @@ type Client struct {
 	apiBaseURL    string
 	infoBaseURL   string
 	certBaseURL   string
+	webBaseURL    string
 	session       *session.Session
 	tradingPolicy config.Trading
+	metadataMu    sync.Mutex
 	browserTabID  string
 	appVersion    string
 
@@ -75,6 +79,7 @@ func New(cfg Config) *Client {
 	apiBaseURL := strings.TrimRight(cfg.APIBaseURL, "/")
 	infoBaseURL := strings.TrimRight(cfg.InfoBaseURL, "/")
 	certBaseURL := strings.TrimRight(cfg.CertBaseURL, "/")
+	webBaseURL := strings.TrimRight(cfg.WebBaseURL, "/")
 	if apiBaseURL == "" {
 		apiBaseURL = defaultAPIBaseURL
 	}
@@ -84,12 +89,16 @@ func New(cfg Config) *Client {
 	if certBaseURL == "" {
 		certBaseURL = defaultCertBaseURL
 	}
+	if webBaseURL == "" {
+		webBaseURL = defaultWebBaseURL
+	}
 
 	return &Client{
 		httpClient:         httpClient,
 		apiBaseURL:         apiBaseURL,
 		infoBaseURL:        infoBaseURL,
 		certBaseURL:        certBaseURL,
+		webBaseURL:         webBaseURL,
 		session:            cfg.Session,
 		tradingPolicy:      cfg.TradingPolicy,
 		browserTabID:       inferBrowserTabID(cfg.Session),
@@ -100,7 +109,9 @@ func New(cfg Config) *Client {
 }
 
 var (
-	mainBundlePattern = regexp.MustCompile(`/assets/v2/_next/static/chunks/main-[^"]+\.js`)
+	// Toss moves the static asset prefix across deploys (/assets/v2 -> /assets/v3
+	// on 2026-11-07); match any versioned or bare Next.js main chunk path.
+	mainBundlePattern = regexp.MustCompile(`(?:/assets/v\d+)?/_next/static/chunks/main-[^"']+\.js`)
 	appVersionPattern = regexp.MustCompile(`v\d{6}\.\d{4}`)
 )
 
@@ -140,7 +151,16 @@ func inferAppVersion(sess *session.Session) string {
 	return ""
 }
 
+func (c *Client) tradingMetadata() (browserTabID, appVersion string) {
+	c.metadataMu.Lock()
+	defer c.metadataMu.Unlock()
+	return c.browserTabID, c.appVersion
+}
+
 func (c *Client) ensureTradingMetadata(ctx context.Context) error {
+	c.metadataMu.Lock()
+	defer c.metadataMu.Unlock()
+
 	if strings.TrimSpace(c.browserTabID) == "" {
 		c.browserTabID = newBrowserTabID()
 	}
@@ -148,19 +168,22 @@ func (c *Client) ensureTradingMetadata(ctx context.Context) error {
 		return nil
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.tossinvest.com/account", nil)
+	accountURL := c.webBaseURL + "/account"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, accountURL, nil)
 	if err != nil {
 		return err
 	}
+	req.Header.Set("User-Agent", DefaultBrowserUserAgent)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("unexpected status %d for https://www.tossinvest.com/account", resp.StatusCode)
+		resp.Body.Close()
+		return fmt.Errorf("unexpected status %d for %s", resp.StatusCode, accountURL)
 	}
-	html, err := readBodyCapped(resp.Body, maxBundleBytes)
+	html, err := readDecodedBodyCapped(resp, maxBundleBytes)
+	resp.Body.Close()
 	if err != nil {
 		return err
 	}
@@ -170,22 +193,24 @@ func (c *Client) ensureTradingMetadata(ctx context.Context) error {
 		return fmt.Errorf("could not locate tossinvest main bundle")
 	}
 	if strings.HasPrefix(mainBundle, "/") {
-		mainBundle = "https://www.tossinvest.com" + mainBundle
+		mainBundle = c.webBaseURL + mainBundle
 	}
 
 	req, err = http.NewRequestWithContext(ctx, http.MethodGet, mainBundle, nil)
 	if err != nil {
 		return err
 	}
+	req.Header.Set("User-Agent", DefaultBrowserUserAgent)
 	resp, err = c.httpClient.Do(req)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
 		return fmt.Errorf("unexpected status %d for bundle %s", resp.StatusCode, mainBundle)
 	}
-	js, err := readBodyCapped(resp.Body, maxBundleBytes)
+	js, err := readDecodedBodyCapped(resp, maxBundleBytes)
+	resp.Body.Close()
 	if err != nil {
 		return err
 	}
