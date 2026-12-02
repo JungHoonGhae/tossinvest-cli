@@ -1710,3 +1710,86 @@ func TestPlacePendingOrderRejectsClientOrderIDBeforeIO(t *testing.T) {
 		t.Fatalf("expected ErrPlaceUnsupported without I/O, got %v", err)
 	}
 }
+
+// TestCancelPendingOrderDiscoversAppVersionFromV3BrotliBundle guards issue #414:
+// a playwright-storage-state session carries no cached App-Version header, so
+// WTS order cancel must discover it from /assets/v3/... brotli chunks.
+func TestCancelPendingOrderDiscoversAppVersionFromV3BrotliBundle(t *testing.T) {
+	t.Parallel()
+
+	brJS := compressBrotli(t, `/* v3 chunk */ const v="v261201.1641";`)
+	today := time.Now().In(KoreaLocation).Format("2006-01-02")
+	now := time.Now().In(KoreaLocation).Format("2006-01-02 15:04:05.000")
+	orderID := today + "/11623888"
+	preparePath := "/api/v2/wts/trading/order/cancel/prepare/" + today + "/11623888"
+	cancelPath := "/api/v3/wts/trading/order/cancel/" + today + "/11623888"
+	availPath := "/api/v3/trading/order/" + today + "/11623888/available-actions"
+
+	var gotAppVersions []string
+	cancelCalled := false
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/account":
+			_, _ = w.Write([]byte(`<script src="/assets/v3/_next/static/chunks/main-2c9fa716d3bcb700.js"></script>`))
+		case "/assets/v3/_next/static/chunks/main-2c9fa716d3bcb700.js":
+			w.Header().Set("Content-Encoding", "br")
+			_, _ = w.Write(brJS)
+		case "/api/v1/trading/orders/histories/all/pending":
+			if !cancelCalled {
+				_, _ = w.Write([]byte(`{"result":[{"orderId":"` + orderID + `","stockCode":"A272580","orderedDate":"` + today + `","orderNo":11623888,"tradeType":"buy","orderPrice":10000,"quantity":1,"pendingQuantity":1,"orderPriceTypeCode":"00","isFractionalOrder":false,"isAfterMarketOrder":false,"status":"체결대기"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"result":[]}`))
+		case availPath:
+			_, _ = w.Write([]byte(`{"cancelable":true}`))
+		case preparePath:
+			gotAppVersions = append(gotAppVersions, r.Header.Get("App-Version"))
+			_, _ = w.Write([]byte(`{"result":{"delayCancelExchange":false,"orderKey":"cancel-key-v3","authRequired":{"required":false,"simpleTrade":true}}}`))
+		case cancelPath:
+			cancelCalled = true
+			gotAppVersions = append(gotAppVersions, r.Header.Get("App-Version"))
+			_, _ = w.Write([]byte(`{"result":{"message":"취소 되었어요.","orderDate":"` + today + `","orderNo":11623888}}`))
+		case "/api/v2/trading/my-orders/markets/kr/by-date/completed":
+			if !cancelCalled {
+				_, _ = w.Write([]byte(`{"result":{"body":[]}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"result":{"body":[{"orderedAt":"` + now + `","lastExecutedAt":"` + now + `","orderNo":11623889,"orderId":"completed-cancel-id","stockCode":"A272580","stockName":"TIGER 단기통안채","symbol":"A272580","tradeType":"buy","status":"취소","orderQuantity":1,"executedQuantity":0,"userOrderDate":"` + today + `","orderPrice":{"krw":10000},"averageExecutionPrice":{"krw":0}}]}}`))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	c := New(Config{
+		HTTPClient:  server.Client(),
+		APIBaseURL:  server.URL,
+		InfoBaseURL: server.URL,
+		CertBaseURL: server.URL,
+		WebBaseURL:  server.URL,
+		Session: &session.Session{
+			Cookies: map[string]string{"SESSION": "test-session"},
+			// Deliberately omit App-Version header to match playwright-storage-state sessions.
+			Storage: map[string]string{"localStorage:qr-tabId": "browser-tab-test123"},
+		},
+	})
+
+	if _, err := c.GetOrderAvailableActions(context.Background(), orderID); err != nil {
+		t.Fatalf("GetOrderAvailableActions failed: %v", err)
+	}
+	res, err := c.CancelPendingOrder(context.Background(), orderintent.CancelIntent{
+		OrderID: orderID,
+		Symbol:  "A272580",
+	})
+	if err != nil {
+		t.Fatalf("CancelPendingOrder failed: %v", err)
+	}
+	if res.Status != "canceled" {
+		t.Fatalf("Status = %q, want canceled", res.Status)
+	}
+	if len(gotAppVersions) != 2 || gotAppVersions[0] != "v261201.1641" || gotAppVersions[1] != "v261201.1641" {
+		t.Fatalf("unexpected App-Version headers sent on cancel: %#v", gotAppVersions)
+	}
+}
