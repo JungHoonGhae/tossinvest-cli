@@ -1,12 +1,11 @@
 {
   "source": "tossinvest.com web bundles (www + service)",
-  "build_id": "zMtsAheUIMoXTqjuPUuHq",
+  "build_id": "5VZ3c_dNkQGNeAtuTRb_h",
   "build_ids": [
-    "WfYOMWZD9yjBFWpdUzuo7",
-    "iPxN7CCc8VSUsE9ymOGzL",
-    "zMtsAheUIMoXTqjuPUuHq"
+    "5VZ3c_dNkQGNeAtuTRb_h",
+    "HdTod_ldHa1WHYPN4mKQT"
   ],
-  "chunk_count": 579,
+  "chunk_count": 580,
   "total": 2064,
   "counts": {
     "implemented": 190,
@@ -16448,11 +16447,10 @@
     "paper-trading-us-options": {
       "lifecycle": "rolling_out",
       "stability": "experimental",
-      "checked_at": "2026-11-30",
+      "checked_at": "2026-12-07",
       "active_build_ids": [
-        "WfYOMWZD9yjBFWpdUzuo7",
-        "iPxN7CCc8VSUsE9ymOGzL",
-        "zMtsAheUIMoXTqjuPUuHq"
+        "5VZ3c_dNkQGNeAtuTRb_h",
+        "HdTod_ldHa1WHYPN4mKQT"
       ],
       "bundle_markers": {
         "option.paper.wts.open": true
@@ -16559,5 +16557,5 @@
       ]
     }
   },
-  "updated_at": "2026-11-30"
+  "updated_at": "2026-12-07"
 }
