@@ -135,6 +135,9 @@ class TestVerifyAPIAnalysis(unittest.TestCase):
                     analysis_date="2026-12-16",
                 )
                 self.assertFalse(verdict["passed"], f"expected failure for {label}")
+                if label == "discord_webhook":
+                    joined = " ".join(verdict["failures"])
+                    self.assertNotIn("secretTokenHere", joined)
 
     def test_quarantine_signal_blocks_auto_merge_and_auto_dev_even_on_valid_report(self):
         diff = make_diff(

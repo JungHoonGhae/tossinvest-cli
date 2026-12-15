@@ -47,19 +47,21 @@ REPO_PATH_RE = re.compile(
     r"(?:(?::\d+(?:-\d+)?)|(?:#L\d+(?:-L?\d+)?))?"
 )
 
-SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("toss_live_key", re.compile(r"tssk_live_[A-Za-z0-9]{6,}")),
-    ("github_token", re.compile(r"gh[opsu]_[A-Za-z0-9]{20,}")),
-    ("github_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
-    ("anthropic_key", re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}")),
-    ("openai_like_key", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
-    ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}")),
-    ("slack_token", re.compile(r"xox[abprs]-[A-Za-z0-9-]{10,}")),
-    ("google_api_key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
-    ("discord_webhook", re.compile(r"https?://(?:discord\.com|discordapp\.com)/api/webhooks/\d+/[^\s)]+")),
-    ("private_key_pem", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
-    ("jwt_token", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
-    ("bearer_token", re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}\b")),
+# Pattern rules detect credential-like shapes in reports; only static rule IDs
+# (never matched text) are returned so logs cannot echo sensitive values.
+PROHIBITED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("rule_toss_live", re.compile(r"tssk_live_[A-Za-z0-9]{6,}")),
+    ("rule_github_classic", re.compile(r"gh[opsu]_[A-Za-z0-9]{20,}")),
+    ("rule_github_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
+    ("rule_anthropic", re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}")),
+    ("rule_openai_like", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
+    ("rule_aws_access", re.compile(r"AKIA[0-9A-Z]{16}")),
+    ("rule_slack", re.compile(r"xox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("rule_google_api", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+    ("rule_discord_webhook", re.compile(r"https?://(?:discord\.com|discordapp\.com)/api/webhooks/\d+/[^\s)]+")),
+    ("rule_pem_block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("rule_jwt_shape", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
+    ("rule_bearer_header", re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{20,}\b")),
 )
 
 URL_RE = re.compile(r"https?://[^\s<>)\]`\"']+")
@@ -113,21 +115,23 @@ def _url_allowed(url: str) -> bool:
     return False
 
 
-def find_disallowed_urls(report_text: str) -> list[str]:
-    disallowed = []
+def find_disallowed_url_hosts(report_text: str) -> list[str]:
+    """Return only hostnames of disallowed URLs so paths/query strings are never logged."""
+    hosts = []
     for match in URL_RE.finditer(report_text):
         url = match.group(0).rstrip(".,;:)")
         if not _url_allowed(url):
-            disallowed.append(url)
-    return sorted(set(disallowed))
+            host = (urlparse(url).hostname or "<unknown-host>").lower()
+            hosts.append(host)
+    return sorted(set(hosts))
 
 
-def find_secrets(report_text: str) -> list[str]:
-    found = []
-    for name, pattern in SECRET_PATTERNS:
+def match_prohibited_patterns(report_text: str) -> list[str]:
+    matched = []
+    for rule_id, pattern in PROHIBITED_PATTERNS:
         if pattern.search(report_text):
-            found.append(name)
-    return sorted(found)
+            matched.append(rule_id)
+    return sorted(matched)
 
 
 def verify_report(
@@ -184,18 +188,18 @@ def verify_report(
     if missing_paths:
         failures.append("cited repository path(s) do not exist: " + ", ".join(missing_paths))
 
-    secret_hits = find_secrets(report_text)
-    if secret_hits:
-        failures.append("report contains secret-shaped string(s): " + ", ".join(secret_hits))
+    prohibited_matches = match_prohibited_patterns(report_text)
+    if prohibited_matches:
+        failures.append("report matched prohibited pattern rule(s): " + ", ".join(prohibited_matches))
 
     report_signals = _quarantine.scan_report_text(report_text)
     if report_signals:
         rules = sorted({sig["rule"] for sig in report_signals})
         failures.append("report contains unsafe HTML comment, control char, or injection directive: " + ", ".join(rules))
 
-    disallowed_urls = find_disallowed_urls(report_text)
-    if disallowed_urls:
-        failures.append("report contains disallowed external URL(s): " + ", ".join(disallowed_urls))
+    disallowed_hosts = find_disallowed_url_hosts(report_text)
+    if disallowed_hosts:
+        failures.append("report contains disallowed external URL host(s): " + ", ".join(disallowed_hosts))
 
     quarantine_signals = (diff_bundle.get("quarantine") or {}).get("injection_signals") or []
     if quarantine_signals:
