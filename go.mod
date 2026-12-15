@@ -1,6 +1,6 @@
 module github.com/JungHoonGhae/tossinvest-cli
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/andybalholm/brotli v1.3.0

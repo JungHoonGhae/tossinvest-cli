@@ -2,20 +2,23 @@
 """Generate STATS.md — daily stars + forks (backfilled from launch),
 release downloads, and an integrated Total.
 
-Stars and forks are recomputed every run from each stargazer's `starredAt`
-and each fork's `createdAt`. These are reconstructions from currently remaining
-stars/forks, not historical daily observations; removals can revise old rows.
+Stars are reconstructed every run from GitHub's privacy-safe
+`/repos/{owner}/{repo}/stargazers/history` daily buckets (whose day boundaries
+follow GitHub's star history endpoint), and forks from each fork's `createdAt`.
+Removed stars/forks can revise old rows; this is not a historical daily snapshot.
 GitHub only exposes *cumulative* release download totals (no historical
 dailies), so downloads are logged forward from the day this script first runs,
 persisted in docs/.stats-downloads.json. Total = stars + forks + downloads.
 
-Usage: python3 tools/update_stats.py   (needs `gh` authenticated)
+Usage: python3 tools/update_stats.py [--dry-run]   (needs `gh` authenticated)
 Run daily via CI to append a fresh row.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -24,16 +27,12 @@ ROOT = Path(__file__).resolve().parent.parent
 STATS_FILE = ROOT / "STATS.md"
 DL_LOG = ROOT / "docs" / ".stats-downloads.json"
 
-STAR_QUERY = """
-query($endCursor: String) {
-  repository(owner: "JungHoonGhae", name: "tossinvest-cli") {
-    stargazers(first: 100, after: $endCursor) {
-      pageInfo { hasNextPage endCursor }
-      edges { starredAt }
-    }
-  }
-}
-"""
+STAR_HISTORY_HEADERS = (
+    "Accept: application/vnd.github+json",
+    "X-GitHub-Api-Version: 2026-03-10",
+)
+STAR_HISTORY_PER_PAGE = 30
+STAR_HISTORY_MAX_PAGES = 100
 
 FORK_QUERY = """
 query($endCursor: String) {
@@ -47,9 +46,21 @@ query($endCursor: String) {
 """
 
 
-def _gh_json(args: list[str]) -> dict:
-    out = subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
-    return json.loads(out)
+def _gh_json(args: list[str], retries: int = 3, backoff: float = 2.0) -> dict | list:
+    """Run a `gh` command with retries and expose stderr/stdout on failure."""
+    last_proc: subprocess.CompletedProcess[str] | None = None
+    for attempt in range(retries):
+        proc = subprocess.run(["gh", *args], capture_output=True, text=True)
+        if proc.returncode == 0:
+            return json.loads(proc.stdout)
+        last_proc = proc
+        if attempt + 1 < retries and backoff > 0:
+            time.sleep(backoff * (attempt + 1))
+    assert last_proc is not None
+    detail = (last_proc.stderr.strip() or last_proc.stdout.strip())[:500]
+    raise RuntimeError(
+        f"gh {' '.join(args[:3])} failed (exit {last_proc.returncode}): {detail}"
+    )
 
 
 def _paginate_dates(query: str, conn_key: str, items_key: str, date_field: str) -> list[str]:
@@ -69,8 +80,36 @@ def _paginate_dates(query: str, conn_key: str, items_key: str, date_field: str) 
     return sorted(dates)
 
 
+def parse_star_history_dates(weeks: list[dict]) -> list[str]:
+    """Expand weekly `/stargazers/history` buckets into sorted YYYY-MM-DD dates."""
+    dates: list[str] = []
+    for bucket in weeks:
+        week_start = datetime.fromtimestamp(bucket["week"], tz=timezone.utc).date()
+        for offset, count in enumerate(bucket.get("days", [])):
+            if count > 0:
+                day_iso = (week_start + timedelta(days=offset)).isoformat()
+                dates.extend([day_iso] * count)
+    return sorted(dates)
+
+
 def fetch_star_dates() -> list[str]:
-    return _paginate_dates(STAR_QUERY, "stargazers", "edges", "starredAt")
+    """Fetch star dates via GitHub's privacy-safe `/stargazers/history` endpoint."""
+    weeks: list[dict] = []
+    for page in range(1, STAR_HISTORY_MAX_PAGES + 1):
+        page_weeks = _gh_json([
+            "api",
+            "-H",
+            STAR_HISTORY_HEADERS[0],
+            "-H",
+            STAR_HISTORY_HEADERS[1],
+            f"repos/{REPO}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}&page={page}",
+        ])
+        if not page_weeks:
+            break
+        weeks.extend(page_weeks)
+        if len(page_weeks) < STAR_HISTORY_PER_PAGE:
+            break
+    return parse_star_history_dates(weeks)
 
 
 def fetch_fork_dates() -> list[str]:
@@ -78,7 +117,14 @@ def fetch_fork_dates() -> list[str]:
 
 
 def fetch_download_total() -> int:
-    releases = _gh_json(["api", f"repos/{REPO}/releases?per_page=100"])
+    pages = _gh_json(["api", "--paginate", "--slurp", f"repos/{REPO}/releases?per_page=100"])
+    if not pages:
+        return 0
+    releases = [
+        release
+        for item in pages
+        for release in (item if isinstance(item, list) else [item])
+    ]
     return sum(a.get("download_count", 0) for r in releases for a in r.get("assets", []))
 
 
@@ -107,7 +153,11 @@ def counts_per_day(dates: list[str]) -> dict[str, int]:
     return per
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Update repository statistics in STATS.md.")
+    parser.add_argument("--dry-run", action="store_true", help="Compute stats without writing files.")
+    args = parser.parse_args(argv)
+
     today = datetime.now(timezone.utc).date()
     star_dates = fetch_star_dates()
     fork_dates = fetch_fork_dates()
@@ -124,8 +174,9 @@ def main() -> None:
     # download log: record today's cumulative total, keep history
     dl_log = load_dl_log()
     dl_log[today.isoformat()] = fetch_download_total()
-    DL_LOG.parent.mkdir(parents=True, exist_ok=True)
-    DL_LOG.write_text(json.dumps(dict(sorted(dl_log.items())), indent=2) + "\n")
+    if not args.dry_run:
+        DL_LOG.parent.mkdir(parents=True, exist_ok=True)
+        DL_LOG.write_text(json.dumps(dict(sorted(dl_log.items())), indent=2) + "\n")
 
     total_stars = len(star_dates)
     total_forks = len(fork_dates)
@@ -162,13 +213,14 @@ def main() -> None:
 
     header = f"""# Stats
 
-> Auto-updated daily. **Stars** and **forks** are backfilled from launch via each
-> remaining stargazer's `starredAt` / each fork's `createdAt`. Removed stars/forks
-> can revise old rows; this is not a historical daily snapshot. **Release downloads** are
-> GitHub's cumulative asset totals — GitHub exposes no historical dailies, so the
-> download count is tracked forward from the day measurement started; rows before
-> that show `n/a`, and days without a fresh sample carry the last known value
-> forward. **Total** = stars + forks + downloads.
+> Auto-updated daily. **Stars** are backfilled from GitHub's privacy-safe
+> `/stargazers/history` daily buckets (whose day boundaries follow GitHub's
+> star history endpoint), and **forks** from each fork's `createdAt`. Removed
+> stars/forks can revise old rows; this is not a historical daily snapshot.
+> **Release downloads** are GitHub's cumulative asset totals — GitHub exposes no
+> historical dailies, so the download count is tracked forward from the day
+> measurement started; rows before that show `n/a`, and days without a fresh
+> sample carry the last known value forward. **Total** = stars + forks + downloads.
 
 **⭐ {fmt(total_stars)} stars · 🍴 {fmt(total_forks)} forks · ⬇️ {fmt(total_dl)} downloads · Σ {fmt(grand_total)} total · since {launch.isoformat()}**
 
@@ -177,12 +229,17 @@ _Last updated: {today.isoformat()} (UTC)_
 | Date | Stars | Forks | Release Downloads | Total |
 | ---------- | -------------------- | -------------------- | -------------------- | -------------------- |
 """
-    # Latest day first (rows are built oldest→newest; deltas stay vs. prior day).
-    STATS_FILE.write_text(header + "\n".join(reversed(rows)) + "\n")
-    print(
-        f"wrote {STATS_FILE.relative_to(ROOT)}: {total_stars} stars, {total_forks} forks, "
+    summary = (
+        f"{STATS_FILE.relative_to(ROOT)}: {total_stars} stars, {total_forks} forks, "
         f"{total_dl} downloads, Σ {grand_total}, {(today - launch).days + 1} daily rows since {launch}"
     )
+    if args.dry_run:
+        print(f"dry-run: {summary}")
+        return
+
+    # Latest day first (rows are built oldest→newest; deltas stay vs. prior day).
+    STATS_FILE.write_text(header + "\n".join(reversed(rows)) + "\n")
+    print(f"wrote {summary}")
 
 
 if __name__ == "__main__":

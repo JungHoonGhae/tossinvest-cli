@@ -2,20 +2,23 @@
 """Generate a self-hosted star-history chart (dark + light SVG).
 
 star-history.com 무료 API가 이 repo 데이터 접근을 제한(GitHub restricted
-starred-data access)하는 문제를 우회하기 위해, 실제 stargazer 타임스탬프로
-누적 스타 곡선 SVG 를 직접 그려 docs/assets/star-history/ 에 저장한다.
+starred-data access)하는 문제를 우회하기 위해, GitHub의 프라이버시 안전 집계
+API(`GET /repos/{owner}/{repo}/stargazers/history`)로 일별 스타 수 버킷을
+수집해 누적 스타 곡선 SVG 를 직접 그려 docs/assets/star-history/ 에 저장한다.
 
 Usage:
-    python3 tools/gen_star_history.py            # gh CLI 로 스타 수집 후 생성
-    STARS_FILE=stars.txt python3 tools/...        # 미리 뽑은 타임스탬프 파일 사용
+    python3 tools/gen_star_history.py [--dry-run]  # gh CLI 로 스타 히스토리 수집 후 생성
+    STARS_FILE=stars.txt python3 tools/...          # 미리 뽑은 타임스탬프 파일 사용
 
 일일 통합 워크플로(.github/workflows/repository-metadata.yml)에서 자동 갱신된다.
 """
+import argparse
+import json
 import os
 import time
 import subprocess
 from bisect import bisect_right
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 
 REPO = "JungHoonGhae/tossinvest-cli"
@@ -23,44 +26,83 @@ OUT_DIR = "docs/assets/star-history"
 OUT_BASENAME = "star-history-v2"
 MLABEL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+STAR_HISTORY_HEADERS = (
+    "Accept: application/vnd.github+json",
+    "X-GitHub-Api-Version: 2026-03-10",
+)
+STAR_HISTORY_PER_PAGE = 30
+STAR_HISTORY_MAX_PAGES = 100
+
+
+def expand_star_history(weeks: list[dict]) -> list[datetime]:
+    """주별 `/stargazers/history` 버킷을 날짜별 균등 분산된 UTC 타임스탬프 목록으로 전개."""
+    daily_counts: dict[date, int] = {}
+    for bucket in weeks:
+        week_start = datetime.fromtimestamp(bucket["week"], tz=timezone.utc).date()
+        for offset, count in enumerate(bucket.get("days", [])):
+            if count > 0:
+                day = week_start + timedelta(days=offset)
+                daily_counts[day] = daily_counts.get(day, 0) + count
+
+    ts: list[datetime] = []
+    for day in sorted(daily_counts):
+        count = daily_counts[day]
+        day_start = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+        for i in range(count):
+            ts.append(day_start + timedelta(seconds=86400 * (i + 0.5) / count))
+    ts.sort()
+    return ts
 
 
 def fetch_timestamps() -> list[datetime]:
-    """gh CLI 로 stargazer starred_at 을 페이지네이션하며 수집."""
+    """gh CLI 로 `/stargazers/history` 주별 버킷을 페이지네이션하며 수집."""
     if os.environ.get("STARS_FILE"):
         raw = open(os.environ["STARS_FILE"]).read().split()
-    else:
-        raw = []
-        page = 1
-        while True:
-            # Retry transient failures (secondary rate limits, hiccups). gh prints
-            # the API error body to stdout on non-2xx, so we must check returncode
-            # before treating stdout as data — otherwise `{"message":"..."}` gets
-            # parsed as a timestamp and crashes.
-            for attempt in range(3):
-                out = subprocess.run(
-                    ["gh", "api", "-H", "Accept: application/vnd.github.star+json",
-                     f"repos/{REPO}/stargazers?per_page=100&page={page}",
-                     "--jq", ".[].starred_at"],
-                    capture_output=True, text=True,
-                )
-                if out.returncode == 0:
-                    break
+        # Defensive: only parse ISO-like lines (a stray non-timestamp never crashes).
+        ts = [datetime.fromisoformat(x.strip().replace("Z", "+00:00")) for x in raw if x[:2].isdigit()]
+        ts.sort()
+        return ts
+
+    weeks: list[dict] = []
+    for page in range(1, STAR_HISTORY_MAX_PAGES + 1):
+        # Retry transient failures (secondary rate limits, hiccups). Check
+        # returncode before decoding JSON so non-2xx API error bodies never get
+        # parsed as star buckets.
+        out: subprocess.CompletedProcess[str] | None = None
+        for attempt in range(3):
+            out = subprocess.run(
+                [
+                    "gh", "api",
+                    "-H", STAR_HISTORY_HEADERS[0],
+                    "-H", STAR_HISTORY_HEADERS[1],
+                    f"repos/{REPO}/stargazers/history?per_page={STAR_HISTORY_PER_PAGE}&page={page}",
+                ],
+                capture_output=True, text=True,
+            )
+            if out.returncode == 0:
+                break
+            if attempt < 2:
                 time.sleep(2 * (attempt + 1))
-            else:
-                print(f"::warning::stargazer fetch failed: {out.stderr.strip()[:200]}", flush=True)
-                return []  # signal: couldn't fetch — caller keeps existing charts
-            lines = [l for l in out.stdout.split() if l.strip()]
-            if not lines:
-                break
-            raw += lines
-            if len(lines) < 100:
-                break
-            page += 1
-    # Defensive: only parse ISO-like lines (a stray non-timestamp never crashes).
-    ts = [datetime.fromisoformat(x.strip().replace("Z", "+00:00")) for x in raw if x[:2].isdigit()]
-    ts.sort()
-    return ts
+        else:
+            assert out is not None
+            detail = (out.stderr.strip() or out.stdout.strip())[:200]
+            print(f"::warning::stargazer history fetch failed: {detail}", flush=True)
+            return []  # signal: couldn't fetch — caller keeps existing charts
+
+        try:
+            page_weeks = json.loads(out.stdout)
+        except json.JSONDecodeError as exc:
+            print(f"::warning::stargazer history decode failed: {exc}", flush=True)
+            return []
+        if not isinstance(page_weeks, list):
+            print("::warning::stargazer history returned unexpected payload", flush=True)
+            return []
+        if not page_weeks:
+            break
+        weeks.extend(page_weeks)
+        if len(page_weeks) < STAR_HISTORY_PER_PAGE:
+            break
+    return expand_star_history(weeks)
 
 
 def build(ts: list[datetime], theme: str) -> str:
@@ -142,12 +184,21 @@ def build(ts: list[datetime], theme: str) -> str:
     return "\n".join(P)
 
 
-def main():
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(description="Generate star-history SVG charts.")
+    parser.add_argument("--dry-run", action="store_true", help="Fetch and render in memory without writing SVGs.")
+    args = parser.parse_args(argv)
+
     ts = fetch_timestamps()
     if not ts:
         # Transient fetch failure (rate limit, API hiccup) — keep the committed
         # charts and exit clean so the cron doesn't red-fail on a hiccup.
         print("no stargazer data (fetch failed or rate-limited); keeping existing charts")
+        return
+    if args.dry_run:
+        for theme in ("dark", "light"):
+            build(ts, theme)
+        print(f"dry-run: {len(ts)} stars, {ts[0].date()} -> {ts[-1].date()}")
         return
     os.makedirs(OUT_DIR, exist_ok=True)
     for theme in ("dark", "light"):
