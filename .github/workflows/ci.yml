@@ -160,7 +160,17 @@ jobs:
           python -m unittest discover -s auth-helper/tests
 
       - name: WTS 카탈로그 분류기 sanity
-        run: python -m py_compile tools/wts_endpoints.py tools/update_new_markers.py
+        run: |
+          python -m py_compile \
+            tools/evidence_bundle.py \
+            tools/wts_endpoints.py \
+            tools/android_app_monitor.py \
+            tools/auto_dev_precheck.py \
+            tools/spec_quarantine.py \
+            tools/openapi_diff.py \
+            tools/verify_api_analysis.py \
+            tools/update_new_markers.py
+          python3 tools/openapi_diff.py --selfcheck
 
       # 카탈로그는 "무엇을 구현했고 무엇이 다음 후보인가" 의 단일 진실 원천이라
       # 도구가 틀리면 잘못된 판단이 연쇄된다. 실제로 2026-08 에 두 번 났다
