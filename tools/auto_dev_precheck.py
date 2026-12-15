@@ -48,9 +48,25 @@ def catalog_at(repo: str, rev: str) -> dict:
 
 
 def removed_implemented(previous: dict, current: dict) -> list[str]:
+    """Return implemented paths dropped from the catalog or from the live WTS bundle.
+
+    Probe and curated contracts remain in `wts-endpoints.json` for host/method
+    tracking even when Toss removes a route from its web bundle. Checking
+    `bundle_present: true -> false` alongside outright key deletion prevents
+    probe/curated retention from masking real bundle regressions.
+    """
     return sorted(
         path for path, entry in previous.items()
-        if isinstance(entry, dict) and entry.get("status") == "implemented" and path not in current
+        if isinstance(entry, dict)
+        and entry.get("status") == "implemented"
+        and (
+            path not in current
+            or (
+                entry.get("bundle_present") is True
+                and isinstance(current.get(path), dict)
+                and current[path].get("bundle_present") is False
+            )
+        )
     )
 
 
