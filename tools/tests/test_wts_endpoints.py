@@ -1217,5 +1217,160 @@ class TestLegacyKey(unittest.TestCase):
         self.assertEqual(W._legacy_key("/api/v1/account/list"), "/api/v1/account/list")
 
 
+class TestEvidenceAndProvenance(unittest.TestCase):
+    def test_html_build_id_rejects_newlines_and_injection_chars_fail_closed(self):
+        for bad in (
+            '{"buildId":"abc\\nevil=1"}',
+            '{"buildId":"abc\nevil=1"}',
+            '{"buildId":"bad;rm -rf"}',
+            '{"buildId":"bad`id`"}',
+            '{"buildId":"ab"}',
+            '{"buildId":"' + "a" * 129 + '"}',
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    W._html_build_id(bad)
+
+        self.assertEqual(W._html_build_id('{"buildId":"d0dPhSQXEusbDHymSA562"}'), "d0dPhSQXEusbDHymSA562")
+        self.assertEqual(W._html_build_id('{"buildId":"build-2026.12_01"}'), "build-2026.12_01")
+
+    def test_probe_and_curated_backed_implemented_drop_is_not_masked(self):
+        import auto_dev_precheck as P
+        import evidence_bundle as E
+
+        probed_path = "/api/v1/account/list"
+        kept_path = "/api/v1/market/kept-example"
+        with tempfile.TemporaryDirectory() as directory:
+            catalog_path = os.path.join(directory, "catalog.json")
+            diff_path = os.path.join(directory, "diff.json")
+            ev_dir = os.path.join(directory, "evidence")
+            prior = {
+                "build_id": "old-build",
+                "build_ids": ["old-build"],
+                "chunk_count": 1,
+                "endpoints": {
+                    probed_path: {
+                        "status": "implemented",
+                        "bundle_present": True,
+                        "first_seen": "2026-06-01",
+                    },
+                    kept_path: {
+                        "status": "candidate",
+                        "bundle_present": True,
+                        "first_seen": "2026-06-01",
+                    },
+                },
+            }
+            with open(catalog_path, "w", encoding="utf-8") as out:
+                json.dump(prior, out)
+
+            # New bundle no longer contains probed_path, even though runtime
+            # probes still keep it in the catalog for host/method checks.
+            probes = [{"name": "account-list", "path": probed_path, "method": "GET", "host": "wts-api"}]
+            with mock.patch.object(W, "CATALOG", catalog_path), \
+                 mock.patch.object(W, "collect_paths", return_value=(
+                     "new-build", ["new-build"], 1, {kept_path}, {kept_path: {"method": "GET", "host": "wts-info-api"}},
+                 )), \
+                 mock.patch.object(W, "discover_go_probes", return_value=probes), \
+                 mock.patch.dict(os.environ, {"WTS_DIFF_OUT": diff_path, "WTS_DATE": "2026-12-16"}), \
+                 mock.patch("builtins.print"):
+                self.assertEqual(W.main(["--evidence-dir", ev_dir]), 0)
+
+            with open(catalog_path, encoding="utf-8") as fh:
+                current = json.load(fh)
+            with open(diff_path, encoding="utf-8") as fh:
+                diff = json.load(fh)
+
+            # Retained in endpoints for host/method checks, but flagged as absent from bundle.
+            self.assertIn(probed_path, current["endpoints"])
+            self.assertFalse(current["endpoints"][probed_path]["bundle_present"])
+            self.assertEqual(current["endpoints"][probed_path]["sources"], ["probe"])
+            self.assertEqual(current["endpoints"][probed_path]["extraction"], "probe")
+            self.assertTrue(current["endpoints"][kept_path]["bundle_present"])
+            self.assertEqual(current["endpoints"][kept_path]["extraction"], "triple")
+
+            # Unmasked in build_diff and auto_dev_precheck!
+            self.assertEqual(diff["bundle_removed_implemented"], [probed_path])
+            self.assertEqual(
+                P.removed_implemented(prior["endpoints"], current["endpoints"]),
+                [probed_path],
+            )
+            self.assertIn("evidence_run", current)
+            self.assertEqual(current["evidence_run"]["derived"]["bundle_removed_implemented_count"], 1)
+
+            ok, errors = E.verify_manifest(ev_dir)
+            self.assertTrue(ok, errors)
+            self.assertTrue(os.path.isfile(os.path.join(ev_dir, "observations.json")))
+            self.assertTrue(os.path.isfile(os.path.join(ev_dir, "limitations.json")))
+
+    def test_evidence_dir_refuses_tracked_repository_directory(self):
+        repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        tracked = os.path.join(repo, "docs", "not-allowed-evidence")
+        with mock.patch("sys.stderr", io.StringIO()):
+            rc = W.main(["--evidence-dir", tracked])
+        self.assertEqual(rc, 2)
+        self.assertFalse(os.path.exists(tracked))
+
+    def test_rolling_feature_accumulates_consecutive_builds_capped_at_ten(self):
+        paper = W.ROLLING_FEATURES["paper-trading-us-options"]
+        all_paths = set(paper["critical_endpoints"])
+        prev = {}
+        for i in range(1, 13):
+            snap = W.rolling_feature_snapshot(
+                all_paths,
+                {"option.paper.wts.open": True},
+                [f"build-{i:02d}"],
+                prev,
+                f"2026-12-{i:02d}",
+            )
+            prev = snap
+        # Repeating the latest build must not duplicate or push older entries out.
+        snap_repeat = W.rolling_feature_snapshot(
+            all_paths,
+            {"option.paper.wts.open": True},
+            ["build-12"],
+            prev,
+            "2026-12-13",
+        )
+        history = snap_repeat["paper-trading-us-options"]["consecutive_builds"]
+        self.assertEqual(len(history), 10)
+        self.assertEqual([item["build_id"] for item in history], [f"build-{i:02d}" for i in range(3, 13)])
+        self.assertTrue(all(item["critical_surface_complete"] for item in history))
+
+    def test_collect_paths_records_sources_404_limitations_and_deterministic_corpus_hash(self):
+        www_chunk = "/assets/v3/_next/static/chunks/www.js"
+        svc_chunk = "/assets/v3/_next/static/chunks/svc.js"
+        www = {
+            "/": '{"buildId":"www-build-1"}<script src="' + www_chunk + '">',
+            "/assets/v3/_next/static/www-build-1/_buildManifest.js": '""',
+            www_chunk: 'href:"/missing-route"' + triple("info", "GET", "/api/v1/shared") + '"/api/v1/regex-only"',
+        }
+        svc = {
+            "/": '{"buildId":"svc-build-1"}<script src="' + svc_chunk + '">',
+            "/assets/v3/_next/static/svc-build-1/_buildManifest.js": '""',
+            svc_chunk: triple("cert", "POST", "/api/v1/shared") + triple("cert", "GET", "/api/v1/svc-only"),
+        }
+
+        def fake_fetch(path, *_args, **_kwargs):
+            table = svc if W.BASE == "https://service.tossinvest.com" else www
+            if path not in table:
+                raise W.WTSFetchError(f"404 {path}", status=404)
+            return table[path]
+
+        with mock.patch.object(W, "fetch", side_effect=fake_fetch), \
+             mock.patch.object(W, "EXTRA_BASES", ["https://service.tossinvest.com"]):
+            W.collect_paths()
+            first = dict(W._LAST_COLLECTION)
+            W.collect_paths()
+            second = dict(W._LAST_COLLECTION)
+
+        self.assertEqual(first["corpus_sha256"], second["corpus_sha256"])
+        self.assertEqual(len(first["corpus_sha256"]), 64)
+        self.assertEqual(first["path_sources"]["/api/v1/shared"], ["service", "www"])
+        self.assertEqual(first["path_sources"]["/api/v1/svc-only"], ["service"])
+        self.assertIn("/api/v1/regex-only", first["regex_only_paths"])
+        self.assertIn("www:/missing-route", first["routes_404"])
+
+
 if __name__ == "__main__":
     unittest.main()
