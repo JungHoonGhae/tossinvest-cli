@@ -46,19 +46,46 @@ jobs:
           WTS_DATE="$(date -u +%F)"
           export WTS_DATE
           export WTS_DIFF_OUT=/tmp/wts_diff.json
-          python3 tools/wts_endpoints.py | tee /tmp/wts_summary.txt
-          {
-            echo "added=$(jq '.added | length' /tmp/wts_diff.json)"
-            echo "removed=$(jq '.removed | length' /tmp/wts_diff.json)"
-            echo "new_candidates=$(jq '.new_candidates | length' /tmp/wts_diff.json)"
-            echo "build_changed=$(jq -r '.build_changed' /tmp/wts_diff.json)"
-            echo "previous_build=$(jq -r '.previous_build_id' /tmp/wts_diff.json)"
-            echo "current_build=$(jq -r '.current_build_id' /tmp/wts_diff.json)"
-            echo "previous_builds=$(jq -c '.previous_build_ids' /tmp/wts_diff.json)"
-            echo "current_builds=$(jq -c '.current_build_ids' /tmp/wts_diff.json)"
-            echo "rollout_changed=$(jq -r '.rolling_features_changed' /tmp/wts_diff.json)"
-            echo "rollout_features=$(jq -c '.rolling_feature_changes' /tmp/wts_diff.json)"
-          } >> "$GITHUB_OUTPUT"
+          rm -rf /tmp/wts-evidence
+          python3 tools/wts_endpoints.py --evidence-dir /tmp/wts-evidence | tee /tmp/wts_summary.txt
+          python3 tools/evidence_bundle.py verify /tmp/wts-evidence
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, secrets, sys
+
+          with open("/tmp/wts_diff.json", encoding="utf-8") as fh:
+              diff = json.load(fh)
+
+          build_re = re.compile(r"^[A-Za-z0-9._-]{4,128}$")
+          for field in ("previous_build_id", "current_build_id"):
+              val = diff.get(field, "")
+              if val and not build_re.fullmatch(val):
+                  sys.exit(f"invalid {field}: {val!r}")
+          for list_field in ("previous_build_ids", "current_build_ids"):
+              for item in diff.get(list_field, []):
+                  if not isinstance(item, str) or not build_re.fullmatch(item):
+                      sys.exit(f"invalid entry in {list_field}: {item!r}")
+
+          def emit(key, value):
+              text = str(value)
+              if "\n" in text or "\r" in text:
+                  delim = f"EOF_{secrets.token_hex(12)}"
+                  print(f"{key}<<{delim}\n{text}\n{delim}")
+              else:
+                  print(f"{key}={text}")
+
+          emit("added", len(diff.get("added", [])))
+          emit("removed", len(diff.get("removed", [])))
+          emit("bundle_removed_implemented", len(diff.get("bundle_removed_implemented", [])))
+          emit("new_candidates", len(diff.get("new_candidates", [])))
+          emit("build_changed", str(bool(diff.get("build_changed", False))).lower())
+          emit("previous_build", diff.get("previous_build_id", ""))
+          emit("current_build", diff.get("current_build_id", ""))
+          emit("previous_builds", json.dumps(diff.get("previous_build_ids", []), separators=(",", ":")))
+          emit("current_builds", json.dumps(diff.get("current_build_ids", []), separators=(",", ":")))
+          emit("rollout_changed", str(bool(diff.get("rolling_features_changed", False))).lower())
+          emit("rollout_features", json.dumps(diff.get("rolling_feature_changes", []), separators=(",", ":")))
+          emit("evidence_id", diff.get("evidence_id", ""))
+          PY
 
       - name: Check general Toss Android app version
         id: android
@@ -68,16 +95,30 @@ jobs:
           ANDROID_DATE="$(date -u +%F)"
           export ANDROID_DATE
           python3 tools/android_app_monitor.py
-          {
-            echo "candidate_changed=$(jq -r '.candidate_changed' /tmp/android_diff.json)"
-            echo "audit_stale=$(jq -r '.audit_stale' /tmp/android_diff.json)"
-            echo "candidate=$(jq -r '.current_candidate' /tmp/android_diff.json)"
-            echo "audited=$(jq -r '.audited_version' /tmp/android_diff.json)"
-            echo "metadata_source=$(jq -r '.metadata_source' /tmp/android_diff.json)"
-          } >> "$GITHUB_OUTPUT"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, sys
+
+          with open("/tmp/android_diff.json", encoding="utf-8") as fh:
+              diff = json.load(fh)
+
+          ver_re = re.compile(r"^[0-9]+(?:\.[0-9]+){2,3}$")
+          for field in ("current_candidate", "audited_version"):
+              val = diff.get(field, "")
+              if not isinstance(val, str) or not ver_re.fullmatch(val):
+                  sys.exit(f"invalid android {field}: {val!r}")
+          src = diff.get("metadata_source", "")
+          if src not in ("live", "offline"):
+              sys.exit(f"invalid android metadata_source: {src!r}")
+
+          print(f"candidate_changed={str(bool(diff.get('candidate_changed', False))).lower()}")
+          print(f"audit_stale={str(bool(diff.get('audit_stale', False))).lower()}")
+          print(f"candidate={diff['current_candidate']}")
+          print(f"audited={diff['audited_version']}")
+          print(f"metadata_source={src}")
+          PY
 
       - name: Compose embed
-        if: steps.scan.outputs.added != '0' || steps.scan.outputs.removed != '0' || steps.scan.outputs.build_changed == 'true' || steps.scan.outputs.rollout_changed == 'true' || steps.android.outputs.candidate_changed == 'true'
+        if: steps.scan.outputs.added != '0' || steps.scan.outputs.removed != '0' || steps.scan.outputs.bundle_removed_implemented != '0' || steps.scan.outputs.build_changed == 'true' || steps.scan.outputs.rollout_changed == 'true' || steps.android.outputs.candidate_changed == 'true'
         env:
           PREVIOUS_BUILD: ${{ steps.scan.outputs.previous_build }}
           CURRENT_BUILD: ${{ steps.scan.outputs.current_build }}
@@ -92,7 +133,7 @@ jobs:
         run: |
           SUMMARY=$(head -1 /tmp/wts_summary.txt)
           ADDED=$(jq -r '.added[]? | "• `\(.)`"' /tmp/wts_diff.json | head -20)
-          REMOVED=$(jq -r '.removed[]? | "• `\(.)`"' /tmp/wts_diff.json | head -20)
+          REMOVED=$(jq -r '((.removed // []) + (.bundle_removed_implemented // [])) | unique | .[]? | "• `\(.)`"' /tmp/wts_diff.json | head -20)
           [ -n "$ADDED" ] || ADDED="—"
           [ -n "$REMOVED" ] || REMOVED="—"
           trunc() { head -c 1400; }

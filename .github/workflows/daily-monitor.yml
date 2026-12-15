@@ -59,15 +59,24 @@ jobs:
         run: |
           # 공식 OpenAPI spec 직접 추적. version + endpoint 목록 hash + 전체 내용 hash.
           # 전체 spec 을 레포에 저장해 내부(파라미터·스키마·응답) 변경도 git diff 로 보이게 한다.
+          VALID_VERSION_RE='^[0-9A-Za-z._+-]{1,64}$'
           SPEC_URL="https://openapi.tossinvest.com/openapi-docs/latest/openapi.json"
           SPEC_FILE=docs/migration/openapi.latest.json
           SPEC=$(curl -sS --max-time 15 "$SPEC_URL" || true)
           if [ -n "$SPEC" ] && printf '%s' "$SPEC" | jq -e . >/dev/null 2>&1; then
             printf '%s' "$SPEC" | jq -S . > /tmp/spec_norm.json
             VERSION=$(jq -r '.info.version // ""' /tmp/spec_norm.json)
-            PATH_COUNT=$(jq '.paths | keys | length' /tmp/spec_norm.json)
-            PATHS_SHA=$(jq -S '.paths | keys' /tmp/spec_norm.json | shasum -a 256 | cut -d' ' -f1)
-            FULL_SHA=$(shasum -a 256 /tmp/spec_norm.json | cut -d' ' -f1)
+            if [[ ! "$VERSION" =~ $VALID_VERSION_RE ]]; then
+              echo "::warning::invalid OpenAPI info.version rejected"
+              VERSION=""
+              PATH_COUNT=0
+              PATHS_SHA=""
+              FULL_SHA=""
+            else
+              PATH_COUNT=$(jq '.paths | keys | length' /tmp/spec_norm.json)
+              PATHS_SHA=$(jq -S '.paths | keys' /tmp/spec_norm.json | shasum -a 256 | cut -d' ' -f1)
+              FULL_SHA=$(shasum -a 256 /tmp/spec_norm.json | cut -d' ' -f1)
+            fi
           else
             VERSION=""
             PATH_COUNT=0
@@ -83,7 +92,13 @@ jobs:
           if [ -n "$ASYNC" ] && printf '%s' "$ASYNC" | jq -e . >/dev/null 2>&1; then
             printf '%s' "$ASYNC" | jq -S . > /tmp/asyncapi_norm.json
             ASYNC_VERSION=$(jq -r '.info.version // ""' /tmp/asyncapi_norm.json)
-            ASYNC_SHA=$(shasum -a 256 /tmp/asyncapi_norm.json | cut -d' ' -f1)
+            if [[ ! "$ASYNC_VERSION" =~ $VALID_VERSION_RE ]]; then
+              echo "::warning::invalid AsyncAPI info.version rejected"
+              ASYNC_VERSION=""
+              ASYNC_SHA=""
+            else
+              ASYNC_SHA=$(shasum -a 256 /tmp/asyncapi_norm.json | cut -d' ' -f1)
+            fi
           else
             ASYNC_VERSION=""
             ASYNC_SHA=""

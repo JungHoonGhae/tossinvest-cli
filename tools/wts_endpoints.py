@@ -16,9 +16,11 @@ shrink exits nonzero without overwriting the existing catalog.
 stdlib only (runs in CI without deps), except `brotli` — needed only because
 the WTS CDN serves brotli regardless of Accept-Encoding (2026-11-07).
 """
+import argparse
 import concurrent.futures
 import datetime
 import gzip
+import importlib.util
 import io
 import json
 import os
@@ -29,6 +31,18 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+
+try:
+    import evidence_bundle as _evidence_bundle
+except ImportError:
+    _eb_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "evidence_bundle.py")
+    _eb_spec = importlib.util.spec_from_file_location("evidence_bundle", _eb_path)
+    _evidence_bundle = importlib.util.module_from_spec(_eb_spec)
+    _eb_spec.loader.exec_module(_evidence_bundle)
+
+BUILD_ID_RE = re.compile(r"^[A-Za-z0-9._-]{4,128}$")
+ROLLING_BUILD_HISTORY_MAX = 10
+_LAST_COLLECTION = None
 
 BASE = "https://www.tossinvest.com"
 # 모바일 앱 WebView 가 함께 로드하는 추가 프런트엔드(2026-11-15 발견). `.tossinvest.com`
@@ -937,21 +951,41 @@ def discover_routes(blob):
     return sorted(out)
 
 
+def _validate_build_id(value):
+    if not isinstance(value, str) or not BUILD_ID_RE.fullmatch(value):
+        raise ValueError(f"invalid WTS buildId: {value!r}")
+    return value
+
+
 def _html_build_id(html):
-    match = re.search(r'"buildId":"([^"]+)"', html)
-    return match.group(1) if match else ""
+    match = re.search(r'"buildId":"((?:[^"\\]|\\.)*)"', html, re.DOTALL)
+    if not match:
+        return ""
+    raw = match.group(1)
+    try:
+        decoded = json.loads(f'"{raw}"')
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"malformed WTS buildId JSON string: {raw!r}") from exc
+    return _validate_build_id(decoded)
+
+
+def _base_label(base):
+    host = (urllib.parse.urlparse(base).hostname or "").lower()
+    if host.endswith(".tossinvest.com"):
+        return host.split(".", 1)[0]
+    return host or "bundle"
 
 
 def _add_build_manifest_chunks(build_id, chunks, budget=None, asset_base=DEFAULT_ASSET_BASE):
     if not build_id:
-        return
+        return None, None
     path = f"{asset_base}/_next/static/{build_id}/_buildManifest.js"
     manifest = fetch(path, budget)
     require_fetched_assets([path], [manifest])
-    for path in re.findall(r'"(chunks/[^"]+\.js)"', manifest):
-        chunks.add(f"{asset_base}/_next/static/" + path)
+    for chunk_rel in re.findall(r'"(chunks/[^"]+\.js)"', manifest):
+        chunks.add(f"{asset_base}/_next/static/" + chunk_rel)
     chunks.update(re.findall(CHUNK_RE, manifest))
-    return manifest
+    return path, manifest
 
 
 def _check_discovery_budget(build_ids, chunks, routes):
@@ -986,10 +1020,11 @@ def _fetch_many(paths, fetcher, max_workers):
 def _crawl_base(byte_budget):
     """현재 모듈 BASE 한 곳을 fixed point 까지 크롤한다.
 
-    `(root_build_id, build_ids:set, chunks:set, routes:set, chunk_bodies:dict)` 반환.
+    `(root_build_id, build_ids:set, chunks:set, routes:set, chunk_bodies:dict, meta:dict)` 반환.
     `fetch()` 가 읽는 모듈 전역 BASE/BASE_ORIGIN 에 의존하므로 호출 전에 호출자가
     그 둘을 대상 베이스로 설정해야 한다.
     """
+    base_label = _base_label(BASE)
     idx = fetch("/", byte_budget)
     require_fetched_assets(["/"], [idx])
     root_build_id = _html_build_id(idx)
@@ -1005,6 +1040,14 @@ def _crawl_base(byte_budget):
     fetched_routes = {"/"}
     loaded_builds = set()
     chunk_bodies = {}
+    artifacts = [{
+        "role": "root_html",
+        "base": base_label,
+        "path": "/",
+        "sha256": _evidence_bundle.sha256_text(idx),
+        "bytes": len(idx.encode("utf-8")),
+    }]
+    routes_404 = set()
 
     # Walk builds, chunks, and routes to a fixed point. A rolling deploy can
     # reveal build B from a route declared by build A, and build B can in turn
@@ -1017,10 +1060,18 @@ def _crawl_base(byte_budget):
 
         new_builds = sorted(build_ids - loaded_builds)
         for build_id in new_builds:
-            _add_build_manifest_chunks(
+            manifest_path, manifest_body = _add_build_manifest_chunks(
                 build_id, chunks, byte_budget,
                 build_bases.get(build_id, build_bases[root_build_id]),
             )
+            if manifest_path and manifest_body:
+                artifacts.append({
+                    "role": "build_manifest",
+                    "base": base_label,
+                    "path": manifest_path,
+                    "sha256": _evidence_bundle.sha256_text(manifest_body),
+                    "bytes": len(manifest_body.encode("utf-8")),
+                })
             loaded_builds.add(build_id)
             progressed = True
 
@@ -1032,6 +1083,13 @@ def _crawl_base(byte_budget):
             require_fetched_assets(new_chunks, bodies)
             for path, body in zip(new_chunks, bodies):
                 chunk_bodies[path] = body
+                artifacts.append({
+                    "role": "chunk",
+                    "base": base_label,
+                    "path": path,
+                    "sha256": _evidence_bundle.sha256_text(body),
+                    "bytes": len(body.encode("utf-8")),
+                })
                 routes.update(discover_routes(body))
             progressed = True
 
@@ -1043,6 +1101,7 @@ def _crawl_base(byte_budget):
             for route, html in zip(new_routes, route_html):
                 fetched_routes.add(route)
                 if html is None:
+                    routes_404.add(route)
                     continue
                 routes.update(discover_routes(html))
                 chunks.update(re.findall(CHUNK_RE, html))
@@ -1059,7 +1118,17 @@ def _crawl_base(byte_budget):
         raise RuntimeError(
             f"WTS build/route discovery did not converge after 32 passes ({BASE})")
 
-    return root_build_id, build_ids, chunks, routes, chunk_bodies
+    crawl_meta = {
+        "base": base_label,
+        "origin": BASE,
+        "root_build_id": root_build_id,
+        "build_ids": sorted(build_ids),
+        "chunk_count": len(chunks),
+        "route_count": len(routes),
+        "routes_404": sorted(routes_404),
+        "artifacts": artifacts,
+    }
+    return root_build_id, build_ids, chunks, routes, chunk_bodies, crawl_meta
 
 
 def collect_paths():
@@ -1072,17 +1141,34 @@ def collect_paths():
     saved_base, saved_origin = BASE, BASE_ORIGIN
     primary_build_id = None
     all_build_ids, all_bodies = set(), {}
+    base_bodies = {}
+    base_summaries = []
+    all_artifacts = []
+    all_routes_404 = []
     chunk_total = route_total = 0
     try:
         for index, base in enumerate([BASE, *EXTRA_BASES]):
             globals()["BASE"] = base
             globals()["BASE_ORIGIN"] = _origin(base)
-            root_build_id, build_ids, chunks, routes, chunk_bodies = _crawl_base(byte_budget)
+            root_build_id, build_ids, chunks, routes, chunk_bodies, crawl_meta = _crawl_base(byte_budget)
             if index == 0:
                 primary_build_id = root_build_id
             all_build_ids |= build_ids
             chunk_total += len(chunks)
             route_total += len(routes)
+            label = crawl_meta["base"]
+            base_bodies[label] = {path: body for path, body in chunk_bodies.items()}
+            base_summaries.append({
+                "base": label,
+                "root_build_id": root_build_id,
+                "build_ids": crawl_meta["build_ids"],
+                "chunk_count": crawl_meta["chunk_count"],
+                "route_count": crawl_meta["route_count"],
+                "routes_404_count": len(crawl_meta["routes_404"]),
+            })
+            all_artifacts.extend(crawl_meta["artifacts"])
+            for skipped in crawl_meta["routes_404"]:
+                all_routes_404.append(f"{label}:{skipped}")
             for path, body in chunk_bodies.items():
                 all_bodies[(base, path)] = body
     finally:
@@ -1097,8 +1183,62 @@ def collect_paths():
         for feature in ROLLING_FEATURES.values()
         for marker in feature["bundle_markers"]
     }
-    norm, meta = derive_paths(blob)
+    norm, meta, derive_stats = derive_paths_detailed(blob)
+
+    path_sources = {}
+    for label in sorted(base_bodies):
+        chunks_for_base = base_bodies[label]
+        base_blob = "\n".join(chunks_for_base[p] for p in sorted(chunks_for_base))
+        base_paths, _ = derive_paths(base_blob)
+        for p in base_paths:
+            path_sources.setdefault(p, set()).add(label)
+
+    corpus_sha256 = _evidence_bundle.compute_corpus_sha256(
+        (_evidence_bundle.artifact_corpus_key(a), a["sha256"]) for a in all_artifacts
+    )
+    globals()["_LAST_COLLECTION"] = {
+        "corpus_sha256": corpus_sha256,
+        "artifacts": all_artifacts,
+        "bases": sorted(base_summaries, key=lambda b: b["base"]),
+        "path_sources": {p: sorted(srcs) for p, srcs in sorted(path_sources.items())},
+        "triple_paths": set(derive_stats["triple_paths"]),
+        "regex_only_paths": set(derive_stats["regex_only_paths"]),
+        "truncated_shadows_dropped": derive_stats["truncated_shadows_dropped"],
+        "routes_404": sorted(set(all_routes_404)),
+    }
     return primary_build_id, sorted(all_build_ids), chunk_total, norm, meta
+
+
+def _accumulate_consecutive_builds(prior_history, build_ids, checked_at, complete):
+    """Retain up to the last ROLLING_BUILD_HISTORY_MAX unique build observations."""
+    history = []
+    seen = set()
+    if isinstance(prior_history, list):
+        for item in prior_history:
+            if isinstance(item, str) and item and item not in seen:
+                history.append({
+                    "build_id": item,
+                    "first_seen": checked_at,
+                    "critical_surface_complete": False,
+                })
+                seen.add(item)
+            elif (
+                isinstance(item, dict)
+                and isinstance(item.get("build_id"), str)
+                and item["build_id"]
+                and item["build_id"] not in seen
+            ):
+                history.append(dict(item))
+                seen.add(item["build_id"])
+    for bid in sorted(set(build_ids)):
+        if bid and bid not in seen:
+            history.append({
+                "build_id": bid,
+                "first_seen": checked_at,
+                "critical_surface_complete": bool(complete),
+            })
+            seen.add(bid)
+    return history[-ROLLING_BUILD_HISTORY_MAX:]
 
 
 def rolling_feature_snapshot(bundle_paths, marker_presence, build_ids, previous, checked_at):
@@ -1120,14 +1260,19 @@ def rolling_feature_snapshot(bundle_paths, marker_presence, build_ids, previous,
             marker: bool(marker_presence.get(marker, False))
             for marker in spec["bundle_markers"]
         }
+        complete = all(endpoints.values())
+        active_builds = sorted(set(build_ids))
         state = {
             "lifecycle": spec["lifecycle"],
             "stability": spec["stability"],
             "checked_at": checked_at,
-            "active_build_ids": sorted(set(build_ids)),
+            "active_build_ids": active_builds,
+            "consecutive_builds": _accumulate_consecutive_builds(
+                prior.get("consecutive_builds"), active_builds, checked_at, complete
+            ),
             "bundle_markers": markers,
             "endpoint_presence": endpoints,
-            "critical_surface_complete": all(endpoints.values()),
+            "critical_surface_complete": complete,
             "promotion_criteria": spec["promotion_criteria"],
         }
         # These are reviewed, privacy-safe facts from controlled live checks or
@@ -1139,18 +1284,8 @@ def rolling_feature_snapshot(bundle_paths, marker_presence, build_ids, previous,
     return out
 
 
-
-def derive_paths(blob):
-    """번들 텍스트에서 (정규화된 경로 집합, 경로별 메타) 를 뽑는다.
-
-    네트워크와 분리된 순수 함수다. 이 안의 두 규칙 — 삼중 정의 우선, 그림자 제거 —
-    에서 실제로 사고가 두 번 났다(실재 경로 삭제, 실행마다 다른 결과). 테스트가
-    가능하려면 fetch 와 떨어져 있어야 한다.
-
-    **입력 순서에 의존하지 않는다.** 청크를 읽는 순서가 달라도 결과가 같아야 한다 —
-    한 경로가 여러 메서드를 선언할 때 먼저 읽힌 쪽이 이기면 같은 번들에서 매번
-    다른 카탈로그가 나온다.
-    """
+def derive_paths_detailed(blob):
+    """Extract normalized paths, triple metadata, and extraction provenance stats."""
     methods, hosts = {}, {}
     for token, method, path in TRIPLE_RE.findall(blob):
         p = _normalize(path)
@@ -1164,6 +1299,7 @@ def derive_paths(blob):
             meta[p]["host"] = hosts[p]
 
     raw = set(re.findall(r"/api/v[0-9]+/[a-zA-Z0-9/_.\-]+", blob))
+    triple_paths = set(meta)
     norm = set(meta)
     # 삼중 경로를 `[` 에서 자른 형태는 스크레이프에도 잡힌다. 대개는 실재하는
     # 엔드포인트가 아니라 같은 정의의 잘린 그림자이므로 버린다 — 남기면 프로브가
@@ -1172,11 +1308,33 @@ def derive_paths(blob):
     # **단, REAL_SHADOWS 는 예외다.** 잘린 형태가 진짜 엔드포인트인 경우가 있다 —
     # 그렇게 지웠다가 실제 구현이 카탈로그에서 사라진 적이 있다(2026-08-25).
     shadows = {p.split("{")[0].rstrip("/") for p in meta if "{" in p} - set(meta) - REAL_SHADOWS
+    dropped_shadows = set()
     for p in raw:
         p = _normalize(p)
         if p in shadows:
+            dropped_shadows.add(p)
             continue
         norm.add(p)
+    stats = {
+        "triple_paths": triple_paths,
+        "regex_only_paths": norm - triple_paths,
+        "truncated_shadows_dropped": len(dropped_shadows),
+    }
+    return norm, meta, stats
+
+
+def derive_paths(blob):
+    """번들 텍스트에서 (정규화된 경로 집합, 경로별 메타) 를 뽑는다.
+
+    네트워크와 분리된 순수 함수다. 이 안의 두 규칙 — 삼중 정의 우선, 그림자 제거 —
+    에서 실제로 사고가 두 번 났다(실재 경로 삭제, 실행마다 다른 결과). 테스트가
+    가능하려면 fetch 와 떨어져 있어야 한다.
+
+    **입력 순서에 의존하지 않는다.** 청크를 읽는 순서가 달라도 결과가 같아야 한다 —
+    한 경로가 여러 메서드를 선언할 때 먼저 읽힌 쪽이 이기면 같은 번들에서 매번
+    다른 카탈로그가 나온다.
+    """
+    norm, meta, _ = derive_paths_detailed(blob)
     return norm, meta
 
 
@@ -1381,7 +1539,52 @@ def probe_inventory_mismatches(probes, endpoints):
     return mismatches
 
 
-def main():
+def parse_args(argv=()):
+    parser = argparse.ArgumentParser(description="Extract and classify Toss WTS API endpoints.")
+    parser.add_argument(
+        "--evidence-dir",
+        default=os.environ.get("WTS_EVIDENCE_DIR", ""),
+        help="optional directory to seal manifest.json, observations.json, and limitations.json",
+    )
+    return parser.parse_args(list(argv))
+
+
+def _fallback_collection(bundle_paths, bundle_triple_paths, build_id, build_ids, n_chunks):
+    synthetic_items = [
+        ("bundle:endpoint:" + p, _evidence_bundle.sha256_text(p))
+        for p in sorted(bundle_paths)
+    ]
+    corpus_sha256 = _evidence_bundle.compute_corpus_sha256(synthetic_items)
+    return {
+        "corpus_sha256": corpus_sha256,
+        "artifacts": [],
+        "bases": [{
+            "base": "bundle",
+            "root_build_id": build_id,
+            "build_ids": sorted(set(build_ids)),
+            "chunk_count": n_chunks,
+            "route_count": globals().get("_ROUTE_COUNT", 0),
+            "routes_404_count": 0,
+        }],
+        "path_sources": {p: ["bundle"] for p in bundle_paths},
+        "triple_paths": set(bundle_triple_paths),
+        "regex_only_paths": set(bundle_paths) - set(bundle_triple_paths),
+        "truncated_shadows_dropped": 0,
+        "routes_404": [],
+    }
+
+
+def main(argv=()):
+    args = parse_args(argv)
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    evidence_dir = None
+    if args.evidence_dir:
+        try:
+            evidence_dir = _evidence_bundle.validate_evidence_dir(args.evidence_dir, repo_root=repo_root)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+
     prev = {}
     if os.path.exists(CATALOG):
         with open(CATALOG, encoding="utf-8") as source:
@@ -1390,6 +1593,7 @@ def main():
     prev_eps_map = prev.get("endpoints", {})
     prev_eps = set(prev_eps_map.keys())
 
+    globals()["_LAST_COLLECTION"] = None
     build_id, build_ids, n_chunks, paths, meta = collect_paths()
     if not paths:
         # Never overwrite the catalog on a failed/empty fetch — that would
@@ -1410,18 +1614,23 @@ def main():
         )
         return 1
 
-    # Capture the raw bundle surface before curated/historical contracts and
-    # runtime probes are merged. Rollout tracking must not mistake preserved
-    # knowledge for presence in the current deployed UI.
+    # Capture raw bundle observations before curated contracts and runtime probes
+    # are merged. Both rollout tracking and bundle-removal regression detection
+    # depend on preserving raw bundle presence separately from retained contracts.
     bundle_paths = set(paths)
+    bundle_triple_paths = set(meta.keys())
+    collection = globals().get("_LAST_COLLECTION") or _fallback_collection(
+        bundle_paths, bundle_triple_paths, build_id, build_ids, n_chunks
+    )
 
     # The web bundle sometimes omits a reusable dynamic template even though
     # monitor.Probes executes a concrete representative URL. Merge those
     # runtime contracts into the generated inventory so host/method checks do
     # not depend on a hard-coded stock symbol surviving bundle extraction.
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    probe_paths = set()
     for probe in discover_go_probes(repo_root):
         path = _probe_inventory_path(probe["path"])
+        probe_paths.add(path)
         paths.add(path)
         facts = meta.setdefault(path, {})
         methods = set(facts.get("method", "").split(",")) - {""}
@@ -1429,6 +1638,7 @@ def main():
         facts["method"] = ",".join(sorted(methods))
         facts.setdefault("host", probe["host"])
 
+    curated_paths = set(CURATED_CONTRACTS.keys())
     for path, contract in CURATED_CONTRACTS.items():
         paths.add(path)
         facts = meta.setdefault(path, {})
@@ -1440,6 +1650,8 @@ def main():
     today = os.environ.get("WTS_DATE") or datetime.date.today().isoformat()
     endpoints, counts = {}, {"implemented": 0, "candidate": 0, "excluded": 0}
     next_count = 0
+    path_sources = collection["path_sources"]
+    triple_paths = collection["triple_paths"]
     for p in sorted(paths):
         override = find_override(p, overrides, paths)
         status, note = classify(p, overrides, paths)
@@ -1462,6 +1674,24 @@ def main():
         # 별도로 검증해 override 에 남긴 사실은 빈칸만 보완하고, 새 번들 관측값은
         # 절대 덮어쓰지 않는다.
         apply_override_metadata(entry, override)
+        # Separate raw bundle observation from injected probe/curated retention.
+        in_bundle = p in bundle_paths
+        sources = set()
+        if in_bundle:
+            sources.update(path_sources.get(p, ["bundle"]))
+        if p in probe_paths:
+            sources.add("probe")
+        if p in curated_paths:
+            sources.add("curated")
+        if in_bundle:
+            extraction = "triple" if p in triple_paths else "regex"
+        elif p in curated_paths:
+            extraction = "curated"
+        else:
+            extraction = "probe"
+        entry["bundle_present"] = in_bundle
+        entry["sources"] = sorted(sources)
+        entry["extraction"] = extraction
         # first_seen lifecycle: 잘린 옛 키(`/api/v1/profit`)에서 정식 키
         # (`/api/v1/profit/{profitType}/{key}`)로 옮겨온 것은 이력을 이어받는다.
         legacy = _legacy_key(p)
@@ -1497,6 +1727,20 @@ def main():
     added = sorted(paths - prev_eps)
     removed = sorted(prev_eps - paths)
 
+    missing_host_count = sum(1 for e in endpoints.values() if not e.get("host"))
+    missing_method_count = sum(1 for e in endpoints.values() if not e.get("method"))
+    limitations_summary = {
+        "routes_404_count": len(collection["routes_404"]),
+        "truncated_shadows_dropped": collection["truncated_shadows_dropped"],
+        "missing_host_count": missing_host_count,
+        "missing_method_count": missing_method_count,
+    }
+    observations_summary = {
+        "bundle_endpoint_count": len(bundle_paths),
+        "triple_count": len(triple_paths),
+        "regex_only_count": len(bundle_paths - triple_paths),
+    }
+
     out = {
         "source": "tossinvest.com web bundles (www + service)",
         "build_id": build_id,
@@ -1515,7 +1759,68 @@ def main():
         ),
     }
     # updated_at stamped by caller (CI) to keep runs deterministic; default today
-    out["updated_at"] = os.environ.get("WTS_DATE") or datetime.date.today().isoformat()
+    out["updated_at"] = today
+    diff = build_diff(prev, out, added, removed)
+    corpus_sha256 = collection["corpus_sha256"]
+    evidence_id = _evidence_bundle.make_evidence_id("wts", today, corpus_sha256)
+    derived_summary = {
+        "probe_injected_count": len(probe_paths),
+        "curated_injected_count": len(curated_paths),
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "bundle_removed_implemented_count": len(diff["bundle_removed_implemented"]),
+    }
+    out["evidence_run"] = {
+        "schema_version": _evidence_bundle.SCHEMA_VERSION,
+        "evidence_id": evidence_id,
+        "captured_at": today,
+        "corpus_sha256": corpus_sha256,
+        "bases": collection["bases"],
+        "observations": observations_summary,
+        "derived": derived_summary,
+        "limitations": limitations_summary,
+    }
+    diff["evidence_id"] = evidence_id
+    diff["corpus_sha256"] = corpus_sha256
+
+    if evidence_dir is not None:
+        manifest = _evidence_bundle.build_manifest(
+            evidence_id=evidence_id,
+            collector="tools/wts_endpoints.py",
+            captured_at=today,
+            artifacts=collection["artifacts"],
+            observations=observations_summary,
+            derived=derived_summary,
+            limitations=limitations_summary,
+            corpus_sha256=corpus_sha256,
+        )
+        observations_payload = {
+            "evidence_id": evidence_id,
+            "captured_at": today,
+            "build_id": build_id,
+            "build_ids": build_ids,
+            "bundle_paths": sorted(bundle_paths),
+            "triple_paths": sorted(triple_paths),
+            "regex_only_paths": sorted(bundle_paths - triple_paths),
+            "path_sources": {p: path_sources.get(p, ["bundle"]) for p in sorted(bundle_paths)},
+        }
+        limitations_payload = {
+            "evidence_id": evidence_id,
+            "captured_at": today,
+            "routes_404": collection["routes_404"],
+            "truncated_shadows_dropped": collection["truncated_shadows_dropped"],
+            "missing_host_paths": sorted(p for p, e in endpoints.items() if not e.get("host")),
+            "missing_method_paths": sorted(p for p, e in endpoints.items() if not e.get("method")),
+        }
+        _evidence_bundle.write_bundle(
+            evidence_dir,
+            manifest,
+            {
+                "observations.json": observations_payload,
+                "limitations.json": limitations_payload,
+            },
+            repo_root=repo_root,
+        )
 
     os.makedirs(os.path.dirname(CATALOG), exist_ok=True)
     with open(CATALOG, "w", encoding="utf-8") as f:
@@ -1534,10 +1839,14 @@ def main():
         print(f"\n- {len(removed)} removed:")
         for p in removed:
             print("   -", p)
+    if diff["bundle_removed_implemented"]:
+        print(f"\n! {len(diff['bundle_removed_implemented'])} implemented removed from bundle:")
+        for p in diff["bundle_removed_implemented"]:
+            print("   !", p)
     # machine-readable diff for CI
     if os.environ.get("WTS_DIFF_OUT"):
-        json.dump(build_diff(prev, out, added, removed),
-                  open(os.environ["WTS_DIFF_OUT"], "w"))
+        with open(os.environ["WTS_DIFF_OUT"], "w", encoding="utf-8") as diff_out:
+            json.dump(diff, diff_out, ensure_ascii=False, sort_keys=True)
     return 0
 
 
@@ -1572,9 +1881,27 @@ def build_diff(previous, current, added, removed):
         }
         if comparable_before != comparable_after:
             rollout_changes.append(feature_id)
+
+    prev_eps = previous.get("endpoints", {}) if isinstance(previous, dict) else {}
+    curr_eps = current.get("endpoints", {}) if isinstance(current, dict) else {}
+    bundle_removed_implemented = sorted(
+        path
+        for path, prev_entry in prev_eps.items()
+        if isinstance(prev_entry, dict)
+        and prev_entry.get("status") == "implemented"
+        and (
+            path not in curr_eps
+            or (
+                prev_entry.get("bundle_present") is True
+                and isinstance(curr_eps.get(path), dict)
+                and curr_eps[path].get("bundle_present") is False
+            )
+        )
+    )
     return {
         "added": added,
         "removed": removed,
+        "bundle_removed_implemented": bundle_removed_implemented,
         "new_candidates": [
             path for path in added
             if current["endpoints"][path]["status"] == "candidate"
@@ -1621,4 +1948,4 @@ def incomplete_unchanged_build(previous_build, current_build, previous_chunks, c
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

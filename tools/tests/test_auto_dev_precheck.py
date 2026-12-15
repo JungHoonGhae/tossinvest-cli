@@ -20,6 +20,26 @@ class RemovedImplementedTests(unittest.TestCase):
     def test_empty_previous_catalog_reports_nothing(self):
         self.assertEqual(P.removed_implemented({}, {"/x": {"status": "implemented"}}), [])
 
+    def test_bundle_present_transition_flags_probe_or_curated_retained_regressions(self):
+        previous = {
+            "/api/v1/still-in-bundle": {"status": "implemented", "bundle_present": True},
+            "/api/v1/dropped-but-probed": {"status": "implemented", "bundle_present": True},
+            "/api/v1/never-in-bundle": {"status": "implemented", "bundle_present": False},
+            "/api/v1/legacy-no-flag": {"status": "implemented"},
+            "/api/v1/candidate-dropped": {"status": "candidate", "bundle_present": True},
+        }
+        current = {
+            "/api/v1/still-in-bundle": {"status": "implemented", "bundle_present": True},
+            "/api/v1/dropped-but-probed": {"status": "implemented", "bundle_present": False},
+            "/api/v1/never-in-bundle": {"status": "implemented", "bundle_present": False},
+            "/api/v1/legacy-no-flag": {"status": "implemented", "bundle_present": False},
+            "/api/v1/candidate-dropped": {"status": "candidate", "bundle_present": False},
+        }
+        self.assertEqual(
+            P.removed_implemented(previous, current),
+            ["/api/v1/dropped-but-probed"],
+        )
+
 
 class EligibleIssueTests(unittest.TestCase):
     def issue(self, number, created, *labels, state="OPEN"):
