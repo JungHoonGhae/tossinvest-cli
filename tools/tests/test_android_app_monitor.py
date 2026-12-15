@@ -1,5 +1,7 @@
 """Network-free regression tests for tools/android_app_monitor.py."""
 
+import hashlib
+import io
 import json
 import os
 import sys
@@ -7,6 +9,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -72,7 +75,45 @@ class TestAndroidAppMonitor(unittest.TestCase):
                 diff = json.load(source)
             self.assertTrue(diff["audit_stale"])
             self.assertEqual(diff["metadata_source"], "offline")
+            self.assertEqual(diff["metadata_sha256"], hashlib.sha256(b"release=5.276.0").hexdigest())
+            with open(state_path, encoding="utf-8") as source:
+                saved_state = json.load(source)
+            self.assertEqual(
+                saved_state["latest_candidate"]["metadata_sha256"],
+                hashlib.sha256(b"release=5.276.0").hexdigest(),
+            )
             self.assertIn("source offline", stdout.getvalue())
+
+    def test_fetch_metadata_rejects_payload_exceeding_4mib_cap(self):
+        oversized = io.BytesIO(b"x" * (A.MAX_METADATA_BYTES + 1))
+
+        class FakeResponse:
+            def __enter__(self):
+                return oversized
+
+            def __exit__(self, *_args):
+                return False
+
+        with mock.patch.object(A.urllib.request, "urlopen", return_value=FakeResponse()):
+            with self.assertRaisesRegex(RuntimeError, "byte limit"):
+                A.fetch_metadata()
+
+    def test_offline_metadata_file_rejects_payload_exceeding_cap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = os.path.join(directory, "state.json")
+            metadata_path = os.path.join(directory, "huge.bin")
+            with open(state_path, "w", encoding="utf-8") as target:
+                json.dump({
+                    "package_id": A.PACKAGE_ID,
+                    "audited_artifact": {"version_name": "5.275.0"},
+                    "latest_candidate": {"version_name": "5.275.0"},
+                    "audit_status": "current",
+                }, target)
+            with open(metadata_path, "wb") as target:
+                target.write(b"a" * 2048)
+            with mock.patch.object(A, "MAX_METADATA_BYTES", 1024):
+                with self.assertRaisesRegex(RuntimeError, "byte limit"):
+                    A.main(["--state", state_path, "--metadata-file", metadata_path])
 
 
 if __name__ == "__main__":

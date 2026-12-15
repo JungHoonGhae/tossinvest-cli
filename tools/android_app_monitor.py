@@ -12,6 +12,7 @@ stdlib only so the weekly GitHub Actions monitor needs no package install.
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -24,6 +25,7 @@ DEFAULT_STATE = os.path.join("docs", "reverse-engineering", "android-app.json")
 API = "https://api.pureapk.com/m/v3/cms/app_version"
 PACKAGE_ID = "viva.republica.toss"
 VERSION_RE = re.compile(rb"(?<![0-9])([0-9]+(?:\.[0-9]+){2,3})(?![0-9])")
+MAX_METADATA_BYTES = 4 * 1024 * 1024
 
 
 def version_key(version):
@@ -37,7 +39,23 @@ def extract_versions(payload):
     return sorted(versions, key=version_key)
 
 
-def fetch_metadata(package_id=PACKAGE_ID):
+def _read_bounded_bytes(stream, max_bytes=None):
+    if max_bytes is None:
+        max_bytes = MAX_METADATA_BYTES
+    chunks = []
+    total = 0
+    while True:
+        piece = stream.read(64 * 1024)
+        if not piece:
+            break
+        total += len(piece)
+        if total > max_bytes:
+            raise RuntimeError(f"APKPure metadata exceeds {max_bytes} byte limit")
+        chunks.append(piece)
+    return b"".join(chunks)
+
+
+def fetch_metadata(package_id=PACKAGE_ID, max_bytes=None):
     query = urllib.parse.urlencode({"hl": "en-US", "package_name": package_id})
     request = urllib.request.Request(
         API + "?" + query,
@@ -50,7 +68,7 @@ def fetch_metadata(package_id=PACKAGE_ID):
         },
     )
     with urllib.request.urlopen(request, timeout=25) as response:
-        return response.read()
+        return _read_bounded_bytes(response, max_bytes=max_bytes)
 
 
 def evaluate(audited_version, candidate_version):
@@ -61,19 +79,22 @@ def evaluate(audited_version, candidate_version):
     return "current"
 
 
-def update_state(state, candidate_version, today):
+def update_state(state, candidate_version, today, metadata_sha256=""):
     audited_version = state["audited_artifact"]["version_name"]
     previous = state.get("latest_candidate", {}).get("version_name", "")
     status = evaluate(audited_version, candidate_version)
     changed = previous != candidate_version or state.get("audit_status") != status
     if changed:
-        state["latest_candidate"] = {
+        candidate = {
             "version_name": candidate_version,
             "source": "APKPure metadata (untrusted candidate signal)",
             "first_seen": today,
         }
+        if metadata_sha256:
+            candidate["metadata_sha256"] = metadata_sha256
+        state["latest_candidate"] = candidate
         state["audit_status"] = status
-    return {
+    diff = {
         "candidate_changed": previous != candidate_version,
         "previous_candidate": previous,
         "current_candidate": candidate_version,
@@ -83,6 +104,9 @@ def update_state(state, candidate_version, today):
         "state_changed": changed,
         "checked_at": today,
     }
+    if metadata_sha256:
+        diff["metadata_sha256"] = metadata_sha256
+    return diff
 
 
 def parse_args(argv):
@@ -104,17 +128,18 @@ def main(argv=None):
     if args.metadata_file:
         metadata_source = "offline"
         with open(args.metadata_file, "rb") as source:
-            payload = source.read()
+            payload = _read_bounded_bytes(source)
     else:
         metadata_source = "live"
         payload = fetch_metadata()
+    metadata_sha256 = hashlib.sha256(payload).hexdigest()
     versions = extract_versions(payload)
     if not versions:
         print("ERROR: no Android version found in metadata", file=sys.stderr)
         return 1
 
     today = os.environ.get("ANDROID_DATE") or datetime.date.today().isoformat()
-    diff = update_state(state, versions[-1], today)
+    diff = update_state(state, versions[-1], today, metadata_sha256=metadata_sha256)
     diff["metadata_source"] = metadata_source
     if diff["state_changed"]:
         with open(args.state, "w", encoding="utf-8") as target:

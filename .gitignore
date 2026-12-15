@@ -32,9 +32,11 @@ CLAUDE.md
 /.design/
 /eval_results/
 
-# Local APK/XAPK/jadx inputs and outputs used for static analysis.
+# Local APK/XAPK/jadx inputs, evidence bundles, and static analysis outputs.
 # Keep these repository-relative for reproducible comparisons, but never commit them.
+/.artifacts/
 /.artifacts/android/
+/.analysis/
 
 # docs site build artifacts
 website/site/
