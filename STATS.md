@@ -9,13 +9,14 @@
 > measurement started; rows before that show `n/a`, and days without a fresh
 > sample carry the last known value forward. **Total** = stars + forks + downloads.
 
-**⭐ 525 stars · 🍴 85 forks · ⬇️ 8,647 downloads · Σ 9,257 total · since 2026-03-12**
+**⭐ 526 stars · 🍴 86 forks · ⬇️ 8,651 downloads · Σ 9,263 total · since 2026-03-12**
 
-_Last updated: 2026-12-15 (UTC)_
+_Last updated: 2026-12-16 (UTC)_
 
 | Date | Stars | Forks | Release Downloads | Total |
 | ---------- | -------------------- | -------------------- | -------------------- | -------------------- |
-| 2026-12-15 | 525 (+0) | 85 (+0) | 8,647 (+717) | 9,257 (+717) |
+| 2026-12-16 | 526 (+0) | 86 (+1) | 8,651 (+4) | 9,263 (+5) |
+| 2026-12-15 | 526 (+1) | 85 (+0) | 8,647 (+717) | 9,258 (+718) |
 | 2026-12-14 | 525 (+0) | 85 (+0) | 7,930 | 8,540 (+0) |
 | 2026-12-13 | 525 (+1) | 85 (+0) | 7,930 | 8,540 (+1) |
 | 2026-12-12 | 524 (+0) | 85 (+0) | 7,930 | 8,539 (+0) |
