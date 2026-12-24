@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/client"
@@ -486,5 +487,21 @@ func TestBrokerWiresOfficial(t *testing.T) {
 	hb := c.Broker().(*hybridBroker)
 	if hb.off == nil {
 		t.Fatal("official client must be wired into the broker")
+	}
+}
+
+// The hint must work with only an official key: `orders list|completed` need a
+// web session.
+func TestOfficialMutationErrorsPointToOfficialOrders(t *testing.T) {
+	off := &fakeOfficial{placeErr: errors.New("boom"), cancelErr: errors.New("boom"), modifyErr: errors.New("boom")}
+	b := &hybridBroker{wts: &fakeWTS{}, off: off, pol: Policy{Prefer: "auto"}, stderr: io.Discard}
+	_, placeErr := b.PlacePendingOrder(context.Background(), regularIntent())
+	_, cancelErr := b.CancelPendingOrder(context.Background(), orderintent.CancelIntent{})
+	_, amendErr := b.AmendPendingOrder(context.Background(), orderintent.AmendIntent{})
+	for name, err := range map[string]error{"place": placeErr, "cancel": cancelErr, "amend": amendErr} {
+		if err == nil || !strings.Contains(err.Error(), "`tossctl orders official`") ||
+			!strings.Contains(err.Error(), "`tossctl orders official --status CLOSED`") {
+			t.Errorf("%s: hint = %v", name, err)
+		}
 	}
 }

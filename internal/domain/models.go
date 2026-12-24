@@ -91,6 +91,7 @@ type Order struct {
 	FilledQuantity        float64         `json:"filled_quantity,omitempty"`
 	Price                 float64         `json:"price,omitempty"`
 	AverageExecutionPrice float64         `json:"average_execution_price,omitempty"`
+	Currency              string          `json:"currency,omitempty"` // official Open API reads only
 	OrderDate             string          `json:"order_date,omitempty"`
 	SubmittedAt           *time.Time      `json:"submitted_at,omitempty"`
 	Raw                   json.RawMessage `json:"raw,omitempty"`

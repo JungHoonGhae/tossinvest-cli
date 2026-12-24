@@ -115,6 +115,13 @@ Trading is disabled by default. See the [Safety Model](/en/docs/guide/safety).
 | `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | Preview by default; amend with that command's token |
 | `tossctl orders list` · `orders completed` · `order show <id>` | Pending/filled/single lookup |
 | `tossctl orders completed --all-dates --market all --size 50 --page 1` | Recent completed and canceled orders across all dates |
+| `tossctl orders official [--status OPEN\|CLOSED] [--symbol] [--from] [--to]` | Official order list with raw statuses, one page per call for closed orders (`--limit`, `--cursor`), official key required |
+
+`orders official` needs only an official key, not a web session, and defaults to orders in
+progress (`OPEN`). Use `--status CLOSED` for filled, canceled and other finished orders. It is
+never mixed with or switched to web-session results. Order types the official API does not
+support, such as pre/post-market closing-price orders, are not listed, so an empty list does not
+prove that no order exists.
 
 `orders completed` defaults to the current month. `--all-dates` removes the date filter;
 `--size` (default 50) and `--page` (default 1) each accept 1–100. Only the requested page

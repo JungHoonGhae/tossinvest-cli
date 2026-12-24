@@ -211,6 +211,7 @@ func assertOfficialOnlyUnavailable(t *testing.T, c *Client) {
 		{"Supply", func() error { _, err := c.Supply(ctx, "005930", domain.SupplyInvestor, 0, ""); return err }},
 		{"InvestorTradingRankings", func() error { _, err := c.InvestorTradingRankings(ctx, 0); return err }},
 		{"TransactionLedger", func() error { _, err := c.TransactionLedger(ctx, official.TransactionsFilter{}); return err }},
+		{"OfficialOrders", func() error { _, err := c.OfficialOrders(ctx, official.OrdersFilter{}); return err }},
 		{"ListStocks", func() error { _, err := c.ListStocks(ctx, "KOSPI", "", "", false); return err }},
 	}
 	for _, tc := range calls {

@@ -22,10 +22,8 @@ import (
 // 커버리지를 "구현했는가" 로만 세면 이 격차가 안 보인다. "CLI 에서 쓸 수
 // 있는가" 로도 세야 한다.
 var opsOnlyByDesign = map[string]string{
-	"Orders": "공식 status enum 매핑이 미확정이다. 라우팅하면 체결된 주문이 취소로 " +
-		"보일 수 있다 — 백엔드를 사용자가 고르게 하는 것보다 나쁘다. 트리거: " +
-		"같은 달 완료 주문이 생겨 WTS/공식 상태값을 나란히 관측할 때.",
-	"OrderByID": "Orders 와 같은 이유 (status enum 미확정).",
+	"OrderByID": "WTS `order show` 와 식별자·status enum 이 달라 합칠 수 없다. 목록은 " +
+		"`orders official` 이 상태 원문으로 보여 주고, 단건은 `ops call order` 로 조회한다.",
 }
 
 var officialMethodRE = regexp.MustCompile(`func \(c \*Client\) ([A-Z]\w+)\(`)

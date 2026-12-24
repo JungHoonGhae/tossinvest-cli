@@ -2,6 +2,7 @@ package official
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"time"
@@ -31,7 +32,8 @@ type apiOrderExecution struct {
 //	side        string — "BUY" | "SELL"
 //	orderType   string — "LIMIT" | "MARKET" etc.
 //	timeInForce string — "DAY" etc.
-//	status      string — "OPEN" | "CLOSED" etc.
+//	status      string — detailed state: PENDING, FILLED, CANCELED, … (the OPEN/CLOSED
+//	            filter groups these; it is a different vocabulary)
 //	quantity    string (decimal) — ordered quantity
 //	price       string (decimal, nullable) — limit price; null for market orders
 //	currency    string — "KRW" | "USD"
@@ -113,6 +115,11 @@ func (c *Client) Orders(ctx context.Context, filter OrdersFilter) (domain.OrderL
 	if err := c.getAcct(ctx, "/api/v1/orders", q, &raw); err != nil {
 		return domain.OrderList{}, err
 	}
+	// The spec requires the list. Reading its absence as "no orders" could send
+	// someone to place the same order again.
+	if raw.Orders == nil {
+		return domain.OrderList{}, fmt.Errorf("official orders response has no order list")
+	}
 	return domain.OrderList{
 		Orders:     adaptOrders(raw.Orders),
 		NextCursor: raw.NextCursor,
@@ -150,7 +157,7 @@ func adaptOrders(raw []apiOrder) []domain.Order {
 //
 //   - side → Side: "BUY" | "SELL", same as WTS.
 //
-//   - status → Status: "OPEN" | "CLOSED" etc.
+//   - status → Status: the detailed state (PENDING, FILLED, CANCELED, …) verbatim.
 //
 //   - quantity (decimal string) → Quantity: parseDecimal.
 //
@@ -187,6 +194,7 @@ func adaptOrder(raw apiOrder) domain.Order {
 		Price:                 parseDecimal(raw.Price),
 		FilledQuantity:        parseDecimal(raw.Execution.FilledQuantity),
 		AverageExecutionPrice: parseDecimal(raw.Execution.AverageFilledPrice),
+		Currency:              raw.Currency,
 		OrderDate:             orderDate,
 		SubmittedAt:           submittedAt,
 		// Name, Market — not available from /orders response

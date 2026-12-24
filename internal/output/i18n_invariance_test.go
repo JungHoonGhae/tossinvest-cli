@@ -177,6 +177,14 @@ func TestJSONOutputLanguageInvariant(t *testing.T) {
 				return WriteLedgerTransactions(w, FormatJSON, ledgerFixture())
 			},
 		},
+		{
+			name: "officialOrders",
+			render: func(w *bytes.Buffer) error {
+				return WriteOfficialOrders(w, FormatJSON, domain.OrderList{
+					Orders: []domain.Order{{ID: "dummy", Symbol: "DUMMY", Side: "BUY", Status: "FILLED", Quantity: 1, Currency: "USD"}},
+				})
+			},
+		},
 	}
 
 	for _, r := range renderers {
@@ -347,6 +355,14 @@ func TestCSVOutputLanguageInvariant(t *testing.T) {
 			name: "ledgerTransactions",
 			render: func(w *bytes.Buffer) error {
 				return WriteLedgerTransactions(w, FormatCSV, ledgerFixture())
+			},
+		},
+		{
+			name: "officialOrders",
+			render: func(w *bytes.Buffer) error {
+				return WriteOfficialOrders(w, FormatCSV, domain.OrderList{
+					Orders: []domain.Order{{ID: "dummy", Symbol: "DUMMY", Side: "BUY", Status: "FILLED", Quantity: 1, Currency: "USD"}},
+				})
 			},
 		},
 	}

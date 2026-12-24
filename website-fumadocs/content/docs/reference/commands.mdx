@@ -115,6 +115,12 @@ description: 주요 CLI 명령과 전체 기능 탐색 방법
 | `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 정정 |
 | `tossctl orders list` · `orders completed` · `order show <id>` | 미체결/체결/단건 조회 |
 | `tossctl orders completed --all-dates --market all --size 50 --page 1` | 전체 기간의 최근 완료·취소 주문 조회 |
+| `tossctl orders official [--status OPEN\|CLOSED] [--symbol] [--from] [--to]` | 공식 주문 목록, 상태 원문 표시, 끝난 주문은 한 페이지씩(`--limit`·`--cursor`), 공식 키 필요 |
+
+`orders official`은 웹 로그인 없이 공식 키만으로 동작하며 기본은 진행 중 주문(`OPEN`)입니다.
+체결·취소 등 끝난 주문은 `--status CLOSED`로 봅니다. 웹 세션 결과와 섞거나 자동으로 전환하지
+않습니다. 장전·장후 시간외종가 등 공식 API가 지원하지 않는 유형은 나오지 않으므로, 빈 목록이
+주문이 없다는 뜻은 아닙니다.
 
 `orders completed`는 기본적으로 이번 달 내역을 조회합니다. `--all-dates`는 날짜 필터 없이
 조회하며, `--size`(기본 50)·`--page`(기본 1)는 각각 1–100입니다. 한 번에 요청한 페이지만

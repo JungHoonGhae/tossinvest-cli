@@ -396,6 +396,16 @@ func (c *Client) TransactionLedger(ctx context.Context, filter official.Transact
 	})
 }
 
+// OfficialOrders serves one page of the official order list. official-only: its
+// status enum has no verified mapping to the WTS status strings and it omits
+// order types the Open API cannot place, so it neither replaces nor falls back
+// to the WTS reads (ListPendingOrders / ListCompletedOrders).
+func (c *Client) OfficialOrders(ctx context.Context, filter official.OrdersFilter) (domain.OrderList, error) {
+	return officialOnly(c, func(off *official.Client) (domain.OrderList, error) {
+		return off.Orders(ctx, filter)
+	})
+}
+
 // ModifyConditionalOrder modifies a conditional order. official-only. The
 // returned ref is the replacement order; intent.ID is invalid afterwards.
 func (c *Client) ModifyConditionalOrder(ctx context.Context, intent orderintent.ConditionalModifyIntent) (domain.ConditionalOrderRef, error) {
@@ -444,7 +454,8 @@ func officialLeg(l orderintent.ConditionLeg) official.ConditionLegBody {
 //     compared — the account had no completed orders in the current month, and
 //     WTS passes its own server string through unmapped. Until both sides are
 //     observed together, routing here could report a filled order as canceled,
-//     which is worse than making the user pick a backend. See issue tracker.
+//     which is worse than making the user pick a backend. The official list is
+//     its own command instead, with raw statuses: OfficialOrders.
 //   - Order writes (PlacePendingOrder / CancelPendingOrder / AmendPendingOrder):
 //     these are the Broker's concern and are handled in Task 10 — not here.
 
