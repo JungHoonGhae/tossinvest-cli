@@ -110,6 +110,8 @@ app/device header, request/response cipher를 처리하는 mobile connector가 �
 | 매수·매도 주문 | `order place` | ✅ | ✅ |
 | 주문 취소·정정 | `order cancel`, `order amend` | ✅ | ✅ |
 | dry-run preview | `order preview` | ❌ | ✅ |
+| 주문 조회 (웹 세션) | `orders list/completed`, `order show` | ❌ | ✅ |
+| 🆕 주문 목록 (공식, 미지원 호가 유형 제외) | `orders official` | ✅ | ✅ |
 | 소수점 주문 (US, 금액/수량) | `order place --fractional` | ✅ | ✅ |
 | 소수점 주문 — 원화(KRW) 결제 | `order place --fractional --currency-mode KRW` | ❌ | ✅ |
 | 실시간 푸시(SSE) | `push listen` | ❌ | ✅ |

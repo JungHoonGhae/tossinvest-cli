@@ -63,14 +63,14 @@ func (c *Client) Broker() trading.Broker {
 // PlacePendingOrder routes a new order to exactly one backend. On official
 // failure it does NOT fall back to WTS — the order may already be live at the
 // brokerage, so a retry risks a duplicate. The wrapped error tells the user to
-// verify acceptance via `tossctl orders` before retrying.
+// verify acceptance via `tossctl orders official` before retrying.
 func (b *hybridBroker) PlacePendingOrder(ctx context.Context, intent orderintent.PlaceIntent) (trading.MutationResult, error) {
 	if b.pol.mutationPath(b.off != nil, &intent) == mutationWTS {
 		return b.wts.PlacePendingOrder(ctx, intent)
 	}
 	res, err := b.off.PlaceOrder(ctx, intent)
 	if err != nil {
-		return trading.MutationResult{}, fmt.Errorf("공식 경로 주문 실패 — 중복 주문 방지를 위해 웹 세션으로 자동 재시도하지 않습니다. `tossctl orders` 로 접수 여부를 확인한 뒤 다시 시도하세요: %w", err)
+		return trading.MutationResult{}, fmt.Errorf("공식 경로 주문 실패 — 중복 주문 방지를 위해 웹 세션으로 자동 재시도하지 않습니다. `tossctl orders official` (미체결)과 `tossctl orders official --status CLOSED` (종료)로 접수 여부를 확인한 뒤 다시 시도하세요: %w", err)
 	}
 	return res, nil
 }
@@ -83,7 +83,7 @@ func (b *hybridBroker) CancelPendingOrder(ctx context.Context, intent orderinten
 	}
 	res, err := b.off.CancelOrder(ctx, intent)
 	if err != nil {
-		return trading.MutationResult{}, fmt.Errorf("공식 경로 취소 실패 — 중복 처리 방지를 위해 웹 세션으로 자동 재시도하지 않습니다. `tossctl orders` 로 상태를 확인한 뒤 다시 시도하세요: %w", err)
+		return trading.MutationResult{}, fmt.Errorf("공식 경로 취소 실패 — 중복 처리 방지를 위해 웹 세션으로 자동 재시도하지 않습니다. `tossctl orders official` (미체결)과 `tossctl orders official --status CLOSED` (종료)로 상태를 확인한 뒤 다시 시도하세요: %w", err)
 	}
 	return res, nil
 }
@@ -95,7 +95,7 @@ func (b *hybridBroker) AmendPendingOrder(ctx context.Context, intent orderintent
 	}
 	res, err := b.off.ModifyOrder(ctx, intent)
 	if err != nil {
-		return trading.MutationResult{}, fmt.Errorf("공식 경로 정정 실패 — 중복 처리 방지를 위해 웹 세션으로 자동 재시도하지 않습니다. `tossctl orders` 로 상태를 확인한 뒤 다시 시도하세요: %w", err)
+		return trading.MutationResult{}, fmt.Errorf("공식 경로 정정 실패 — 중복 처리 방지를 위해 웹 세션으로 자동 재시도하지 않습니다. `tossctl orders official` (미체결)과 `tossctl orders official --status CLOSED` (종료)로 상태를 확인한 뒤 다시 시도하세요: %w", err)
 	}
 	return res, nil
 }

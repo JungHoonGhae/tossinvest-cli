@@ -174,3 +174,85 @@ func writeOrderList(w io.Writer, format Format, title, emptyMessage string, orde
 		return fmt.Errorf("unsupported output format: %s", format)
 	}
 }
+
+// WriteOfficialOrders renders one page of the official order list. Statuses stay
+// verbatim: they have no verified mapping to the web session's labels.
+func WriteOfficialOrders(w io.Writer, format Format, page domain.OrderList) error {
+	switch format {
+	case FormatJSON:
+		return writeJSON(w, page)
+	case FormatCSV:
+		rows := make([][]string, 0, len(page.Orders))
+		for _, o := range page.Orders {
+			submittedAt := ""
+			if o.SubmittedAt != nil {
+				submittedAt = o.SubmittedAt.Format("2006-01-02T15:04:05Z07:00")
+			}
+			rows = append(rows, []string{
+				o.ID, o.Symbol, o.Side, o.Status, formatFloat(o.Quantity), formatFloat(o.FilledQuantity),
+				formatFloat(o.Price), formatFloat(o.AverageExecutionPrice), o.Currency, o.OrderDate, submittedAt,
+			})
+		}
+		return writeCSV(w, []string{
+			"id", "symbol", "side", "status", "quantity", "filled_quantity",
+			"price", "average_execution_price", "currency", "order_date", "submitted_at",
+		}, rows)
+	case FormatTable:
+		return writeOfficialOrdersTable(w, page)
+	default:
+		return fmt.Errorf("unsupported output format: %s", format)
+	}
+}
+
+func writeOfficialOrdersTable(w io.Writer, page domain.OrderList) error {
+	if len(page.Orders) == 0 {
+		if _, err := fmt.Fprint(w, i18n.T("output.officialOrders.empty")); err != nil {
+			return err
+		}
+	} else {
+		if _, err := fmt.Fprintf(w, i18n.T("output.orders.count"), i18n.T("output.officialOrders.title"), len(page.Orders)); err != nil {
+			return err
+		}
+		headers := []string{
+			i18n.T("output.officialOrders.header.date"),
+			i18n.T("output.orders.header.symbol"),
+			i18n.T("output.orders.header.side"),
+			i18n.T("output.orders.header.status"),
+			i18n.T("output.orders.header.quantity"),
+			i18n.T("output.orders.header.filled"),
+			i18n.T("output.orders.header.price"),
+			i18n.T("output.officialOrders.header.averagePrice"),
+			i18n.T("output.ledger.header.currency"),
+			i18n.T("output.orders.header.orderId"),
+		}
+		rows := make([][]string, 0, len(page.Orders))
+		for _, o := range page.Orders {
+			rows = append(rows, []string{
+				o.OrderDate, o.Symbol, o.Side, o.Status, formatQty(o.Quantity), formatQty(o.FilledQuantity),
+				orderPrice(o.Price), orderPrice(o.AverageExecutionPrice), o.Currency, o.ID,
+			})
+		}
+		if err := renderTable(w, headers, rows,
+			AlignLeft, AlignLeft, AlignLeft, AlignLeft, AlignRight,
+			AlignRight, AlignRight, AlignRight, AlignLeft, AlignLeft,
+		); err != nil {
+			return err
+		}
+	}
+	if page.HasNext {
+		if _, err := fmt.Fprint(w, i18n.Tf("output.ledger.next", page.NextCursor)); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprint(w, i18n.T("output.officialOrders.scope"))
+	return err
+}
+
+// orderPrice shows a price as sent (US prices can have four decimals); the API
+// sends none for market orders and unfilled averages.
+func orderPrice(v float64) string {
+	if v == 0 {
+		return "-"
+	}
+	return formatFloat(v)
+}

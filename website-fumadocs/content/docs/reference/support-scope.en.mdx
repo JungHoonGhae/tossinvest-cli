@@ -113,6 +113,8 @@ Some rows include both reads and changes. `add/remove`, `hide/show`, and watchli
 | Buy/sell orders | `order place` | ✅ | ✅ |
 | Cancel / amend | `order cancel`, `order amend` | ✅ | ✅ |
 | dry-run preview | `order preview` | ❌ | ✅ |
+| Order history (web session) | `orders list/completed`, `order show` | ❌ | ✅ |
+| 🆕 Order list (official, unsupported order types excluded) | `orders official` | ✅ | ✅ |
 | Fractional orders (US, amount/qty) | `order place --fractional` | ✅ | ✅ |
 | Fractional orders — KRW settlement | `order place --fractional --currency-mode KRW` | ❌ | ✅ |
 | Real-time push (SSE) | `push listen` | ❌ | ✅ |
