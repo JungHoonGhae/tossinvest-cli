@@ -75,6 +75,7 @@ jobs:
 
           emit("added", len(diff.get("added", [])))
           emit("removed", len(diff.get("removed", [])))
+          emit("method_changed", len(diff.get("method_changed", [])))
           emit("bundle_removed_implemented", len(diff.get("bundle_removed_implemented", [])))
           emit("new_candidates", len(diff.get("new_candidates", [])))
           emit("build_changed", str(bool(diff.get("build_changed", False))).lower())
@@ -118,7 +119,7 @@ jobs:
           PY
 
       - name: Compose embed
-        if: steps.scan.outputs.added != '0' || steps.scan.outputs.removed != '0' || steps.scan.outputs.bundle_removed_implemented != '0' || steps.scan.outputs.build_changed == 'true' || steps.scan.outputs.rollout_changed == 'true' || steps.android.outputs.candidate_changed == 'true'
+        if: steps.scan.outputs.added != '0' || steps.scan.outputs.removed != '0' || steps.scan.outputs.method_changed != '0' || steps.scan.outputs.bundle_removed_implemented != '0' || steps.scan.outputs.build_changed == 'true' || steps.scan.outputs.rollout_changed == 'true' || steps.android.outputs.candidate_changed == 'true'
         env:
           PREVIOUS_BUILD: ${{ steps.scan.outputs.previous_build }}
           CURRENT_BUILD: ${{ steps.scan.outputs.current_build }}
@@ -134,9 +135,12 @@ jobs:
           SUMMARY=$(head -1 /tmp/wts_summary.txt)
           ADDED=$(jq -r '.added[]? | "• `\(.)`"' /tmp/wts_diff.json | head -20)
           REMOVED=$(jq -r '((.removed // []) + (.bundle_removed_implemented // [])) | unique | .[]? | "• `\(.)`"' /tmp/wts_diff.json | head -20)
+          METHODS=$(jq -r '.method_changed[]? | "• `\(.path)` \(.before) → \(.after)"' /tmp/wts_diff.json | head -20)
+          [ -n "$METHODS" ] || METHODS="—"
           [ -n "$ADDED" ] || ADDED="—"
           [ -n "$REMOVED" ] || REMOVED="—"
-          trunc() { head -c 1400; }
+          # Components V2 는 메시지 전체 텍스트가 4000자까지다.
+          trunc() { head -c 900; }
           CATALOG_URL="https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/reverse-engineering/wts-endpoints.json"
           WTS_BUILD="**WTS builds**"$'\n'"root: $PREVIOUS_BUILD → $CURRENT_BUILD"$'\n'"active: $PREVIOUS_BUILDS → $CURRENT_BUILDS"
           ROLLOUT="**롤아웃 기능 계약**"$'\n'"changed=${ROLLOUT_CHANGED} · features=${ROLLOUT_FEATURES}"
@@ -149,6 +153,7 @@ jobs:
             --arg builds "$WTS_BUILD"$'\n\n'"$ROLLOUT"$'\n\n'"$ANDROID" \
             --arg added   "**신규**"$'\n'"$(printf '%s' "$ADDED"   | trunc)" \
             --arg removed "**삭제/변경**"$'\n'"$(printf '%s' "$REMOVED" | trunc)" \
+            --arg methods "**메서드 변경**"$'\n'"$(printf '%s' "$METHODS" | trunc)" \
             --arg foot  "-# Android candidate는 제3자 메타데이터 신호이며 APK 서명·정적 분석 전까지 미감사 상태" \
             --arg catalog "$CATALOG_URL" \
             '{flags:32768, allowed_mentions:{parse:[]}, components:[{
@@ -160,6 +165,7 @@ jobs:
                 {type:14},
                 {type:10, content:$added},
                 {type:10, content:$removed},
+                {type:10, content:$methods},
                 {type:14},
                 {type:10, content:$foot},
                 {type:1, components:[

@@ -72,6 +72,54 @@ class TestDerivePaths(unittest.TestCase):
         self.assertIn("/api/v1/thing/{id}/detail", norm)
         self.assertNotIn("/api/v1/thing", norm)
 
+    def test_slashless_paths_are_normalized(self):
+        # ky 류 클라이언트는 prefixUrl 을 따로 두고 `api/v1/...` 를 슬래시 없이 넘긴다.
+        paths, _ = W.derive_paths(
+            'get("api/v3/my-assets/share-holdings/markets/all")'
+            '["api/v2/reasoning/currencies/{code}",e]'
+            'get(`api/v1/stock-detail/ui/${e}/info`)'
+            'get(`api/v2/stock-prices/${t}/period-candles/${e}?${l}`)'
+            '"https://example.com/xapi/v1/not-a-path"'
+        )
+        self.assertEqual(paths, {
+            "/api/v3/my-assets/share-holdings/markets/all",
+            "/api/v2/reasoning/currencies/{code}",
+            "/api/v1/stock-detail/ui/{param}/info",
+            "/api/v2/stock-prices/{param}/period-candles/{param}",
+        })
+
+    def test_slashless_template_reuses_the_named_declaration(self):
+        blob = (
+            triple("info", "GET", "/api/v2/stock-prices/[stockCode]/period-candles/[unit]")
+            + 'get(`api/v2/stock-prices/${t}/period-candles/${e}`)'
+            + '["api/v2/stock-infos/chart-news/{companyCode}"]get(`api/v2/stock-infos/chart-news/${e}`)'
+        )
+        paths, meta = W.derive_paths(blob)
+        self.assertEqual(paths, {
+            "/api/v2/stock-prices/{stockCode}/period-candles/{unit}",
+            "/api/v2/stock-infos/chart-news/{companyCode}",
+        })
+        self.assertEqual(meta["/api/v2/stock-prices/{stockCode}/period-candles/{unit}"]["method"], "GET")
+
+    def test_test_and_mock_paths_are_dropped(self):
+        blob = (
+            triple("cert", "POST", "/api/v1/paper/test/reset")
+            + triple("cert", "GET", "/api/v1/account/report/issue/overseas-derivative-mock-trade")
+            + '"/api/v1/mock-broker/auto-execution" "/api/v1/account-open/id-card-test"'
+            + '"/api/v1/usa-trading-test/cash-balance" "/api/v1/transfer-income/test-reset"'
+            + '"api/v1/mock/properties" "/api/v1/option-mock-broker"'
+            + '"/api/v1/reasoning/latest" "/api/v1/employee/is-tester"'
+        )
+        paths, meta, stats = W.derive_paths_detailed(blob)
+        self.assertEqual(paths, {
+            # 모의거래 이수 확인서는 실제 고객 기능이다.
+            "/api/v1/account/report/issue/overseas-derivative-mock-trade",
+            "/api/v1/reasoning/latest",
+            "/api/v1/employee/is-tester",
+        })
+        self.assertEqual(set(meta), {"/api/v1/account/report/issue/overseas-derivative-mock-trade"})
+        self.assertEqual(stats["test_paths_dropped"], 7)
+
     def test_real_shadow_survives(self):
         # 2026-08-25: 그림자 제거가 실재하는 엔드포인트를 지웠다. 날짜 없는 쪽은
         # 응답 스키마가 다른 별개 API 이고 주문 경로가 그걸 부른다.
@@ -409,6 +457,11 @@ class TestClassify(unittest.TestCase):
         status, _ = W.classify("/api/v1/stockinout/intra-firm/histories", {})
         self.assertEqual(status, "excluded")
 
+    def test_foreign_currency_transfer_is_excluded(self):
+        # candidate 로 남기면 probe_candidates.py 가 송금 단계를 찔러보게 된다.
+        for path in ("/api/v1/foreign-transfer/send/ars", "/api/v1/foreign-currency-account/deactivate"):
+            self.assertEqual(W.classify(path, {})[0], "excluded", path)
+
     def test_dynamic_price_alert_delete_contract_is_curated(self):
         path = "/api/v1/user-price-alimy/{stockCode}/{currency}/{targetPrice}"
         self.assertEqual(W.CURATED_CONTRACTS[path]["method"], "DELETE")
@@ -462,6 +515,30 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(diff["previous_build_ids"], ["old", "rolling"])
         self.assertEqual(diff["current_build_ids"], ["new", "rolling"])
         self.assertEqual(diff["new_candidates"], ["/api/v1/new"])
+
+    def test_diff_reports_method_changes(self):
+        def catalog(**entries):
+            return {"endpoints": {f"/api/v1/{k.replace('_', '-')}": v for k, v in entries.items()}}
+
+        previous = catalog(
+            mute={"method": "GET", "bundle_present": True},
+            same={"method": "GET,POST", "bundle_present": True},
+            unknown={"bundle_present": True},
+            left_bundle={"method": "GET,POST", "bundle_present": True},
+            gone={"method": "GET", "bundle_present": True},
+        )
+        current = catalog(
+            mute={"method": "GET,POST", "bundle_present": True},
+            same={"method": "POST,GET", "bundle_present": True},
+            unknown={"method": "GET", "bundle_present": True},
+            # 번들에서 사라지고 probe 메서드만 남은 것은 메서드 변경이 아니다.
+            left_bundle={"method": "GET", "bundle_present": False},
+        )
+        diff = W.build_diff(previous, current, [], ["/api/v1/gone"])
+        self.assertEqual(
+            diff["method_changed"],
+            [{"path": "/api/v1/mute", "before": "GET", "after": "GET,POST"}],
+        )
 
     def test_rolling_feature_snapshot_tracks_flags_routes_and_preserves_live_evidence(self):
         previous = {
@@ -718,6 +795,94 @@ class TestClassify(unittest.TestCase):
         self.assertIn(page_chunk, requested)
         self.assertNotIn("/assets/v2/_next/static/build-a/_buildManifest.js", requested)
         self.assertEqual(chunk_count, 2)
+
+    WWW_RUNTIME = (
+        'c.u=e=>9797===e?"static/chunks/9797-6ac1.js":921===e?"static/chunks/3a12645b-400b.js":'
+        '"static/chunks/"+(({727:"c736734c",3193:"WTS Tick Worker"})[e]||e)+"."+'
+        '({150:"949c",727:"a08b",3193:"556a"})[e]+".js",c.miniCssF=e=>{}'
+    )
+    SERVICE_RUNTIME = (
+        'c.u=function(c){return 6485===c?"static/chunks/6485-17a4.js":'
+        '42234===c?"static/chunks/"+c+"-432b.js":'
+        '"static/chunks/"+({18066:"de7980a5"}[c]||c)+"."+{404:"9695",18066:"927c"}[c]+".js"}'
+    )
+
+    def test_webpack_runtime_lists_every_lazy_chunk_form(self):
+        self.assertEqual(
+            W.lazy_chunks("/assets/v3/_next/static/chunks/webpack-1.js", self.WWW_RUNTIME),
+            {"/assets/v3/_next/static/chunks/" + name for name in (
+                "9797-6ac1.js", "3a12645b-400b.js", "150.949c.js",
+                "c736734c.a08b.js", "WTS%20Tick%20Worker.556a.js",
+            )},
+        )
+        self.assertEqual(
+            W.lazy_chunks("/assets/v2/_next/static/chunks/webpack-1.js", self.SERVICE_RUNTIME),
+            {"/assets/v2/_next/static/chunks/" + name for name in (
+                "6485-17a4.js", "42234-432b.js", "404.9695.js", "de7980a5.927c.js",
+            )},
+        )
+        self.assertEqual(W.lazy_chunks("/assets/v2/_next/static/chunks/page.js", "x"), set())
+
+    def test_worker_bundles_carry_their_own_chunk_lists(self):
+        # 워커 청크는 자체 미니 런타임을 싣는다. 별칭이 삼항식이고, 자식이 하나뿐이면
+        # 목록 대신 상수 해시라 id 는 `r.e(<id>)` 호출에만 있다.
+        base = "/assets/v3/_next/static/chunks/"
+        self.assertEqual(
+            W.lazy_chunks(base + "worker.1.js",
+                          'r.u=e=>6593===e?"static/chunks/framework-117e.js":'
+                          '"static/chunks/"+(7137===e?"5dc94bf1":e)+"."+({1578:"0354",7137:"cf44"})[e]+".js"'),
+            {base + "framework-117e.js", base + "1578.0354.js", base + "5dc94bf1.cf44.js"},
+        )
+        self.assertEqual(
+            W.lazy_chunks(base + "worker.2.js",
+                          'r.u=e=>"static/chunks/"+e+".1f04.js";r.e(9338).then(r.bind(r,9338))'),
+            {base + "9338.1f04.js"},
+        )
+
+    def test_webpack_runtime_format_change_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError, "webpack chunk list"):
+            W.lazy_chunks("/assets/v2/_next/static/chunks/webpack-1.js",
+                          'c.u=e=>"static/chunks/"+names[e]+hashes[e]')
+
+    def _collect_with_runtime(self, responses, runtime, manifest='""'):
+        root = "/assets/v2/_next/static/chunks/webpack-1.js"
+        responses = {
+            "/": '{"buildId":"build-a"}<script src="' + root + '">',
+            "/assets/v2/_next/static/build-a/_buildManifest.js": manifest,
+            root: runtime,
+            **{"/assets/v2/_next/static/chunks/" + k: v for k, v in responses.items()},
+        }
+
+        def fake_fetch(path, *_args, **_kwargs):
+            if path not in responses:
+                raise W.WTSFetchError(f"404 {path}", status=404)
+            return responses[path]
+
+        with mock.patch.object(W, "fetch", side_effect=fake_fetch), \
+                mock.patch.object(W, "EXTRA_BASES", []):
+            return W.collect_paths()
+
+    def test_collect_paths_reads_lazy_chunks_and_records_dead_ones(self):
+        # 2026-12-27: service 의 webpack 목록에 실제로는 404 인 청크가 1개 있었다.
+        _, _, chunk_count, paths, _ = self._collect_with_runtime({
+            "6485-17a4.js": '"/api/v1/form-a"',
+            "42234-432b.js": '"/api/v1/form-b"',
+            "404.9695.js": '"/api/v1/form-c"',
+        }, self.SERVICE_RUNTIME)
+        self.assertEqual(paths, {"/api/v1/form-a", "/api/v1/form-b", "/api/v1/form-c"})
+        self.assertEqual(chunk_count, 5)
+        self.assertEqual(
+            W._LAST_COLLECTION["lazy_chunks_404"],
+            ["www:/assets/v2/_next/static/chunks/de7980a5.927c.js"],
+        )
+
+    def test_dead_chunk_tolerance_is_limited(self):
+        # HTML·manifest 가 요구하는 청크는 404 를 허용하지 않는다.
+        with self.assertRaisesRegex(W.WTSFetchError, "404 .*x.js"):
+            self._collect_with_runtime({}, 'c.u=e=>1===e?"static/chunks/x.js":0', '"chunks/x.js"')
+        many = ",".join(f'{i}:"dead"' for i in range(W.DISCOVERY_MAX_DEAD_LAZY_CHUNKS + 1))
+        with self.assertRaisesRegex(RuntimeError, "lazy chunks"):
+            self._collect_with_runtime({}, 'c.u=e=>"static/chunks/"+e+"."+{' + many + '}[e]+".js"')
 
     def test_brotli_assets_decode_within_the_same_limits(self):
         try:

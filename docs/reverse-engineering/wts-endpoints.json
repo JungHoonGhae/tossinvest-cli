@@ -1,18 +1,18 @@
 {
   "source": "tossinvest.com web bundles (www + service)",
-  "build_id": "7tMWqwK9t1n7SK09qk26s",
+  "build_id": "gKxUWeZklrLlSFE1_ohuU",
   "build_ids": [
-    "7tMWqwK9t1n7SK09qk26s",
-    "E731iMzrQOPlg5XabXHUg"
+    "RKK4G5Zung046lZ-d1be5",
+    "gKxUWeZklrLlSFE1_ohuU"
   ],
-  "chunk_count": 559,
-  "total": 2086,
+  "chunk_count": 860,
+  "total": 2199,
   "counts": {
-    "implemented": 190,
-    "candidate": 827,
-    "excluded": 1069,
+    "implemented": 196,
+    "candidate": 903,
+    "excluded": 1100,
     "candidate_next": 3,
-    "meaningful": 1017
+    "meaningful": 1099
   },
   "overrides": {
     "/api/v1/openapi/client/allowed-ips": {
@@ -614,6 +614,16 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v1/account-open/password": {
+      "status": "excluded",
+      "note": "account opening flow",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/account-open/simple-step": {
       "status": "excluded",
       "note": "account opening flow",
@@ -1076,6 +1086,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -1216,17 +1227,6 @@
       "note": "onboarding/eligibility UI",
       "bundle_present": true,
       "sources": [
-        "www"
-      ],
-      "extraction": "regex",
-      "first_seen": "2026-06-19"
-    },
-    "/api/v1/account/frontend/is-test-account": {
-      "status": "excluded",
-      "note": "onboarding/eligibility UI",
-      "bundle_present": true,
-      "sources": [
-        "service",
         "www"
       ],
       "extraction": "regex",
@@ -1624,6 +1624,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -1636,6 +1637,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -1699,30 +1701,6 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
-    },
-    "/api/v1/account/frontend/test/open/phone-number-mismatch": {
-      "status": "excluded",
-      "note": "onboarding/eligibility UI",
-      "method": "POST",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/account/frontend/test/post-return/monthly-transaction/register": {
-      "status": "excluded",
-      "note": "onboarding/eligibility UI",
-      "method": "POST",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
     },
     "/api/v1/account/investment-propensity/eligible/with-contract": {
       "status": "excluded",
@@ -1818,6 +1796,16 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/account/report/issue/account-open-confirmation/wts": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/account/report/issue/financial-income-withholding-receipt-imputed-year": {
       "status": "excluded",
@@ -2079,6 +2067,36 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v1/account/report/issue/trade-history/traded-stock": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/account/report/issue/transfer-income/base-years": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/account/report/issue/withholding-tax/etc-income/wts": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/account/report/issue/withholding-tax/receipt-base-years": {
       "status": "excluded",
       "note": "account admin / tax / KYC",
@@ -2091,6 +2109,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
+    },
+    "/api/v1/account/report/issue/withholding-tax/wts": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/account/unlock/id-card/retry/accident": {
       "status": "candidate",
@@ -3238,6 +3266,15 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/boards/recommend": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/boards/{subjectType}/{subjectId}": {
       "status": "candidate",
       "method": "GET",
@@ -3411,6 +3448,15 @@
         "source": "bundle-literal: 같은 청크 — qs.stringify({guids},{arrayFormat:'repeat'}) 로 반복 파라미터"
       }
     },
+    "/api/v1/bond/simple-yield": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/brief/featured-stocks": {
       "status": "candidate",
       "method": "GET",
@@ -3570,6 +3616,15 @@
         "body": [],
         "at": "2026-09-03"
       }
+    },
+    "/api/v1/ca-validation/ca-cache/evict": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/calendar/ai-summary/key-events": {
       "status": "implemented",
@@ -4026,6 +4081,16 @@
         "verdict": "needs-params"
       }
     },
+    "/api/v1/common/auth/ci/validation": {
+      "status": "excluded",
+      "note": "auth/KYC plumbing (handled by auth-helper)",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/common/auth/family-document/manual/file": {
       "status": "excluded",
       "note": "auth/KYC plumbing (handled by auth-helper)",
@@ -4120,71 +4185,6 @@
       "status": "excluded",
       "note": "auth/KYC plumbing (handled by auth-helper)",
       "method": "GET",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-08-24"
-    },
-    "/api/v1/common/auth/family-document/mock/file": {
-      "status": "excluded",
-      "note": "auth/KYC plumbing (handled by auth-helper)",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-08-24"
-    },
-    "/api/v1/common/auth/family-document/mock/review": {
-      "status": "excluded",
-      "note": "auth/KYC plumbing (handled by auth-helper)",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-08-24"
-    },
-    "/api/v1/common/auth/family-document/mock/scraping-failure-count/{count}": {
-      "status": "excluded",
-      "note": "auth/KYC plumbing (handled by auth-helper)",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-08-24"
-    },
-    "/api/v1/common/auth/family-document/mock/submit": {
-      "status": "excluded",
-      "note": "auth/KYC plumbing (handled by auth-helper)",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-08-24"
-    },
-    "/api/v1/common/auth/family-document/mock/truth-check": {
-      "status": "excluded",
-      "note": "auth/KYC plumbing (handled by auth-helper)",
-      "method": "POST",
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
@@ -4410,6 +4410,16 @@
         "verdict": "worth-review"
       }
     },
+    "/api/v1/common/auth/password/skip": {
+      "status": "excluded",
+      "note": "auth/KYC plumbing (handled by auth-helper)",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/common/auth/password/verify": {
       "status": "excluded",
       "note": "auth/KYC plumbing (handled by auth-helper)",
@@ -4574,16 +4584,57 @@
       "extraction": "triple",
       "first_seen": "2026-11-07"
     },
+    "/api/v1/community/additional-auth": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/community/additional-auth/request": {
       "status": "candidate",
       "method": "GET",
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-12-21"
+    },
+    "/api/v1/community/additional-auth/request/continue": {
+      "status": "candidate",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/community/additional-auth/request/stop": {
+      "status": "candidate",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/community/board/recommend-profiles": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/community/board/{subjectId}/recommend-profiles": {
       "status": "candidate",
@@ -4866,6 +4917,17 @@
       "extraction": "triple",
       "first_seen": "2026-11-23"
     },
+    "/api/v1/company-events/ipo-lounge/{loungeKey}/character/rocket": {
+      "status": "candidate",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/company-events/ipo-lounge/{loungeKey}/character/snapshot": {
       "status": "candidate",
       "method": "GET",
@@ -4922,12 +4984,24 @@
       "extraction": "triple",
       "first_seen": "2026-11-23"
     },
+    "/api/v1/company-events/ipo-lounge/{loungeKey}/share-link": {
+      "status": "candidate",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/company-events/ipo-lounge/{loungeKey}/share-status": {
       "status": "candidate",
       "method": "GET",
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -5414,11 +5488,22 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/csrf": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service",
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/csrf-token": {
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -5429,6 +5514,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -6023,11 +6109,12 @@
       "status": "implemented",
       "method": "GET",
       "host": "wts-info-api",
-      "bundle_present": false,
+      "bundle_present": true,
       "sources": [
-        "probe"
+        "probe",
+        "www"
       ],
-      "extraction": "probe",
+      "extraction": "regex",
       "first_seen": "2026-09-01"
     },
     "/api/v1/dashboard/wts/overview/signals": {
@@ -6142,6 +6229,15 @@
         "body": [],
         "at": "2026-09-03"
       }
+    },
+    "/api/v1/dividends/accounts/annual/history/by-payment-date": {
+      "status": "implemented",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/dividends/accounts/{key}": {
       "status": "candidate",
@@ -6607,6 +6703,15 @@
         "at": "2026-08-03"
       }
     },
+    "/api/v1/exchange/wts/auth": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/exchange/wts/order": {
       "status": "candidate",
       "bundle_present": true,
@@ -6744,6 +6849,136 @@
         "host": "wts-cert-api",
         "at": "2026-08-24"
       }
+    },
+    "/api/v1/foreign-currency-account/account-no": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-currency-account/blocking-accidents": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-currency-account/deactivate": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-currency-account/register": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/available-banks": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/check-duplicate": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/is-deposit-available": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/is-withdraw-available": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/send-preview": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/send-preview/result": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/send/ars": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/send/result": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/foreign-transfer/withdraw-info": {
+      "status": "excluded",
+      "note": "foreign-currency transfer/account flow (asset movement)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/gifts/accept": {
       "status": "candidate",
@@ -7352,6 +7587,24 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
+    },
+    "/api/v1/intelligence/user/status": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/intelligence/user/status/clear": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/interest/accounts/annual/history/by-payment-date": {
       "status": "implemented",
@@ -8171,6 +8424,16 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/log/bulk": {
+      "status": "excluded",
+      "note": "telemetry",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/login/device-info": {
       "status": "excluded",
       "note": "login flow (handled by auth-helper)",
@@ -8208,19 +8471,6 @@
       "extraction": "triple",
       "first_seen": "2026-09-21"
     },
-    "/api/v1/login/management/sse-test": {
-      "status": "excluded",
-      "note": "login flow (handled by auth-helper)",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-09-21"
-    },
     "/api/v1/login/wts/ars": {
       "status": "excluded",
       "note": "login flow (handled by auth-helper)",
@@ -8243,6 +8493,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/login/wts/callback": {
+      "status": "excluded",
+      "note": "login flow (handled by auth-helper)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/logout": {
       "status": "candidate",
@@ -8297,20 +8557,49 @@
         "at": "2026-09-03"
       }
     },
-    "/api/v1/margin/bff/notice/loan-summary": {
+    "/api/v1/margin/bff/loan/pledge/evaluation/detail": {
       "status": "candidate",
       "bundle_present": true,
       "sources": [
         "service"
       ],
       "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/margin/bff/notice/loan-summary": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service",
+        "www"
+      ],
+      "extraction": "regex",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/margin/bff/transaction-detail": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/margin/bff/transaction-detail/repayment/amount": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/margin/bff/withdrawal-control/required-deposit-amount": {
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -8344,6 +8633,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-06-19"
+    },
+    "/api/v1/margin/cert/liquidation-product-priorities": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/margin/cert/notice/receivable": {
       "status": "implemented",
@@ -8398,6 +8696,28 @@
         "verdict": "not-found"
       }
     },
+    "/api/v1/mds/info/cfd": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/mds/info/credit": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/mds/info/krx-extended-hour-support-yn": {
       "status": "candidate",
       "bundle_present": true,
@@ -8407,6 +8727,28 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-09-03"
+    },
+    "/api/v1/mds/info/lending-trading": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/mds/info/short-selling-trend": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/mds/info/trading-trend": {
       "status": "candidate",
@@ -8468,7 +8810,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -8515,7 +8858,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -8589,6 +8933,24 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-06-19"
+    },
+    "/api/v1/message-push": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/message-push/send-result": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/messages/deca-down-notify": {
       "status": "candidate",
@@ -8994,6 +9356,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
+    },
+    "/api/v1/minors-account-parents/revalidation/register-target": {
+      "status": "excluded",
+      "note": "minor-account flow",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/minors-account-parents/version": {
       "status": "excluded",
@@ -9890,7 +10262,8 @@
       "status": "implemented",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -10829,6 +11202,15 @@
       "extraction": "regex",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/option/get-extended-trading-by-guid": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/option/price-filters": {
       "status": "candidate",
       "method": "GET",
@@ -11029,6 +11411,33 @@
       "extraction": "regex",
       "first_seen": "2026-09-03"
     },
+    "/api/v1/paper/pending-order/refresh/with-holdings": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/paper/profit/overview": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/paper/profit/wts/daily/market": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/paper/trading/markets/us-opt/orderable-quantity/sell": {
       "status": "candidate",
       "bundle_present": true,
@@ -11038,6 +11447,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-09-03"
+    },
+    "/api/v1/paper/trading/orders/calculate": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/paper/trading/orders/calculate/order-data": {
       "status": "candidate",
@@ -11057,6 +11475,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-09-03"
+    },
+    "/api/v1/paper/trading/orders/histories/COMPLETED": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/paper/trading/orders/histories/all/pending": {
       "status": "implemented",
@@ -11080,6 +11507,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/pending-order/refresh/with-holdings": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/pension/frontend/certificate/contribution-certificate/issuable": {
       "status": "excluded",
@@ -11127,6 +11563,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -11472,6 +11909,17 @@
       "extraction": "triple",
       "first_seen": "2026-09-02"
     },
+    "/api/v1/portal/customer-center/cards": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/post/road-addresses/{roadAddressManagementNo}/address-details": {
       "status": "candidate",
       "method": "GET",
@@ -11517,7 +11965,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -11526,7 +11975,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -11535,7 +11985,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -11798,7 +12249,8 @@
       "bundle_present": true,
       "sources": [
         "probe",
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19",
@@ -11955,6 +12407,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -11967,10 +12420,35 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-12-21"
+    },
+    "/api/v1/promotion-operation/attendance/question/upsert": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion-operation/attendance/summary": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/promotion/account-open-quiz/init": {
       "status": "excluded",
@@ -12198,67 +12676,6 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
-    "/api/v1/promotion/alphabet/test/clear": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "DELETE",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/alphabet/test/fake-invite": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "POST",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/alphabet/test/force-draw": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/alphabet/test/referral-count": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "GET",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-06-19"
-    },
-    "/api/v1/promotion/alphabet/test/repeat-invite-and-draw": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "POST",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
     "/api/v1/promotion/asset-management/auto-trade/available-type": {
       "status": "excluded",
       "note": "marketing/promotion",
@@ -12298,6 +12715,114 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v1/promotion/attendance/admin/add/mission": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/initialize/today-participation": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/initialize/user-histories": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/initialize/user-histories/{userId}": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/mark/answer": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/mark/correct": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/publish-question/{stockCode}": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/publish-today-question/{stockCode}": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/promotion/attendance/admin/remove-today-question": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/promotion/attendance/board": {
       "status": "excluded",
       "note": "marketing/promotion",
@@ -12305,6 +12830,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -12330,6 +12856,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -12342,10 +12869,23 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-12-21"
+    },
+    "/api/v1/promotion/attendance/predict": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/promotion/attendance/prediction/question": {
       "status": "excluded",
@@ -12354,6 +12894,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -12380,6 +12921,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/promotion/auto-trade/event/exist/toggle": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/promotion/auto-trade/nudge-banner": {
       "status": "excluded",
@@ -12496,18 +13047,6 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
-    "/api/v1/promotion/benefit-open-run/early-bird/test/set-winner": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
     "/api/v1/promotion/benefit-open-run/early-bird/user/eligible": {
       "status": "excluded",
       "note": "marketing/promotion",
@@ -12558,42 +13097,6 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
-    },
-    "/api/v1/promotion/benefit-open-run/test/execution/status": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/benefit-open-run/test/user/clear": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "DELETE",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/benefit-open-run/test/user/totalExecAmount": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
     },
     "/api/v1/promotion/benefit-open-run/user": {
       "status": "excluded",
@@ -13187,6 +13690,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -13199,6 +13703,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -13211,6 +13716,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -13223,6 +13729,7 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -13403,30 +13910,6 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
-    },
-    "/api/v1/promotion/income-refund/test/clear": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "DELETE",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/income-refund/test/register": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "POST",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
     },
     "/api/v1/promotion/kr-commission-free/clear-reservation": {
       "status": "excluded",
@@ -13690,79 +14173,6 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
-    },
-    "/api/v1/promotion/net-buying/test/clear": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "DELETE",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/net-buying/test/join": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "POST",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/net-buying/test/losing": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/net-buying/test/quantity": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/promotion/net-buying/test/series": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "GET",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-06-19"
-    },
-    "/api/v1/promotion/net-buying/test/winning": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
     },
     "/api/v1/promotion/net-buying/{netBuyingEvent}/products": {
       "status": "excluded",
@@ -14090,34 +14500,23 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-12-21"
     },
-    "/api/v1/promotion/recap-2026/test/presets": {
+    "/api/v1/promotion/recap-2026/event-period": {
       "status": "excluded",
       "note": "marketing/promotion",
       "method": "GET",
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "www"
+        "service"
       ],
       "extraction": "triple",
-      "first_seen": "2026-12-21"
-    },
-    "/api/v1/promotion/recap-2026/test/users/{userId}/judgment": {
-      "status": "excluded",
-      "note": "marketing/promotion",
-      "method": "GET",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-12-21"
+      "first_seen": "2026-12-27"
     },
     "/api/v1/promotion/reward-stock/receivable": {
       "status": "excluded",
@@ -15203,7 +15602,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -15244,7 +15644,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -15640,10 +16041,20 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/rights/exercises/categories": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/rights/exercises/categories/1/reservation/apply": {
       "status": "candidate",
@@ -15881,7 +16292,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -16573,7 +16985,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -16650,10 +17063,21 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/securities-transfer/send-result": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service",
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/securities-transfer/send/ars": {
       "status": "candidate",
@@ -16725,7 +17149,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -16767,7 +17192,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -17108,7 +17534,8 @@
       "note": "account security flow",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -17118,7 +17545,8 @@
       "note": "account security flow",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -17128,7 +17556,8 @@
       "note": "UI personalization/prefs",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -17308,6 +17737,33 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/sms-auth/new/simple": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/sms-auth/step": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/sms-auth/verify": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/stock-detail/companies/{companyCode}/filings": {
       "status": "candidate",
       "method": "GET",
@@ -17345,6 +17801,15 @@
         "status": 404,
         "verdict": "not-found"
       }
+    },
+    "/api/v1/stock-detail/ui/{param}/info": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/stock-detail/ui/{stockCode}/common": {
       "status": "implemented",
@@ -17791,6 +18256,30 @@
       "extraction": "triple",
       "first_seen": "2026-10-12"
     },
+    "/api/v1/stockinout/intra-firm/draft/back-to-confirm": {
+      "status": "excluded",
+      "note": "intra-firm stock transfer flow (asset movement)",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/stockinout/intra-firm/draft/confirm": {
+      "status": "excluded",
+      "note": "intra-firm stock transfer flow (asset movement)",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/stockinout/intra-firm/draft/items/{productCode}": {
       "status": "excluded",
       "note": "intra-firm stock transfer flow (asset movement)",
@@ -18222,6 +18711,16 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/terms/withdraw-by-scope-range": {
+      "status": "excluded",
+      "note": "legal terms",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/terms/withdraw/list": {
       "status": "excluded",
       "note": "legal terms",
@@ -18229,7 +18728,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -18247,68 +18747,12 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
-    "/api/v1/test/multi-account-open/clear": {
-      "status": "candidate",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-06-19",
-      "probe": {
-        "verdict": "not-found",
-        "status": 404,
-        "method": "GET",
-        "host": "wts-api",
-        "at": "2026-08-24"
-      }
-    },
-    "/api/v1/test/multi-account-open/clear-minor": {
-      "status": "candidate",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-06-19",
-      "probe": {
-        "verdict": "not-found",
-        "status": 404,
-        "method": "GET",
-        "host": "wts-api",
-        "at": "2026-08-24"
-      }
-    },
-    "/api/v1/test/product-eligibility/reviews/delete": {
-      "status": "candidate",
-      "method": "POST",
-      "host": "wts-api",
-      "bundle_present": true,
-      "sources": [
-        "service",
-        "www"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-06-19",
-      "probe": {
-        "verdict": "not-found",
-        "status": 404,
-        "method": "GET",
-        "host": "wts-api",
-        "at": "2026-08-24"
-      }
-    },
     "/api/v1/third-party-account-validation": {
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -18317,7 +18761,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -18426,6 +18871,15 @@
         "at": "2026-09-03"
       }
     },
+    "/api/v1/toss-account/list": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/toss-one-user": {
       "status": "candidate",
       "bundle_present": true,
@@ -18471,6 +18925,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/toss-one-user/terms/disagree": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/trade-purpose-verification": {
       "status": "candidate",
@@ -18531,6 +18994,15 @@
         "status": 400,
         "verdict": "needs-params"
       }
+    },
+    "/api/v1/trade-purpose-verification/large-money-transfer-push": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/trade-purpose-verification/my-data/account/exists": {
       "status": "candidate",
@@ -18661,6 +19133,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
+    },
+    "/api/v1/trading/analysis/productCode": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/trading/auto-trading/count": {
       "status": "candidate",
@@ -18854,7 +19335,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -18863,7 +19345,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -18959,6 +19442,15 @@
         "body": [],
         "at": "2026-09-03"
       }
+    },
+    "/api/v1/trading/orders/histories/completed": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/trading/orders/histories/stocks/{stockCode}/pending": {
       "status": "candidate",
@@ -19062,6 +19554,15 @@
         "status": 405,
         "verdict": "http-405"
       }
+    },
+    "/api/v1/trading/settings/simple-trade/on": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/trading/settings/toggle": {
       "status": "implemented",
@@ -19534,50 +20035,6 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
-    "/api/v1/transfer-income/test-payment-reset": {
-      "status": "excluded",
-      "note": "transfer/document admin",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "regex",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/transfer-income/test-reset": {
-      "status": "excluded",
-      "note": "transfer/document admin",
-      "method": "DELETE",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/transfer-income/test-reset-ca": {
-      "status": "excluded",
-      "note": "transfer/document admin",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "regex",
-      "first_seen": "2026-11-15"
-    },
-    "/api/v1/transfer-income/test-schedule": {
-      "status": "excluded",
-      "note": "transfer/document admin",
-      "method": "PUT",
-      "host": "wts-cert-api",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "triple",
-      "first_seen": "2026-11-15"
-    },
     "/api/v1/transfer/check-channel": {
       "status": "candidate",
       "bundle_present": true,
@@ -19766,15 +20223,6 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-09-21"
-    },
-    "/api/v1/transfer/test/transfer-accumulate-amount": {
-      "status": "candidate",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "regex",
-      "first_seen": "2026-11-15"
     },
     "/api/v1/transfer/toss/maintenance": {
       "status": "candidate",
@@ -20053,6 +20501,33 @@
       "extraction": "regex",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/usa-user/option-holding-profit-rate/is-onboarded": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/usa-user/option-holding-profit-rate/list": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/usa-user/option-holding-profit-rate/reset-onboarding": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/usa-user/option-instrument/inclusion-request": {
       "status": "candidate",
       "bundle_present": true,
@@ -20084,6 +20559,15 @@
         "at": "2026-08-24"
       }
     },
+    "/api/v1/user-alimies/OPTION/find-enabled": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/user-alimies/find-enabled": {
       "status": "candidate",
       "bundle_present": true,
@@ -20099,7 +20583,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -20385,14 +20870,27 @@
     "/api/v1/user-profiles/mute-keywords": {
       "status": "excluded",
       "note": "UI personalization/prefs",
-      "method": "GET",
+      "method": "GET,POST",
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-12-21"
+    },
+    "/api/v1/user-profiles/mute-keywords/{id}": {
+      "status": "excluded",
+      "note": "UI personalization/prefs",
+      "method": "DELETE,PUT",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v1/user-profiles/pinned-comments/recommend": {
       "status": "excluded",
@@ -20692,6 +21190,24 @@
         "verdict": "thin"
       }
     },
+    "/api/v1/user/eng-name": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/user/eng-name/only": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/user/last-login-info": {
       "status": "implemented",
       "method": "GET",
@@ -20742,6 +21258,24 @@
       "extraction": "triple",
       "first_seen": "2026-11-15"
     },
+    "/api/v1/user/terms/sections/bond": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v1/user/terms/sections/bond-discount-tax-compensation": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v1/user/terms/sections/{code}": {
       "status": "candidate",
       "method": "GET",
@@ -20764,7 +21298,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -20773,7 +21308,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -21083,15 +21619,6 @@
       "extraction": "regex",
       "first_seen": "2026-11-07"
     },
-    "/api/v1/wts/active-method/id-card-test": {
-      "status": "candidate",
-      "bundle_present": true,
-      "sources": [
-        "www"
-      ],
-      "extraction": "regex",
-      "first_seen": "2026-11-07"
-    },
     "/api/v1/wts/active-method/id-card/usage-codes": {
       "status": "candidate",
       "bundle_present": true,
@@ -21217,6 +21744,36 @@
       "extraction": "regex",
       "first_seen": "2026-11-15"
     },
+    "/api/v2/account/report/account-open-date": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/account/report/issue/transfer-detail/wts": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/account/report/issue/transfer-history": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/account/report/issue/withholding-tax/base-years": {
       "status": "excluded",
       "note": "account admin / tax / KYC",
@@ -21226,6 +21783,16 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-06-19"
+    },
+    "/api/v2/account/report/min-account-open-date": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/account/unlock": {
       "status": "candidate",
@@ -21580,6 +22147,50 @@
       "extraction": "triple",
       "first_seen": "2026-09-21"
     },
+    "/api/v2/asset-snapshot/all-accounts/chart/{range}/{stepUnit}": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/asset-snapshot/all-accounts/page": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/asset-snapshot/chart/{range}/{stepUnit}": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/asset-snapshot/page": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/autotrade/plan/find": {
       "status": "implemented",
       "method": "GET",
@@ -21616,6 +22227,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
+    },
+    "/api/v2/comments/report": {
+      "status": "excluded",
+      "note": "community/UGC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/comments/upload/picture": {
       "status": "excluded",
@@ -21835,15 +22456,6 @@
         "at": "2026-09-03"
       }
     },
-    "/api/v2/dashboard/common/major-indicator/integrated-infos": {
-      "status": "candidate",
-      "bundle_present": true,
-      "sources": [
-        "service"
-      ],
-      "extraction": "regex",
-      "first_seen": "2026-11-15"
-    },
     "/api/v2/dashboard/common/orderable-amount": {
       "status": "candidate",
       "bundle_present": true,
@@ -21966,6 +22578,15 @@
         "body": [],
         "at": "2026-09-03"
       }
+    },
+    "/api/v2/dashboard/wts/overview/signals": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/dashboard/wts/overview/tics/ranking": {
       "status": "candidate",
@@ -22170,6 +22791,28 @@
         "body": [],
         "at": "2026-09-03"
       }
+    },
+    "/api/v2/index-infos/trade/trend": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/index-infos/trade/trend/accumulated": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/index-infos/{code}": {
       "status": "implemented",
@@ -22558,6 +23201,36 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v2/login/wts/sms/mo/issue": {
+      "status": "excluded",
+      "note": "login flow (handled by auth-helper)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/login/wts/sms/mo/qr/status": {
+      "status": "excluded",
+      "note": "login flow (handled by auth-helper)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/login/wts/sms/mo/status": {
+      "status": "excluded",
+      "note": "login flow (handled by auth-helper)",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/login/wts/sms/password": {
       "status": "excluded",
       "note": "login flow (handled by auth-helper)",
@@ -22687,6 +23360,15 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
+    },
+    "/api/v2/margin/bff/compute-liquidation": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/margin/bff/liquidation-product-priorities": {
       "status": "candidate",
@@ -23176,6 +23858,15 @@
         "at": "2026-09-03"
       }
     },
+    "/api/v2/my-assets/transactions/markets": {
+      "status": "implemented",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/news/companies/{companyCode}": {
       "status": "candidate",
       "method": "GET",
@@ -23434,6 +24125,24 @@
       "extraction": "regex",
       "first_seen": "2026-09-03"
     },
+    "/api/v2/paper/my-assets/share-holdings/markets/all/options": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/paper/my-assets/share-holdings/markets/all/options/simple": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/paper/stock-detail/ui": {
       "status": "candidate",
       "bundle_present": true,
@@ -23453,6 +24162,15 @@
       "extraction": "regex",
       "first_seen": "2026-09-03"
     },
+    "/api/v2/paper/trading/my-orders/markets": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/paper/trading/my-orders/markets/us-opt/by-date/completed": {
       "status": "implemented",
       "method": "GET",
@@ -23466,6 +24184,15 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-09-03"
+    },
+    "/api/v2/paper/trading/my-orders/markets/us-opt/pending": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/paper/trading/order/bulk-order": {
       "status": "candidate",
@@ -23690,6 +24417,30 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-06-19"
+    },
+    "/api/v2/promotion/attendance/attend": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/promotion/attendance/prediction/check/{missionId}": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "method": "POST",
+      "host": "wts-cert-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/promotion/cashback/recommend-stocks": {
       "status": "excluded",
@@ -23928,6 +24679,15 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v2/reasoning/currencies/{code}": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/reasoning/indices/{indexCode}": {
       "status": "candidate",
       "method": "GET",
@@ -24148,6 +24908,15 @@
       "extraction": "regex",
       "first_seen": "2026-11-15"
     },
+    "/api/v2/securities-transfer/pre-check-for-tax": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/selling-loan/interest": {
       "status": "candidate",
       "bundle_present": true,
@@ -24278,6 +25047,36 @@
       "extraction": "triple",
       "first_seen": "2026-11-07"
     },
+    "/api/v2/settings/privacy/auth/sms": {
+      "status": "excluded",
+      "note": "UI personalization/prefs",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/settings/privacy/auth/sms/init": {
+      "status": "excluded",
+      "note": "UI personalization/prefs",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/settings/privacy/auth/sms/verify": {
+      "status": "excluded",
+      "note": "UI personalization/prefs",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/settings/privacy/auth/todo": {
       "status": "excluded",
       "note": "UI personalization/prefs",
@@ -24300,6 +25099,16 @@
       ],
       "extraction": "regex",
       "first_seen": "2026-06-19"
+    },
+    "/api/v2/settings/privacy/english-name/required": {
+      "status": "excluded",
+      "note": "UI personalization/prefs",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/settings/privacy/fatca/certs": {
       "status": "excluded",
@@ -24667,6 +25476,15 @@
         "at": "2026-09-03"
       }
     },
+    "/api/v2/stock-infos/chart-news/{companyCode}": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/stock-infos/code-or-symbol": {
       "status": "implemented",
       "bundle_present": true,
@@ -24683,13 +25501,24 @@
         "at": "2026-09-03"
       }
     },
-    "/api/v2/stock-infos/consensus": {
+    "/api/v2/stock-infos/comparison-ranking": {
       "status": "implemented",
       "bundle_present": true,
       "sources": [
         "www"
       ],
       "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/consensus/{stockCode}": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
       "first_seen": "2026-06-19"
     },
     "/api/v2/stock-infos/earnings-consensus/{stockCode}/{period}": {
@@ -24712,6 +25541,33 @@
       "extraction": "regex",
       "first_seen": "2026-08-03"
     },
+    "/api/v2/stock-infos/evaluation-comparison": {
+      "status": "implemented",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/operating-income": {
+      "status": "implemented",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/revenue-and-net-profit": {
+      "status": "implemented",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/stock-infos/simple/by-guid": {
       "status": "candidate",
       "bundle_present": true,
@@ -24727,6 +25583,70 @@
         "verdict": "http-500"
       }
     },
+    "/api/v2/stock-infos/stability": {
+      "status": "implemented",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/trade/trend": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/trade/trend/accumulated": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/trade/trend/confirmed": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/trade/trend/program": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/stock-infos/trade/trend/provisional": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/stock-infos/{code}": {
       "status": "implemented",
       "method": "GET",
@@ -24738,6 +25658,17 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-09-01"
+    },
+    "/api/v2/stock-infos/{stockCode}/overview": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/stock-prices/close/{range}": {
       "status": "candidate",
@@ -24859,6 +25790,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
+    },
+    "/api/v2/terms/agreement/marketing/03/02": {
+      "status": "excluded",
+      "note": "legal terms",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/terms/agreement/overseas-mandatory-terms-status": {
       "status": "excluded",
@@ -25020,6 +25961,15 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v2/trading/auto-trading/histories": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v2/trading/commission-info": {
       "status": "implemented",
       "method": "GET",
@@ -25039,6 +25989,33 @@
         "body": [],
         "at": "2026-08-04"
       }
+    },
+    "/api/v2/trading/markets/option/current-market": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/trading/markets/us-opt/current-market": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v2/trading/my-orders/markets/us-opt/pending": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v2/trading/my-orders/markets/us-opt/pending/instruments": {
       "status": "candidate",
@@ -25181,7 +26158,8 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-11-15"
@@ -25278,7 +26256,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -25300,7 +26279,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -25986,6 +26966,16 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v3/account/report/history": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v3/account/report/issue/account-balance-certificate": {
       "status": "excluded",
       "note": "account admin / tax / KYC",
@@ -26025,6 +27015,36 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v3/account/report/issue/equity-derivatives-transfer-income/base-years": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v3/account/report/issue/equity-derivatives-transfer-income/wts": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v3/account/report/issue/transfer-income/wts": {
+      "status": "excluded",
+      "note": "account admin / tax / KYC",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v3/accounts/close": {
       "status": "excluded",
       "note": "sensitive account administration",
@@ -26050,6 +27070,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-09-02"
+    },
+    "/api/v3/accounts/close/wts": {
+      "status": "excluded",
+      "note": "sensitive account administration",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v3/accounts/closeable": {
       "status": "excluded",
@@ -26202,6 +27232,17 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v3/index-infos/trade/trend": {
+      "status": "candidate",
+      "method": "GET",
+      "host": "wts-info-api",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "triple",
+      "first_seen": "2026-12-27"
+    },
     "/api/v3/index-prices": {
       "status": "candidate",
       "method": "GET",
@@ -26317,11 +27358,21 @@
         "verdict": "not-found"
       }
     },
+    "/api/v3/ipd-toss-survey/forms/{param}/submissions": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "www"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v3/ipd-toss-survey/v2/forms": {
       "status": "candidate",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "regex",
       "first_seen": "2026-12-21"
@@ -26430,6 +27481,15 @@
       "extraction": "triple",
       "first_seen": "2026-06-19"
     },
+    "/api/v3/my-assets/share-holdings/markets/all": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v3/my-assets/share-holdings/markets/all/overview": {
       "status": "candidate",
       "bundle_present": true,
@@ -26515,6 +27575,7 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "regex",
@@ -26566,6 +27627,7 @@
       "status": "candidate",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "regex",
@@ -26610,7 +27672,8 @@
       "host": "wts-cert-api",
       "bundle_present": true,
       "sources": [
-        "service"
+        "service",
+        "www"
       ],
       "extraction": "triple",
       "first_seen": "2026-11-15"
@@ -26840,6 +27903,16 @@
       ],
       "extraction": "triple",
       "first_seen": "2026-10-12"
+    },
+    "/api/v3/promotion/lending/delete": {
+      "status": "excluded",
+      "note": "marketing/promotion",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
     },
     "/api/v3/promotion/lending/deposit": {
       "status": "excluded",
@@ -27962,6 +29035,24 @@
       "extraction": "regex",
       "first_seen": "2026-11-15"
     },
+    "/api/v4/certs/register/sms": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
+    "/api/v4/certs/register/step/20": {
+      "status": "candidate",
+      "bundle_present": true,
+      "sources": [
+        "service"
+      ],
+      "extraction": "regex",
+      "first_seen": "2026-12-27"
+    },
     "/api/v4/certs/register/terms/agree-v3": {
       "status": "candidate",
       "bundle_present": true,
@@ -28110,6 +29201,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -28122,6 +29214,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -28181,6 +29274,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -28192,6 +29286,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -28203,6 +29298,7 @@
       "host": "wts-api",
       "bundle_present": true,
       "sources": [
+        "service",
         "www"
       ],
       "extraction": "triple",
@@ -28373,10 +29469,10 @@
     "paper-trading-us-options": {
       "lifecycle": "rolling_out",
       "stability": "experimental",
-      "checked_at": "2026-12-21",
+      "checked_at": "2026-12-27",
       "active_build_ids": [
-        "7tMWqwK9t1n7SK09qk26s",
-        "E731iMzrQOPlg5XabXHUg"
+        "RKK4G5Zung046lZ-d1be5",
+        "gKxUWeZklrLlSFE1_ohuU"
       ],
       "consecutive_builds": [
         {
@@ -28387,6 +29483,16 @@
         {
           "build_id": "E731iMzrQOPlg5XabXHUg",
           "first_seen": "2026-12-21",
+          "critical_surface_complete": false
+        },
+        {
+          "build_id": "RKK4G5Zung046lZ-d1be5",
+          "first_seen": "2026-12-27",
+          "critical_surface_complete": false
+        },
+        {
+          "build_id": "gKxUWeZklrLlSFE1_ohuU",
+          "first_seen": "2026-12-27",
           "critical_surface_complete": false
         }
       ],
@@ -28495,51 +29601,53 @@
       ]
     }
   },
-  "updated_at": "2026-12-21",
+  "updated_at": "2026-12-27",
   "evidence_run": {
     "schema_version": 1,
-    "evidence_id": "wts-20261221-d85bb1320244",
-    "captured_at": "2026-12-21",
-    "corpus_sha256": "d85bb13202442ec926b5f137f81a1078747656ed85a5b7730cbeb81ce48b08a3",
+    "evidence_id": "wts-20261227-57d4a38b2a43",
+    "captured_at": "2026-12-27",
+    "corpus_sha256": "57d4a38b2a43ac33b70eaa49d5326e6c818dd759dda6b346ab6e859c028e8166",
     "bases": [
       {
         "base": "service",
-        "root_build_id": "E731iMzrQOPlg5XabXHUg",
+        "root_build_id": "RKK4G5Zung046lZ-d1be5",
         "build_ids": [
-          "E731iMzrQOPlg5XabXHUg"
+          "RKK4G5Zung046lZ-d1be5"
         ],
-        "chunk_count": 472,
-        "route_count": 502,
-        "routes_404_count": 213
+        "chunk_count": 654,
+        "route_count": 523,
+        "routes_404_count": 234
       },
       {
         "base": "www",
-        "root_build_id": "7tMWqwK9t1n7SK09qk26s",
+        "root_build_id": "gKxUWeZklrLlSFE1_ohuU",
         "build_ids": [
-          "7tMWqwK9t1n7SK09qk26s"
+          "gKxUWeZklrLlSFE1_ohuU"
         ],
-        "chunk_count": 87,
-        "route_count": 55,
-        "routes_404_count": 14
+        "chunk_count": 206,
+        "route_count": 77,
+        "routes_404_count": 28
       }
     ],
     "observations": {
-      "bundle_endpoint_count": 2072,
-      "triple_count": 1584,
-      "regex_only_count": 488
+      "bundle_endpoint_count": 2186,
+      "triple_count": 1593,
+      "regex_only_count": 593
     },
     "derived": {
       "probe_injected_count": 89,
       "curated_injected_count": 29,
-      "added_count": 19,
-      "removed_count": 0,
-      "bundle_removed_implemented_count": 0
+      "added_count": 152,
+      "removed_count": 39,
+      "bundle_removed_implemented_count": 1
     },
     "limitations": {
-      "routes_404_count": 227,
-      "truncated_shadows_dropped": 185,
-      "missing_host_count": 451,
-      "missing_method_count": 448
+      "routes_404_count": 262,
+      "lazy_chunks_404_count": 1,
+      "test_paths_dropped": 90,
+      "truncated_shadows_dropped": 191,
+      "missing_host_count": 555,
+      "missing_method_count": 552
     }
   }
 }
