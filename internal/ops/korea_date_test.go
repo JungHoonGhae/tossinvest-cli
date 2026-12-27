@@ -16,6 +16,7 @@ func TestDefaultDatesAreKorean(t *testing.T) {
 		want string
 	}{
 		{"dividends", nil, "year=2001"},
+		{"account_interest", nil, "year=2001"},
 		{"tax_overseas", nil, "2001"},
 		{"market_events", nil, "/calendar/monthly/2001-01"},
 		// The weekly note only accompanies the present month.

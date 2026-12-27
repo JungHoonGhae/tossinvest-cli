@@ -174,7 +174,7 @@ func (c *Client) GetAccountInterest(ctx context.Context, year int) (domain.Accou
 		return domain.AccountInterest{}, err
 	}
 	if year <= 0 {
-		year = time.Now().Year()
+		year = time.Now().In(KoreaLocation).Year()
 	}
 	key, err := c.primaryAccountKey(ctx)
 	if err != nil {
