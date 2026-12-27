@@ -169,7 +169,7 @@ MCP는 `completed_orders`에 `{"all_dates":true,"market":"all","size":50,"page":
 | 명령 | 설명 |
 |------|------|
 | `tossctl init` | 온보딩 위저드(웹 세션 로그인·공식 키 등록·거래 설정 단계별 안내) |
-| `tossctl openapi login` | 공식 API Key·Secret 등록(환경변수·플래그·대화형, 파일 `0600`) |
+| `tossctl openapi login` | 공식 API Key·Secret 등록(`--key` + `--secret-stdin`, 파일 `0600`) |
 | `tossctl openapi status` | 키·토큰·허용 IP·라우팅 진단 |
 | `tossctl openapi test` | 실제 호출로 연결 검증 |
 | `tossctl openapi ip list` | 현재 허용 IP 목록 조회(WTS 세션 필요) |
