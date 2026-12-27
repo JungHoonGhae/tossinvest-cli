@@ -1,7 +1,9 @@
 package orderlineage
 
 import (
+	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -74,5 +76,33 @@ func TestRecordKeepsUnresolvedRecoveryHint(t *testing.T) {
 	}
 	if entry.UpdatedAt.IsZero() {
 		t.Fatal("expected updated_at to be recorded")
+	}
+}
+
+// Each Service stands in for a separate tossctl process: they share only the
+// file, so an in-process mutex would not make this pass.
+func TestConcurrentRecordsFromSeparateServicesAllSurvive(t *testing.T) {
+	t.Parallel()
+
+	const writers = 8
+	path := filepath.Join(t.TempDir(), "lineage.json")
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			<-start
+			if err := NewService(path).Record(fmt.Sprintf("old-%d", i), Entry{CurrentOrderID: fmt.Sprintf("new-%d", i)}); err != nil {
+				t.Errorf("Record %d: %v", i, err)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	for i := range writers {
+		got, ok, err := NewService(path).Resolve(fmt.Sprintf("old-%d", i))
+		if err != nil || !ok || got != fmt.Sprintf("new-%d", i) {
+			t.Errorf("record %d was lost: %q, %v, %v", i, got, ok, err)
+		}
 	}
 }
