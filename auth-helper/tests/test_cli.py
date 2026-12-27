@@ -51,6 +51,28 @@ class LoginGuidanceTests(unittest.TestCase):
             "Answer letter: '뻐' — select this on your phone after opening the login request."
         )
 
+    def test_refreshed_link_is_retried_until_it_can_be_read(self):
+        old, new = "https://example.test/old", "https://example.test/new"
+        # None: the refreshed QR could not be read.
+        # old: the page still shows the previous QR image.
+        for first_read in (None, old):
+            with self.subTest(first_read=first_read):
+                state = cli.QRState(None)
+                with (
+                    patch.object(cli, "log") as log,
+                    patch.object(cli, "decode_qr_url", side_effect=[old, first_read, new]) as decode,
+                ):
+                    state.handle_api_payload({"qrCode": "data:image/png;base64,b2xk"})
+                    state.flush_decode(None)
+                    state.handle_api_payload({"qrCode": "data:image/png;base64,bmV3"})
+                    for _ in range(3):  # login loop ticks
+                        state.flush_decode(None)
+
+                links = [c.args[0] for c in log.call_args_list if c.args[0].startswith("QR URL:")]
+                self.assertEqual(links, [f"QR URL: {old}", f"QR URL: {new}"])
+                # Once the new link is printed, decoding stops.
+                self.assertEqual(decode.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()
