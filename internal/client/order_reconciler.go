@@ -24,7 +24,11 @@ type orderHistory interface {
 }
 
 type reconciliationRequest struct {
-	kind, originalOrderID       string
+	kind, originalOrderID string
+	// originalRef is the canceled order's date-qualified id. Unlike
+	// originalOrderID, which may be the bare number a user typed, it cannot
+	// match another day's order.
+	originalRef                 string
 	productCode, symbol, market string
 	side                        string
 	priceKRW, quantity          float64
@@ -70,15 +74,19 @@ func (r orderReconciler) reconcile(ctx context.Context, req reconciliationReques
 		return trading.MutationResult{}, fmt.Errorf("unsupported reconciliation kind %q", req.kind)
 	}
 	earliest := req.startedAt.Add(-r.completedWindow)
+	// The broker has already accepted the mutation, so a failed read must not
+	// surface as a failed order. Reads are retried only inside the window the
+	// attempts would normally take: each one may block until the HTTP timeout.
+	retryUntil := time.Now().Add(time.Duration(r.attempts) * r.interval)
 	var observation orderObservation
+	var readErr error
 	for attempt := 0; attempt < r.attempts; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return trading.MutationResult{}, err
+		if readErr = ctx.Err(); readErr != nil {
+			break
 		}
-		var err error
-		observation, err = r.observe(ctx, req, earliest)
-		if err != nil {
-			return trading.MutationResult{}, err
+		observation, readErr = r.observe(ctx, req, earliest)
+		if readErr != nil && !time.Now().Before(retryUntil) {
+			break
 		}
 		if observation.order != nil {
 			return req.result(*observation.order, observation.completed), nil
@@ -88,10 +96,14 @@ func (r orderReconciler) reconcile(ctx context.Context, req reconciliationReques
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				return trading.MutationResult{}, ctx.Err()
 			case <-timer.C:
 			}
 		}
+	}
+	if readErr != nil {
+		result := req.unknown()
+		result.Warnings = []string{fmt.Sprintf("Broker accepted the %s request, but order history could not be read to confirm the result (%v). Do not resubmit; inspect pending and completed orders first.", req.kind, readErr)}
+		return result, nil
 	}
 	if req.kind == "cancel" && observation.originalPending {
 		return trading.MutationResult{}, trading.ErrCancelStillPending
@@ -144,6 +156,15 @@ func (r orderReconciler) observe(ctx context.Context, req reconciliationRequest,
 	}
 	var match *domain.Order
 	for _, order := range completed {
+		// A cancellation may keep the original number. That row is identified by
+		// id, so the filters below must not drop it: it was seen before submit,
+		// may carry the old order time, and lists the full quantity.
+		if req.kind == "cancel" && req.originalRef != "" && order.ID == req.originalRef {
+			if orderStatusLooksCanceled(order.Status) {
+				return orderObservation{order: &order, completed: true}, nil
+			}
+			continue
+		}
 		if req.excludeIDs[order.ID] {
 			continue
 		}
@@ -154,7 +175,8 @@ func (r orderReconciler) observe(ctx context.Context, req reconciliationRequest,
 			if order.SubmittedAt.Before(earliest) {
 				continue
 			}
-		} else if order.OrderDate != earliest.Format("2006-01-02") {
+		} else if order.OrderDate < earliest.In(KoreaLocation).Format("2006-01-02") {
+			// Ledger dates are Korean calendar days.
 			continue
 		}
 		if !req.matchesOrder(order) {
@@ -222,7 +244,7 @@ func (req reconciliationRequest) result(order domain.Order, completed bool) trad
 		}
 	case "cancel":
 		result.Status = "canceled"
-		if order.ID != req.originalOrderID {
+		if order.ID != req.originalOrderID && order.ID != req.originalRef {
 			result.OriginalOrderID, result.CurrentOrderID = req.originalOrderID, order.ID
 		}
 	}
