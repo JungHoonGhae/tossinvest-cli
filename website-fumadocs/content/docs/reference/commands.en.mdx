@@ -150,6 +150,12 @@ page holds, a notice on stderr says rows may be missing. JSON and CSV output is 
 uses stderr, and MCP adds a separate text block. An amount, quantity or other field in an unreadable format
 fails the command instead of showing zero.
 
+Called without arguments, the `transactions` operation (MCP and `ops call`) returns the last 30 days of KR
+rows followed by US rows in one array. `market` is `kr`, `us` or `all` (default), a range is at most 200
+days, and `page_limit` applies per market. If one market fails, the other is still returned and the notice
+names the missing one; if every market fails, the call fails. `transactions_overview` requires `market`
+(`kr` or `us`).
+
 ## Account extras & notifications
 
 | Command | Description |

@@ -1682,7 +1682,7 @@ func wtsOperations() []Operation {
 		{
 			ID: "transactions_overview", Method: "GET", Path: "wts:transactions/overview", Backend: "wts",
 			Category: "account", Summary: "Transaction history overview (deposits/withdrawals/trades summary).",
-			Params: []Param{{Name: "market", Type: "string", Desc: `"kr" or "us" (optional)`}},
+			Params: []Param{{Name: "market", Type: "string", Required: true, Desc: `"kr" or "us"`}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				market, err := argString(args, "market")
 				if err != nil {
@@ -1714,20 +1714,21 @@ func wtsOperations() []Operation {
 			Category: "account", Summary: "Detailed transaction list (deposits/withdrawals/trades) aggregated across pages over a date range.",
 			ProbeRefs: []string{"transactions-kr", "transactions-us"},
 			Params: []Param{
-				{Name: "market", Type: "string", Desc: `"kr", "us", or "all" (default all)`},
-				{Name: "from", Type: "string", Desc: "start date YYYY-MM-DD (default: 1 year ago)"},
-				{Name: "to", Type: "string", Desc: "end date YYYY-MM-DD (default: today)"},
+				{Name: "market", Type: "string", Desc: `"kr", "us", or "all" (default all: KR rows, then US rows)`},
+				{Name: "from", Type: "string", Desc: "start date YYYY-MM-DD (default: 30 days before to); a range is at most 200 days"},
+				{Name: "to", Type: "string", Desc: "end date YYYY-MM-DD (default: today in Korea)"},
 				{Name: "filter", Type: "string", Desc: "transaction type filter (optional)"},
 				{Name: "size", Type: "integer", Desc: "page size (default 50)"},
-				{Name: "page_limit", Type: "integer", Desc: "max pages to aggregate (default 20). A notice outside the JSON result says when transactions may be missing"},
+				{Name: "page_limit", Type: "integer", Desc: "max pages to aggregate per market (default 20). A notice outside the JSON result says when transactions may be missing or a market could not be read"},
 			},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				market, err := argString(args, "market")
 				if err != nil {
 					return nil, err
 				}
-				if market == "" {
-					market = "all"
+				markets := []string{market}
+				if m := strings.ToLower(strings.TrimSpace(market)); m == "" || m == "all" {
+					markets = []string{"kr", "us"}
 				}
 				filter, err := argString(args, "filter")
 				if err != nil {
@@ -1747,28 +1748,29 @@ func wtsOperations() []Operation {
 				if pageLimit <= 0 {
 					pageLimit = 20
 				}
-				now := time.Now()
-				from, to := now.AddDate(-1, 0, 0), now
-				fromStr, err := argString(args, "from")
-				if err != nil {
-					return nil, err
-				}
-				if fromStr != "" {
-					if from, err = time.ParseInLocation("2006-01-02", fromStr, now.Location()); err != nil {
-						return nil, fmt.Errorf("invalid `from` date (want YYYY-MM-DD): %v", err)
-					}
-				}
+				to := time.Now().In(tossclient.KoreaLocation)
 				toStr, err := argString(args, "to")
 				if err != nil {
 					return nil, err
 				}
 				if toStr != "" {
-					if to, err = time.ParseInLocation("2006-01-02", toStr, now.Location()); err != nil {
+					if to, err = time.ParseInLocation("2006-01-02", toStr, tossclient.KoreaLocation); err != nil {
 						return nil, fmt.Errorf("invalid `to` date (want YYYY-MM-DD): %v", err)
 					}
 				}
-				list, err := d.WTS.ListAllTransactions(ctx, market, from, to, filter, size, pageLimit)
-				return transactionsResult(list, err)
+				from := to.AddDate(0, 0, -30)
+				fromStr, err := argString(args, "from")
+				if err != nil {
+					return nil, err
+				}
+				if fromStr != "" {
+					if from, err = time.ParseInLocation("2006-01-02", fromStr, tossclient.KoreaLocation); err != nil {
+						return nil, fmt.Errorf("invalid `from` date (want YYYY-MM-DD): %v", err)
+					}
+				}
+				return transactionsResult(ctx, markets, func(market string) (domain.TransactionList, error) {
+					return d.WTS.ListAllTransactions(ctx, market, from, to, filter, size, pageLimit)
+				})
 			},
 		},
 		{
@@ -1853,22 +1855,50 @@ func completedOrdersResult(list domain.OrderList, page int, err error) (any, err
 		"This is not the full list: more completed orders exist. Call completed_orders again with page=%d and the same other parameters.", page+1)}, nil
 }
 
-// transactionsResult keeps the payload a bare transaction array and carries the
-// reason for missing rows as a notice.
-func transactionsResult(list domain.TransactionList, err error) (any, error) {
-	if err != nil {
-		return nil, err
+// transactionsResult reads each market in turn and joins the rows into one bare
+// array. Anything that may be missing, including a market that failed while the
+// other was read, goes into the notice; it fails only when no market was read.
+func transactionsResult(ctx context.Context, markets []string, read func(market string) (domain.TransactionList, error)) (any, error) {
+	items := []domain.Transaction{}
+	var notices []string
+	var errs []error
+	for _, market := range markets {
+		list, err := read(market)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		label := strings.ToUpper(market)
+		if err != nil {
+			errs = append(errs, err)
+			notices = append(notices, fmt.Sprintf("%s transactions are missing because the request failed: %v.", label, err))
+			continue
+		}
+		items = append(items, list.Items...)
+		if gap := transactionsGap(list); gap != "" {
+			notices = append(notices, label+": "+gap)
+		}
 	}
-	notice := ""
+	if len(errs) == len(markets) {
+		if len(errs) == 1 || errs[0].Error() == errs[1].Error() {
+			return nil, errs[0]
+		}
+		return nil, fmt.Errorf("%w; %w", errs[0], errs[1])
+	}
+	if len(notices) == 0 {
+		return items, nil
+	}
+	return notedResult{payload: items, notice: "This is not the full list. " + strings.Join(notices, " ")}, nil
+}
+
+// transactionsGap says why a market's list may lack rows, or "".
+func transactionsGap(list domain.TransactionList) string {
 	switch list.Incomplete {
 	case domain.TransactionsPageLimit:
-		notice = fmt.Sprintf("the page limit was reached, so transactions on or before %s may be missing. Call transactions again with a larger page_limit or a shorter date range.", list.OldestDate)
+		return fmt.Sprintf("the page limit was reached, so transactions on or before %s may be missing. Call transactions again with a larger page_limit or a shorter date range.", list.OldestDate)
 	case domain.TransactionsBusyDay:
-		notice = fmt.Sprintf("%s has more transactions than one page holds, so transactions on or before that date may be missing. Call transactions again with a larger size.", list.OldestDate)
+		return fmt.Sprintf("%s has more transactions than one page holds, so transactions on or before that date may be missing. Call transactions again with a larger size.", list.OldestDate)
 	case domain.TransactionsNoDate:
-		notice = "the server returned a page without a usable date, so older transactions may be missing. Call transactions again with a shorter date range."
-	default:
-		return list.Items, nil
+		return "the server returned a page without a usable date, so older transactions may be missing. Call transactions again with a shorter date range."
 	}
-	return notedResult{payload: list.Items, notice: "This is not the full list: " + notice}, nil
+	return ""
 }

@@ -28,7 +28,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `tax_ria` | wts |  |  | RIA (해외주식 양도세 절세 계좌) report: estimated capital-gains tax before/after the deduction, quarterly components, sell limit, remaining saving. Complements tax_overseas. Mobile-app-only. |
 | `transaction_ledger` | wts |  |  | One page of the KR+US transaction ledger, unsettled first; from/to are settlement dates. Unsigned decimal amounts; type and is_cancellation give direction. Pages can be empty: follow has_next. |
 | `transactions` | wts |  |  | Detailed transaction list (deposits/withdrawals/trades) aggregated across pages over a date range. |
-| `transactions_overview` | wts |  |  | Transaction history overview (deposits/withdrawals/trades summary). |
+| `transactions_overview` | wts |  | market | Transaction history overview (deposits/withdrawals/trades summary). |
 
 ## accumulate
 
