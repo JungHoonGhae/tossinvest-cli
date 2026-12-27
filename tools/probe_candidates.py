@@ -175,6 +175,8 @@ def main() -> None:
         p
         for p, meta in sorted(endpoints.items())
         if meta.get("status") == "candidate" and (args.recheck or "probe" not in meta)
+        # mts 전용 경로는 wts-* 가 아닌 서버의 것이라 이 세션으로 확인할 수 없다.
+        and meta.get("sources") != ["mts"]
     ]
     if args.limit:
         targets = targets[: args.limit]

@@ -50,7 +50,8 @@ BASE = "https://www.tossinvest.com"
 # 이들만 선언하는 엔드포인트도 같은 WTS 세션으로 호출된다(최초 측정 시 service 가
 # www 에 없는 641 개를 더했다). BASE 와 함께 크롤해 한 카탈로그로 병합한다.
 # 증권 섹션은 `im/toss/tosssecurities/webview` 가 service·mts 호스트를 로드한다.
-EXTRA_BASES = ["https://service.tossinvest.com"]
+MTS_BASE = "https://mts.tossinvest.com"
+EXTRA_BASES = ["https://service.tossinvest.com", MTS_BASE]
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36")
 CATALOG = os.path.join("docs", "reverse-engineering", "wts-endpoints.json")
@@ -73,9 +74,11 @@ DISCOVERY_MAX_BUILDS = 8
 DISCOVERY_MAX_CHUNKS = 1000
 DISCOVERY_MAX_ROUTES = 2000
 DISCOVERY_MAX_DEAD_LAZY_CHUNKS = 10
+# mts 는 모든 앱의 청크를 importmap 에 전부 적는다(2026-12-27 측정: 1,709개, 약 137MB).
+DISCOVERY_MAX_MTS_CHUNKS = 3000
 DISCOVERY_MAX_REDIRECTS = 5
 DISCOVERY_MAX_RESPONSE_BYTES = 16 * 1024 * 1024
-DISCOVERY_MAX_TOTAL_BYTES = 256 * 1024 * 1024
+DISCOVERY_MAX_TOTAL_BYTES = 384 * 1024 * 1024
 
 # Features in an upstream rollout need a second lifecycle axis beyond endpoint
 # classification. A route can be implemented by tossctl while the upstream UI
@@ -654,12 +657,18 @@ def lazy_chunks(path, body):
 #      프로브가 호스트를 순회하며 추측하느라 틀린 호스트의 404 를 정답으로 기록했다.
 #
 # 삼중을 그대로 읽으면 둘 다 사라진다.
-TRIPLE_RE = re.compile(r'host:"([a-z\-]+)",method:"([A-Z]+)",path:"(/api/v\d+/[^"]+)"')
+# www·service 는 큰따옴표, mts 는 백틱으로 적는다.
+TRIPLE_RE = re.compile(
+    r'host:(["`])([a-z\-]+)\1,method:\1([A-Z]+)\1,path:\1(/api/v\d+/[^"`]+)\1')
 
 # 번들 토큰 → 실제 호스트. 두 개의 독립 관측으로 확정(2026-08-24):
 # `/api/v1/account/list` 는 토큰이 launcher 인데 wts-api 로 나가고,
 # `/api/v1/profit/overview` 는 토큰이 cert 인데 wts-cert-api 로 나간다.
 HOST_TOKEN = {"launcher": "wts-api", "cert": "wts-cert-api", "info": "wts-info-api"}
+# mts 의 같은 토큰은 다른 서버다. 호스트 앱 번들의 apiHost 표에서 확인(2026-12-27).
+# WTS 세션이 통하는지는 확인하지 않았다.
+MTS_HOST_TOKEN = {"launcher": "api", "cert": "cert-api", "info": "info-api",
+                  "docs": "docs-api", "og": "og-api"}
 
 # 잘린 형태인데 **실재하는** 엔드포인트. 여기 넣으려면 두 가지를 확인할 것:
 #   1. 라이브로 200 이 오고, `/{param}` 버전과 **응답 스키마가 다르다** (같으면 그냥 그림자다)
@@ -1195,6 +1204,86 @@ def _crawl_base(byte_budget):
     return root_build_id, build_ids, chunks | lazy, routes, chunk_bodies, crawl_meta
 
 
+def _mts_json_script(html, script_id):
+    match = re.search(rf'<script id="{script_id}"[^>]*>(.*?)</script>', html, re.DOTALL)
+    if not match:
+        raise RuntimeError(f"mts root response is missing {script_id}; refusing partial discovery")
+    return json.loads(match.group(1))
+
+
+def _crawl_mts(byte_budget):
+    """mts 를 수집한다. 반환 모양은 `_crawl_base` 와 같다.
+
+    Next 가 아니라 마이크로프론트엔드 셸이라 buildId·manifest 가 없다. 대신 루트 HTML 의
+    importmap 두 개가 모든 앱의 청크를 적어 두므로 라우트를 훑을 필요가 없다.
+    """
+    label = _base_label(BASE)
+    idx = fetch("/", byte_budget)
+    imports = {}
+    for script_id in ("importmap-apps", "importmap-host"):
+        imports.update(_mts_json_script(idx, script_id)["imports"])
+    assets = set(imports.values()) | set(re.findall(r'<script[^>]* src="([^"]+)"', idx))
+    outside = sorted(path for path in assets if not path.startswith("/assets/"))
+    if outside:
+        raise RuntimeError(f"mts import map points outside /assets/: {outside[:3]}")
+    chunks = {path for path in assets if path.endswith(".js")}
+    if len(chunks) > DISCOVERY_MAX_MTS_CHUNKS:
+        raise RuntimeError(
+            f"WTS discovery budget exceeded: mts chunks={len(chunks)}>{DISCOVERY_MAX_MTS_CHUNKS}")
+    routes = {
+        route for app in _mts_json_script(idx, "routes") for route in app.get("entryPatterns", [])
+    }
+    # 앱마다 따로 배포되므로 청크 목록 전체를 하나의 빌드로 본다.
+    build_id = "mts-" + _evidence_bundle.sha256_text("\n".join(sorted(chunks)))[:16]
+    ordered = sorted(chunks)
+    bodies = _fetch_many(ordered, lambda path: fetch(path, byte_budget), 12)
+    require_fetched_assets(ordered, bodies)
+    chunk_bodies = dict(zip(ordered, bodies))
+    artifacts = [
+        {
+            "role": role,
+            "base": label,
+            "path": path,
+            "sha256": _evidence_bundle.sha256_text(body),
+            "bytes": len(body.encode("utf-8")),
+        }
+        for role, path, body in [
+            ("root_html", "/", idx), *(("chunk", p, b) for p, b in chunk_bodies.items())]
+    ]
+    crawl_meta = {
+        "base": label,
+        "origin": BASE,
+        "root_build_id": build_id,
+        "build_ids": [build_id],
+        "chunk_count": len(chunks),
+        "route_count": len(routes),
+        "routes_404": [],
+        "lazy_chunks_404": [],
+        "artifacts": artifacts,
+    }
+    return build_id, {build_id}, chunks, routes, chunk_bodies, crawl_meta
+
+
+def _merge_mts_paths(web, web_meta, mts, mts_meta):
+    """웹 카탈로그에 mts 전용 경로를 더한다. `(전용 경로, 웹에도 있는 경로)` 반환.
+
+    mts 는 다른 서버를 부르므로 웹에 있는 경로의 호스트·메서드는 건드리지 않는다.
+    """
+    by_shape = {_path_shape(p): p for p in sorted(web)}
+    # mts 가 `${e}` 에서 잘린 채 적은 것이 웹에는 온전한 템플릿으로 있으면 그림자다.
+    shadows = {p.split("{")[0].rstrip("/") for p in web if "{" in p}
+    only, shared = set(), set()
+    for path in mts:
+        if known := by_shape.get(_path_shape(path)):
+            shared.add(known)
+        # `…/markets/kr` 처럼 이미 계약을 확인한 템플릿의 구체형은 새 경로가 아니다.
+        elif path not in shadows and find_inventory_entry(CURATED_CONTRACTS, path) is None:
+            only.add(path)
+    web |= only
+    web_meta.update({p: mts_meta[p] for p in only if p in mts_meta})
+    return only, shared
+
+
 def collect_paths():
     # www 와 추가 프런트엔드(service)를 각자 origin guard 아래서 크롤해 하나의 blob 으로
     # 병합한다. BASE/BASE_ORIGIN 을 베이스마다 바꿔 끼우고, 하나의 byte budget 으로 전체
@@ -1215,7 +1304,8 @@ def collect_paths():
         for index, base in enumerate([BASE, *EXTRA_BASES]):
             globals()["BASE"] = base
             globals()["BASE_ORIGIN"] = _origin(base)
-            root_build_id, build_ids, chunks, routes, chunk_bodies, crawl_meta = _crawl_base(byte_budget)
+            root_build_id, build_ids, chunks, routes, chunk_bodies, crawl_meta = (
+                _crawl_mts if base == MTS_BASE else _crawl_base)(byte_budget)
             if index == 0:
                 primary_build_id = root_build_id
             all_build_ids |= build_ids
@@ -1242,7 +1332,9 @@ def collect_paths():
 
     # 정렬해서 받는다 — set 순회 순서가 실행마다 달라지면 같은 번들에서 매번 다른
     # 카탈로그가 나온다(한 경로가 PATCH/DELETE 를 둘 다 선언할 때 먼저 읽힌 쪽이 이겼다).
-    blob = "\n".join(all_bodies[key] for key in sorted(all_bodies))
+    # mts 는 부르는 서버가 달라 섞지 않고 따로 뽑는다.
+    blob = "\n".join(all_bodies[key] for key in sorted(all_bodies) if key[0] != MTS_BASE)
+    mts_blob = "\n".join(all_bodies[key] for key in sorted(all_bodies) if key[0] == MTS_BASE)
     globals()["_ROUTE_COUNT"] = route_total
     globals()["_ROLLING_MARKER_PRESENCE"] = {
         marker: marker in blob
@@ -1252,12 +1344,22 @@ def collect_paths():
     norm, meta, derive_stats = derive_paths_detailed(blob)
 
     path_sources = {}
-    for label in sorted(base_bodies):
+    mts_label = _base_label(MTS_BASE)
+    for label in sorted(set(base_bodies) - {mts_label}):
         chunks_for_base = base_bodies[label]
         base_blob = "\n".join(chunks_for_base[p] for p in sorted(chunks_for_base))
         base_paths, _ = derive_paths(base_blob)
         for p in base_paths:
             path_sources.setdefault(p, set()).add(label)
+
+    mts_norm, mts_meta, mts_stats = derive_paths_detailed(mts_blob, MTS_HOST_TOKEN)
+    mts_only, mts_shared = _merge_mts_paths(norm, meta, mts_norm, mts_meta)
+    for p in mts_only | mts_shared:
+        path_sources.setdefault(p, set()).add(mts_label)
+    derive_stats["triple_paths"] |= mts_only & mts_stats["triple_paths"]
+    derive_stats["regex_only_paths"] |= mts_only & mts_stats["regex_only_paths"]
+    for key in ("truncated_shadows_dropped", "test_paths_dropped"):
+        derive_stats[key] += mts_stats[key]
 
     corpus_sha256 = _evidence_bundle.compute_corpus_sha256(
         (_evidence_bundle.artifact_corpus_key(a), a["sha256"]) for a in all_artifacts
@@ -1382,13 +1484,13 @@ def _slashless_paths(blob, known):
     }
 
 
-def derive_paths_detailed(blob):
+def derive_paths_detailed(blob, host_token=HOST_TOKEN):
     """Extract normalized paths, triple metadata, and extraction provenance stats."""
     methods, hosts = {}, {}
-    for token, method, path in TRIPLE_RE.findall(blob):
+    for _, token, method, path in TRIPLE_RE.findall(blob):
         p = _normalize(path)
         methods.setdefault(p, set()).add(method)
-        if host := HOST_TOKEN.get(token):
+        if host := host_token.get(token):
             hosts[p] = host
     meta = {}
     for p, ms in sorted(methods.items()):
@@ -1728,6 +1830,11 @@ def main(argv=()):
     collection = globals().get("_LAST_COLLECTION") or _fallback_collection(
         bundle_paths, bundle_triple_paths, build_id, build_ids, n_chunks
     )
+    # `bundle_present` 는 tossctl 이 쓰는 WTS 번들(www·service) 기준이다. mts 에만 남은
+    # 경로를 present 로 세면 웹에서 사라진 구현 경로가 가려진다.
+    mts_only = {p for p, srcs in collection["path_sources"].items()
+                if srcs == [_base_label(MTS_BASE)]}
+    bundle_paths -= mts_only
 
     # The web bundle sometimes omits a reusable dynamic template even though
     # monitor.Probes executes a concrete representative URL. Merge those
@@ -1783,13 +1890,13 @@ def main(argv=()):
         # Separate raw bundle observation from injected probe/curated retention.
         in_bundle = p in bundle_paths
         sources = set()
-        if in_bundle:
+        if in_bundle or p in mts_only:
             sources.update(path_sources.get(p, ["bundle"]))
         if p in probe_paths:
             sources.add("probe")
         if p in curated_paths:
             sources.add("curated")
-        if in_bundle:
+        if in_bundle or p in mts_only:
             extraction = "triple" if p in triple_paths else "regex"
         elif p in curated_paths:
             extraction = "curated"
@@ -1845,12 +1952,13 @@ def main(argv=()):
     }
     observations_summary = {
         "bundle_endpoint_count": len(bundle_paths),
-        "triple_count": len(triple_paths),
+        "mts_only_count": len(mts_only),
+        "triple_count": len(triple_paths - mts_only),
         "regex_only_count": len(bundle_paths - triple_paths),
     }
 
     out = {
-        "source": "tossinvest.com web bundles (www + service)",
+        "source": "tossinvest.com web bundles (www + service + mts)",
         "build_id": build_id,
         "build_ids": build_ids,
         "chunk_count": n_chunks,
@@ -1861,7 +1969,8 @@ def main(argv=()):
         "rolling_features": rolling_feature_snapshot(
             bundle_paths,
             globals().get("_ROLLING_MARKER_PRESENCE", {}),
-            build_ids,
+            # 승격 심사는 WTS 빌드의 연속성을 본다.
+            [b for b in build_ids if not b.startswith("mts-")],
             prev.get("rolling_features", {}),
             today,
         ),
@@ -1908,6 +2017,7 @@ def main(argv=()):
             "build_id": build_id,
             "build_ids": build_ids,
             "bundle_paths": sorted(bundle_paths),
+            "mts_only_paths": sorted(mts_only),
             "triple_paths": sorted(triple_paths),
             "regex_only_paths": sorted(bundle_paths - triple_paths),
             "path_sources": {p: path_sources.get(p, ["bundle"]) for p in sorted(bundle_paths)},
@@ -2011,11 +2121,15 @@ def build_diff(previous, current, added, removed):
             )
         )
     )
-    # 번들에서 빠진 경로는 probe·curated 메서드만 남으므로 비교 대상이 아니다.
+    # 번들에서 빠진 경로는 probe·curated 메서드만 남으므로 비교 대상이 아니다. mts 전용
+    # 경로는 웹 번들에 없어도 양쪽 모두 mts 관측값이면 비교한다.
     method_changed = []
     for path in sorted(set(prev_eps) & set(curr_eps)):
         before, after = prev_eps[path], curr_eps[path]
-        if before.get("bundle_present") is False or after.get("bundle_present") is False:
+        if before.get("bundle_present", True) != after.get("bundle_present", True):
+            continue
+        if after.get("bundle_present") is False and not (
+                "mts" in before.get("sources", []) and "mts" in after.get("sources", [])):
             continue
         old, new = before.get("method", ""), after.get("method", "")
         if old and new and set(old.split(",")) != set(new.split(",")):

@@ -532,12 +532,18 @@ class TestClassify(unittest.TestCase):
             same={"method": "POST,GET", "bundle_present": True},
             unknown={"method": "GET", "bundle_present": True},
             # 번들에서 사라지고 probe 메서드만 남은 것은 메서드 변경이 아니다.
-            left_bundle={"method": "GET", "bundle_present": False},
+            left_bundle={"method": "GET", "bundle_present": False, "sources": ["mts"]},
+            mobile={"method": "POST", "bundle_present": False, "sources": ["mts"]},
         )
+        previous["endpoints"]["/api/v1/mobile"] = {
+            "method": "GET", "bundle_present": False, "sources": ["mts"]}
         diff = W.build_diff(previous, current, [], ["/api/v1/gone"])
         self.assertEqual(
             diff["method_changed"],
-            [{"path": "/api/v1/mute", "before": "GET", "after": "GET,POST"}],
+            [
+                {"path": "/api/v1/mobile", "before": "GET", "after": "POST"},
+                {"path": "/api/v1/mute", "before": "GET", "after": "GET,POST"},
+            ],
         )
 
     def test_rolling_feature_snapshot_tracks_flags_routes_and_preserves_live_evidence(self):
@@ -993,6 +999,81 @@ class TestClassify(unittest.TestCase):
         self.assertIn("/api/v1/svc-only", paths)
         # 크롤 후 전역 BASE 는 원복돼야 한다(다른 테스트 오염 방지).
         self.assertEqual(W.BASE, "https://www.tossinvest.com")
+
+    MTS_HTML = (
+        '<script id="routes" type="application/json">[{"appName":"stocks","entryPatterns":["/indices/[code]"]}]</script>'
+        '<script id="importmap-apps" type="application/json">{"imports":{'
+        '"@mts-mf/stocks/application":"/assets/stocks/application-a.js",'
+        '"/assets/stocks/chunk-old.js":"/assets/stocks/chunk-new.js",'
+        '"@mts-mf/stocks/style":"/assets/stocks/style.css"}}</script>'
+        '<script id="importmap-host" type="application/json">{"imports":{"@tossinvest/mts-auth":"/assets/host/auth.js"}}</script>'
+        '<script type="module" crossorigin src="/assets/host/index.js"></script>'
+    )
+
+    def _collect_with_mts(self, mts, web_body, html=None):
+        chunk = "/assets/v2/_next/static/chunks/www.js"
+        web = {
+            "/": '{"buildId":"www-b"}<script src="' + chunk + '">',
+            "/assets/v2/_next/static/www-b/_buildManifest.js": '""',
+            chunk: web_body,
+        }
+        table = {"/": html or self.MTS_HTML, "/assets/stocks/application-a.js": "x",
+                 "/assets/stocks/chunk-new.js": "x", "/assets/host/auth.js": "x",
+                 "/assets/host/index.js": "x", **mts}
+
+        def fake_fetch(path, *_args, **_kwargs):
+            source = table if W.BASE == W.MTS_BASE else web
+            if path not in source:
+                raise W.WTSFetchError(f"404 {path}", status=404)
+            return source[path]
+
+        with mock.patch.object(W, "fetch", side_effect=fake_fetch), \
+                mock.patch.object(W, "EXTRA_BASES", [W.MTS_BASE]):
+            return W.collect_paths()
+
+    def test_mts_import_map_adds_mobile_only_paths_with_their_own_hosts(self):
+        build_id, build_ids, chunk_count, paths, meta = self._collect_with_mts({
+            "/assets/stocks/application-a.js":
+                "n({host:`cert`,method:`POST`,path:`/api/v1/mobile/[code]/order`})"
+                "n({host:`launcher`,method:`GET`,path:`/api/v1/mobile-home`})"
+                "n({host:`cert`,method:`POST`,path:`/api/v1/mobile/test/reset`})",
+            # 웹에도 있는 경로는 자리표시자 이름이 달라도 웹 사실을 유지한다.
+            "/assets/stocks/chunk-new.js":
+                "n({host:`cert`,method:`POST`,path:`/api/v1/shared/[mobileCode]`})"
+                "get(`/api/v1/shared/${e}`)",
+        }, triple("info", "GET", "/api/v1/shared/[code]"))
+
+        self.assertEqual(build_id, "www-b")
+        mts_build = next(b for b in build_ids if b.startswith("mts-"))
+        self.assertRegex(mts_build, W.BUILD_ID_RE)
+        self.assertEqual(chunk_count, 5)
+        self.assertEqual(paths, {
+            "/api/v1/shared/{code}", "/api/v1/mobile/{code}/order", "/api/v1/mobile-home",
+        })
+        self.assertEqual(meta["/api/v1/shared/{code}"], {"method": "GET", "host": "wts-info-api"})
+        self.assertEqual(meta["/api/v1/mobile/{code}/order"], {"method": "POST", "host": "cert-api"})
+        self.assertEqual(meta["/api/v1/mobile-home"], {"method": "GET", "host": "api"})
+        sources = W._LAST_COLLECTION["path_sources"]
+        self.assertEqual(sources["/api/v1/shared/{code}"], ["mts", "www"])
+        self.assertEqual(sources["/api/v1/mobile-home"], ["mts"])
+
+    def test_mts_concrete_form_of_a_curated_template_is_not_a_new_path(self):
+        template = "/api/v3/my-assets/transactions/markets/{market}"
+        self.assertIn(template, W.CURATED_CONTRACTS)
+        web = {"/api/v2/stock-infos/{code}"}
+        only, _ = W._merge_mts_paths(web, {}, {
+            "/api/v3/my-assets/transactions/markets/kr",
+            # 번들 템플릿과는 겹쳐 보여도 별개 API 일 수 있어 남긴다.
+            "/api/v2/stock-infos/ranking",
+        }, {})
+        self.assertEqual(only, {"/api/v2/stock-infos/ranking"})
+
+    def test_mts_structure_change_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError, "importmap-apps"):
+            self._collect_with_mts({}, "x", html="<html></html>")
+        with self.assertRaisesRegex(RuntimeError, "outside /assets/"):
+            self._collect_with_mts({}, "x", html=self.MTS_HTML.replace(
+                "/assets/host/auth.js", "https://cdn.example.com/auth.js"))
 
     def test_discovery_budget_fails_closed_with_frontier_counts(self):
         with self.assertRaisesRegex(RuntimeError, r"routes=2001>2000"):
@@ -1467,6 +1548,42 @@ class TestEvidenceAndProvenance(unittest.TestCase):
             self.assertTrue(ok, errors)
             self.assertTrue(os.path.isfile(os.path.join(ev_dir, "observations.json")))
             self.assertTrue(os.path.isfile(os.path.join(ev_dir, "limitations.json")))
+
+    def test_path_left_only_in_mts_is_still_a_web_removal(self):
+        # mts 는 다른 호스트를 부른다. 거기 남아 있어도 tossctl 이 쓰는 웹 경로는 사라진 것이다.
+        gone, web, mobile = "/api/v1/account/list", "/api/v1/web-only", "/api/v1/mobile-only"
+        with tempfile.TemporaryDirectory() as directory:
+            catalog_path = os.path.join(directory, "catalog.json")
+            with open(catalog_path, "w", encoding="utf-8") as out:
+                json.dump({"build_id": "old", "endpoints": {
+                    gone: {"status": "implemented", "bundle_present": True}}}, out)
+            diff_path = os.path.join(directory, "diff.json")
+
+            def fake_collect():
+                paths = {gone, web, mobile}
+                W._LAST_COLLECTION = W._fallback_collection(paths, set(), "b", ["b"], 1)
+                W._LAST_COLLECTION["path_sources"] = {gone: ["mts"], web: ["www"], mobile: ["mts"]}
+                return "b", ["b", "mts-0123456789ab"], 1, set(paths), {}
+
+            with mock.patch.object(W, "CATALOG", catalog_path), \
+                 mock.patch.object(W, "collect_paths", side_effect=fake_collect), \
+                 mock.patch.object(W, "discover_go_probes", return_value=[]), \
+                 mock.patch.dict(os.environ, {"WTS_DIFF_OUT": diff_path}), \
+                 mock.patch("builtins.print"):
+                self.assertEqual(W.main([]), 0)
+            with open(catalog_path, encoding="utf-8") as fh:
+                current = json.load(fh)
+            with open(diff_path, encoding="utf-8") as fh:
+                diff = json.load(fh)
+
+        self.assertEqual(diff["bundle_removed_implemented"], [gone])
+        self.assertTrue(current["endpoints"][web]["bundle_present"])
+        self.assertFalse(current["endpoints"][mobile]["bundle_present"])
+        self.assertEqual(current["endpoints"][mobile]["sources"], ["mts"])
+        self.assertEqual(current["endpoints"][mobile]["extraction"], "regex")
+        # 모의투자 승격 심사는 WTS 빌드 연속성만 센다.
+        rollout = current["rolling_features"]["paper-trading-us-options"]
+        self.assertEqual(rollout["active_build_ids"], ["b"])
 
     def test_evidence_dir_refuses_tracked_repository_directory(self):
         repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
