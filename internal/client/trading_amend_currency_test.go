@@ -19,6 +19,7 @@ func TestAmendPendingOrderCurrency(t *testing.T) {
 	price, quantity := 200.0, 3.0
 	for _, tc := range []struct {
 		name, stockCode string
+		infoCurrency    string // 비우면 종목 시장의 통화
 		intent          orderintent.AmendIntent
 		wantPrice       float64 // 0 = 전송 전에 거절
 		wantRateReads   int
@@ -29,10 +30,15 @@ func TestAmendPendingOrderCurrency(t *testing.T) {
 		{name: "US quantity only keeps the order price", stockCode: "US20220809012", intent: orderintent.AmendIntent{Quantity: &quantity}, wantPrice: 150.5, wantRateReads: 1},
 		{name: "KR without currency is unchanged", stockCode: "A005930", intent: orderintent.AmendIntent{Price: &price}, wantPrice: 200},
 		{name: "KR in USD is refused", stockCode: "A005930", intent: orderintent.AmendIntent{Price: &price, CurrencyMode: "USD"}},
+		{name: "KR stock misread as US is refused", stockCode: "AABC1N0", infoCurrency: "KRW", intent: orderintent.AmendIntent{Price: &price, CurrencyMode: "USD"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			market := orderintent.InferMarketFromStockCode(tc.stockCode)
+			currency := tc.infoCurrency
+			if currency == "" {
+				currency = map[string]string{"kr": "KRW", "us": "USD"}[market]
+			}
 			var sent []float64
 			rateReads, corrected := 0, false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,11 +51,16 @@ func TestAmendPendingOrderCurrency(t *testing.T) {
 							krw = "200"
 						}
 					}
-					_, _ = io.WriteString(w, `{"result":[{"stockCode":"`+tc.stockCode+`","orderedDate":"2026-03-11","orderNo":`+orderNo+`,"tradeType":"buy","orderPrice":`+krw+`,"orderUsdPrice":150.5,"quantity":1,"pendingQuantity":1,"orderPriceTypeCode":"00","status":"체결대기"}]}`)
+					decoy := ""
+					if corrected {
+						// 그 사이 같은 종목·방향으로 들어온 다른 주문. 수량이 다르다.
+						decoy = `{"stockCode":"` + tc.stockCode + `","orderedDate":"2026-03-11","orderNo":15,"tradeType":"buy","orderPrice":1,"quantity":9,"pendingQuantity":9,"orderPriceTypeCode":"00","status":"체결대기"},`
+					}
+					_, _ = io.WriteString(w, `{"result":[`+decoy+`{"stockCode":"`+tc.stockCode+`","orderedDate":"2026-03-11","orderNo":`+orderNo+`,"tradeType":"buy","orderPrice":`+krw+`,"orderUsdPrice":150.5,"quantity":1,"pendingQuantity":1,"orderPriceTypeCode":"00","status":"체결대기"}]}`)
 				case "/api/v2/trading/my-orders/markets/" + market + "/by-date/completed":
 					_, _ = io.WriteString(w, `{"result":{"body":[]}}`)
 				case "/api/v2/stock-infos/" + tc.stockCode:
-					_, _ = io.WriteString(w, `{"result":{"symbol":"TEST","name":"TEST","market":{"code":"TST"}}}`)
+					_, _ = io.WriteString(w, `{"result":{"symbol":"TEST","name":"TEST","currency":"`+currency+`","market":{"code":"TST"}}}`)
 				case "/api/v1/exchange/usd/base-exchange-rate":
 					rateReads++
 					_, _ = io.WriteString(w, `{"result":{"rate":1400}}`)

@@ -586,17 +586,22 @@ func (c *Client) AmendPendingOrder(ctx context.Context, intent orderintent.Amend
 		return tradingflow.MutationResult{}, err
 	}
 
+	info, err := c.getStockInfo(ctx, order.StockCode)
+	if err != nil {
+		return tradingflow.MutationResult{}, err
+	}
+
 	market := orderintent.InferMarketFromStockCode(order.StockCode)
 	orderCurrency := "USD"
 	if market == "kr" {
 		orderCurrency = "KRW"
 	}
-	if err := intent.CheckOrderCurrency(orderCurrency); err != nil {
-		return tradingflow.MutationResult{}, err
+	// The code pattern alone decides how the price is sent, and its fallback is
+	// "us". Refuse when the listing itself does not agree.
+	if info.Currency != orderCurrency && !(market == "kr" && info.Currency == "") {
+		return tradingflow.MutationResult{}, fmt.Errorf("refusing to amend order %q: %s looks like a %s stock but is listed in %q", intent.OrderID, order.StockCode, orderCurrency, info.Currency)
 	}
-
-	info, err := c.getStockInfo(ctx, order.StockCode)
-	if err != nil {
+	if err := intent.CheckOrderCurrency(orderCurrency); err != nil {
 		return tradingflow.MutationResult{}, err
 	}
 
@@ -644,8 +649,8 @@ func (c *Client) AmendPendingOrder(ctx context.Context, intent orderintent.Amend
 		priceKRW: expectedPrice, quantity: expectedQty, side: order.TradeType, startedAt: startedAt,
 		excludeIDs: excludeIDs,
 		// The ledger shows KRW, so a USD price cannot be compared with it. As
-		// with place, match loosely only when a snapshot excludes old orders.
-		matchLoose: intent.Price != nil && intent.CurrencyMode == "USD" && excludeIDs != nil,
+		// with place, relax only when a snapshot excludes old orders.
+		matchAnyPrice: intent.Price != nil && intent.CurrencyMode == "USD" && excludeIDs != nil,
 	})
 	if err != nil {
 		return tradingflow.MutationResult{}, err
