@@ -260,25 +260,11 @@ func (c *Client) CancelOrder(ctx context.Context, intent orderintent.CancelInten
 
 // cancelSymbolsMatch compares a user-asserted cancel symbol with the live
 // order's symbol. Comparison is case-insensitive and ignores the WTS-style
-// "A" prefix on 6-digit KR codes (A005930 vs 005930): the official API and CLI
+// "A" prefix on KR codes (A005930 vs 005930): the official API and CLI
 // input do not necessarily spell KR symbols the same way.
 func cancelSymbolsMatch(want, got string) bool {
 	normalize := func(s string) string {
-		s = strings.ToUpper(strings.TrimSpace(s))
-		if len(s) == 7 && s[0] == 'A' {
-			rest := s[1:]
-			allDigits := true
-			for i := range rest {
-				if rest[i] < '0' || rest[i] > '9' {
-					allDigits = false
-					break
-				}
-			}
-			if allDigits {
-				return rest
-			}
-		}
-		return s
+		return orderintent.TrimKRPrefix(strings.ToUpper(strings.TrimSpace(s)))
 	}
 	return normalize(want) != "" && normalize(want) == normalize(got)
 }
@@ -296,10 +282,24 @@ func cancelSymbolsMatch(want, got string) bool {
 // The WTS path preserves the existing price on its own and is unaffected.
 //
 // quantity is forwarded when set (required for KR stocks, forbidden for US).
+//
+// The API reads price in the order's own currency and converts nothing, so the
+// live order is looked up first and a differing or unverifiable currency is a
+// hard refusal: a KRW number sent for a US order would be taken as dollars.
 func (c *Client) ModifyOrder(ctx context.Context, intent orderintent.AmendIntent) (trading.MutationResult, error) {
 	body, err := buildOrderModify(intent)
 	if err != nil {
 		return trading.MutationResult{}, err
+	}
+	live, err := c.OrderByID(ctx, intent.OrderID)
+	if err != nil {
+		return trading.MutationResult{}, fmt.Errorf("could not verify the order currency, so the amend was not sent: %w", err)
+	}
+	if err := intent.CheckOrderCurrency(live.Currency); err != nil {
+		return trading.MutationResult{}, err
+	}
+	if intent.CurrencyMode != "" && intent.CurrencyMode != live.Currency {
+		return trading.MutationResult{}, fmt.Errorf("refusing to amend order %q: the official API takes prices in the order currency (%q), but the new price was given in %s", intent.OrderID, live.Currency, intent.CurrencyMode)
 	}
 
 	path := "/api/v1/orders/" + url.PathEscape(intent.OrderID) + "/modify"

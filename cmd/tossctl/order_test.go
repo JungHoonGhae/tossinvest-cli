@@ -168,3 +168,17 @@ func TestOrderPreviewFractionalWithoutTypeDefaultsToMarket(t *testing.T) {
 		t.Fatalf("expected a market preview, got %s", out.String())
 	}
 }
+
+func TestOrderAmendPreviewIncludesCurrencyMode(t *testing.T) {
+	cmd := newRootCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--config-dir", t.TempDir(), "--output", "json", "order", "amend", "--order-id", "13", "--price", "200", "--currency-mode", "usd"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("amend preview: %v", err)
+	}
+	if !strings.Contains(out.String(), "currency_mode=USD") {
+		t.Fatalf("preview must show the price currency, got %s", out.String())
+	}
+}

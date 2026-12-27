@@ -10,6 +10,7 @@ import (
 
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
 )
 
 type Reader interface {
@@ -108,18 +109,5 @@ func Collect(ctx context.Context, reader Reader, newsLimit int) (Result, error) 
 }
 
 func stockKey(s string) string {
-	s = strings.ToUpper(strings.TrimSpace(s))
-	if len(s) == 7 && s[0] == 'A' {
-		digits := true
-		for _, r := range s[1:] {
-			if r < '0' || r > '9' {
-				digits = false
-				break
-			}
-		}
-		if digits {
-			return s[1:]
-		}
-	}
-	return s
+	return orderintent.TrimKRPrefix(strings.ToUpper(strings.TrimSpace(s)))
 }

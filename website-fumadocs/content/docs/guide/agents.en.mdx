@@ -49,8 +49,9 @@ with tokens that auto-refresh. The web session (WTS) has a ~7-day activity expir
 periodic phone approval; the official path has no such limit, which suits CI, servers, and
 long-running agents. WTS features work with a web session, but official-only reads, conditional orders, and `stream` require an official key.
 
-- **Non-interactive setup**: set `TOSSCTL_OPENAPI_KEY` / `TOSSCTL_OPENAPI_SECRET` env vars, then
-  `tossctl openapi login` (flags also work). The credential file is saved `0600`.
+- **Non-interactive setup**: set `TOSSCTL_OPENAPI_KEY` / `TOSSCTL_OPENAPI_SECRET` env vars and
+  they are used directly, without saving. To save a credential file (`0600`), run
+  `tossctl openapi login --key <KEY> --secret-stdin < secret.txt`.
 - `tossctl openapi status --output json` — diagnose key / token / allowed IPs / routing. The key
   needs an **allowed-IP** entry; the IP list lookup itself requires a WTS session.
 - `tossctl openapi ip replace-current --output json` — preview replacement of the existing list

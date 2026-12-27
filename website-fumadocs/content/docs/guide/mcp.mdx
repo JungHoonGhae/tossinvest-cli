@@ -6,8 +6,8 @@ description: tossctl을 MCP(Model Context Protocol) 서버로 노출 — 공식 
 `tossctl mcp` 는 tossctl 을 **MCP(Model Context Protocol) 서버**로 띄웁니다. Claude Code·Claude
 Desktop·Codex 등 MCP 호스트에 등록하면, 에이전트가 자연어로 계좌·잔고·시세·호가·체결·캔들(공식)과
 **인기 순위·수급·AI 시그널·스크리너·업종·어닝·브리핑·배당 등 WTS 전용 조회**까지 다루고,
-**주문(매수/매도·취소·정정)** 도 실행할 수 있습니다. stdin/stdout(JSON-RPC 2.0)으로 동작하며 별도
-서버·포트가 필요 없습니다.
+**주문(매수/매도·취소·정정)** 도 실행할 수 있습니다. 기본은 stdin/stdout(JSON-RPC 2.0)으로 동작해 별도
+서버·포트가 필요 없고, 다른 기기에서는 [조회 전용 HTTP](#다른-기기에서-조회하기)로 연결합니다.
 
 ## 빠른 시작 — 3단계
 
@@ -130,6 +130,45 @@ Desktop 등 `mcpServers` JSON 형식을 지원하는 호스트는 다음을 설�
   }
 }
 ```
+
+## 다른 기기에서 조회하기
+
+휴대폰이나 원격 에이전트에서 쓰려면 tossctl 이 설치된 컴퓨터에서 HTTP 서버로 띄웁니다. 세션과 키는 그
+컴퓨터에만 남습니다. 기본은 꺼짐이며, 켜도 **조회 전용**입니다. 주문·정정·취소와 설정 변경은 미리보기까지
+포함해 목록에 나오지 않고, `config.json` 에서 거래를 켰어도 거부합니다.
+
+```bash
+export TOSSCTL_MCP_TOKEN="$(openssl rand -hex 32)"   # 32자 이상, 클라이언트에도 같은 값을 넣습니다
+tossctl mcp --http                                   # http://127.0.0.1:8765/mcp
+```
+
+서버는 `127.0.0.1` 에만 열립니다. 외부에서 접속하려면 원하는 HTTPS 터널을 이 주소로 연결하세요. 터널이 원래
+호스트 이름을 그대로 넘기면 그 이름을 허용합니다.
+
+```bash
+tossctl mcp --http --allow-host mcp.example.com
+```
+
+클라이언트에는 터널 주소와 토큰을 등록합니다. Claude Code 의 `.mcp.json` 예시입니다.
+
+```json
+{
+  "mcpServers": {
+    "tossinvest": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${TOSSCTL_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+- **토큰은 비밀번호처럼 다루세요.** 가진 사람은 계좌를 조회할 수 있습니다. 바꾸려면 새 값으로 서버를 다시 시작합니다.
+- HTTPS 를 터널 사업자 쪽에서 푸는 방식이면 사업자가 토큰과 조회 결과를 볼 수 있습니다. 내 컴퓨터까지 암호화되는 터널인지 확인하세요.
+- `Origin` 헤더가 붙은 요청은 기본으로 거부합니다. 필요한 클라이언트만 `--allow-origin https://app.example.com` 으로 허용하세요. 브라우저에서 직접 호출하는 웹앱(CORS)은 지원하지 않습니다.
+- 토큰 헤더를 넣을 수 없고 OAuth 로그인만 되는 클라이언트는 연결할 수 없습니다.
+- 다시 로그인했다면 서버도 다시 시작하세요. 요청은 1 MiB, 처리 시간은 60초로 제한됩니다.
+- MCP `2026-07-28` 과 이전 `2025-11-25`·`2025-06-18` 클라이언트를 지원합니다.
 
 ## CLI 와 MCP — 언제 무엇을 (상호 보완)
 

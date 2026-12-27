@@ -355,7 +355,7 @@ func TestBuildAmendBodyMatchesCapturedShape(t *testing.T) {
 	}
 	price := 700.0
 
-	body, expectedPriceKRW, expectedQty, err := buildAmendBody(order, "NSQ", 1472.8, nil, &price, true)
+	body, expectedPriceKRW, expectedQty, err := buildAmendBody(order, "NSQ", 1472.8, orderintent.AmendIntent{Price: &price, CurrencyMode: "KRW"}, true)
 	if err != nil {
 		t.Fatalf("buildAmendBody returned error: %v", err)
 	}
@@ -371,7 +371,7 @@ func TestBuildAmendBodyMatchesCapturedShape(t *testing.T) {
 		t.Fatalf("unexpected amend prepare body:\nwant: %s\ngot:  %s", expected, string(body))
 	}
 
-	body, _, _, err = buildAmendBody(order, "NSQ", 1472.8, nil, &price, false)
+	body, _, _, err = buildAmendBody(order, "NSQ", 1472.8, orderintent.AmendIntent{Price: &price, CurrencyMode: "KRW"}, false)
 	if err != nil {
 		t.Fatalf("buildAmendBody returned error: %v", err)
 	}
@@ -1358,6 +1358,7 @@ func TestAmendPendingOrderReturnsInteractiveAuthRequiredFromPrepare(t *testing.T
 	if err != nil {
 		t.Fatalf("NormalizeAmend returned error: %v", err)
 	}
+	intent.CurrencyMode = "KRW"
 
 	_, err = client.AmendPendingOrder(context.Background(), intent)
 	if err != tradingflow.ErrInteractiveAuthRequired {
@@ -1405,6 +1406,7 @@ func TestAmendPendingOrderReturnsInteractiveAuthRequiredFromCorrect(t *testing.T
 	if err != nil {
 		t.Fatalf("NormalizeAmend returned error: %v", err)
 	}
+	intent.CurrencyMode = "KRW"
 
 	_, err = client.AmendPendingOrder(context.Background(), intent)
 	if err != tradingflow.ErrInteractiveAuthRequired {
@@ -1461,6 +1463,7 @@ func TestAmendPendingOrderReturnsCompletedOrderFromHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NormalizeAmend returned error: %v", err)
 	}
+	intent.CurrencyMode = "KRW"
 
 	result, err := client.AmendPendingOrder(context.Background(), intent)
 	if err != nil {
@@ -1571,7 +1574,7 @@ func TestBuildAmendBodyKRSendsKRWAsIs(t *testing.T) {
 		OrderPriceTypeCode: "00",
 	}
 	price := 71000.0
-	body, expectedKRW, expectedQty, err := buildAmendBody(order, "KSP", 0, nil, &price, false)
+	body, expectedKRW, expectedQty, err := buildAmendBody(order, "KSP", 0, orderintent.AmendIntent{Price: &price, CurrencyMode: "KRW"}, false)
 	if err != nil {
 		t.Fatalf("buildAmendBody returned error: %v", err)
 	}
@@ -1605,7 +1608,7 @@ func TestBuildAmendBodyDefaultsToPendingQuantity(t *testing.T) {
 		OrderPriceTypeCode: "00",
 	}
 	price := 700.0
-	body, _, expectedQty, err := buildAmendBody(order, "NSQ", 1472.8, nil, &price, true)
+	body, _, expectedQty, err := buildAmendBody(order, "NSQ", 1472.8, orderintent.AmendIntent{Price: &price, CurrencyMode: "KRW"}, true)
 	if err != nil {
 		t.Fatalf("buildAmendBody returned error: %v", err)
 	}
@@ -1687,7 +1690,7 @@ func TestBuildAmendBodyUSPricelessKeepsOrderUSDPrice(t *testing.T) {
 		Quantity: 10, PendingQuantity: 10, OrderPriceTypeCode: "00",
 	}
 	qty := 5.0
-	body, _, _, err := buildAmendBody(order, "NSQ", 1300, &qty, nil, true)
+	body, _, _, err := buildAmendBody(order, "NSQ", 1300, orderintent.AmendIntent{Quantity: &qty}, true)
 	if err != nil {
 		t.Fatalf("buildAmendBody returned error: %v", err)
 	}
