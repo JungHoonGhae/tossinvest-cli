@@ -161,6 +161,59 @@ func TestNormalizePlaceFractionalSellRejectsExcessScale(t *testing.T) {
 	}
 }
 
+func TestAmendCurrencyMode(t *testing.T) {
+	price, quantity := 200.0, 1.0
+	base, err := NormalizeAmend("13", nil, &price)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usd, err := base.WithCurrencyMode(" usd ")
+	if err != nil || usd.CurrencyMode != "USD" {
+		t.Fatalf("WithCurrencyMode(usd) = %+v, %v", usd, err)
+	}
+	krw, err := base.WithCurrencyMode("KRW")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := base.WithCurrencyMode("EUR"); err == nil {
+		t.Error("unsupported currency must be rejected")
+	}
+
+	// 통화가 다르면 토큰도 달라야 한다. 지정하지 않으면 기존 토큰 그대로다.
+	if got := CanonicalAmend(base); got != "kind=amend|order_id=13|price=200" {
+		t.Errorf("canonical without currency changed: %s", got)
+	}
+	tokens := map[string]bool{}
+	for _, intent := range []AmendIntent{base, usd, krw} {
+		tokens[ConfirmToken(CanonicalAmend(intent))] = true
+	}
+	if len(tokens) != 3 {
+		t.Errorf("currency must be bound to the confirm token, got %d distinct tokens", len(tokens))
+	}
+
+	quantityOnly, err := NormalizeAmend("13", &quantity, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, currency string
+		intent         AmendIntent
+		wantOK         bool
+	}{
+		{"US without currency", "USD", base, false},
+		{"US in USD", "USD", usd, true},
+		{"US in KRW", "USD", krw, true},
+		{"US quantity only", "USD", quantityOnly, true},
+		{"KR without currency", "KRW", base, true},
+		{"KR in KRW", "KRW", krw, true},
+		{"KR in USD", "KRW", usd, false},
+	} {
+		if err := tc.intent.CheckOrderCurrency(tc.currency); (err == nil) != tc.wantOK {
+			t.Errorf("%s: err=%v, want ok=%t", tc.name, err, tc.wantOK)
+		}
+	}
+}
+
 func TestInferMarketFromStockCode(t *testing.T) {
 	cases := []struct {
 		code   string

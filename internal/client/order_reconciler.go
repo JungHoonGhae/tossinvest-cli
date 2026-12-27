@@ -43,6 +43,9 @@ type reconciliationRequest struct {
 	// price are zeroed) and US orders (USD/KRW currency mismatch). Symbol,
 	// side, and market still match, and snapshot exclusion keeps it precise.
 	matchLoose bool
+	// matchAnyPrice skips only the price check: a USD amend's price is not
+	// comparable with the KRW ledger, but its quantity is.
+	matchAnyPrice bool
 }
 
 // orderReconciler owns history matching, bounded observation and result
@@ -215,7 +218,7 @@ func (req reconciliationRequest) matchesOrder(order domain.Order) bool {
 	// Amount/USD shapes carry no ledger-comparable price (fractional buys
 	// zero it; US inputs cross currencies): symbol/side/market plus snapshot
 	// newness identify them instead.
-	if req.matchLoose {
+	if req.matchLoose || req.matchAnyPrice {
 		return true
 	}
 	return equalFloat(order.Price, req.priceKRW)

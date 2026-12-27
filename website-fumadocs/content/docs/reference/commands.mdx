@@ -112,7 +112,7 @@ description: 주요 CLI 명령과 전체 기능 탐색 방법
 | `tossctl order preview --symbol <s> --side <buy\|sell> --qty <n> --price <p>` | dry-run 미리보기(주문 안 나감) |
 | `tossctl order place ... --execute --confirm <token>` | 실제 주문(2단계 게이트) |
 | `tossctl order cancel --order-id <id> --symbol <s> [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 취소 |
-| `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 정정 |
+| `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 정정. 미국 주식 가격을 바꿀 때는 `--currency-mode USD\|KRW` 필수(공식 API는 USD만) |
 | `tossctl orders list` · `orders completed` · `order show <id>` | 미체결/체결/단건 조회 |
 | `tossctl orders completed --all-dates --market all --size 50 --page 1` | 전체 기간의 최근 완료·취소 주문 조회 |
 | `tossctl orders official [--status OPEN\|CLOSED] [--symbol] [--from] [--to]` | 공식 주문 목록, 상태 원문 표시, 끝난 주문은 한 페이지씩(`--limit`·`--cursor`), 공식 키 필요 |

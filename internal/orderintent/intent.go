@@ -40,11 +40,41 @@ type AmendIntent struct {
 	OrderID  string   `json:"order_id"`
 	Quantity *float64 `json:"quantity,omitempty"`
 	Price    *float64 `json:"price,omitempty"`
+	// CurrencyMode is the currency Price is written in: "USD", "KRW" or empty
+	// when the caller did not say. Only KR orders may leave it empty.
+	CurrencyMode string `json:"currency_mode,omitempty"`
 }
 
 func (i AmendIntent) GetOrderID() string    { return i.OrderID }
 func (i AmendIntent) GetQuantity() *float64 { return i.Quantity }
 func (i AmendIntent) GetPrice() *float64    { return i.Price }
+
+// WithCurrencyMode sets the currency the new price is written in.
+func (i AmendIntent) WithCurrencyMode(mode string) (AmendIntent, error) {
+	i.CurrencyMode = strings.ToUpper(strings.TrimSpace(mode))
+	switch i.CurrencyMode {
+	case "", "KRW", "USD":
+		return i, nil
+	}
+	return AmendIntent{}, fmt.Errorf("unsupported currency mode %q; expected USD or KRW", mode)
+}
+
+// CheckOrderCurrency refuses a new price whose currency is ambiguous or cannot
+// apply to the live order. An amend names only an order id, so this can run
+// only once the order has been looked up. KRW prices for USD orders pass here:
+// the WTS path converts them, and the official path refuses them itself.
+func (i AmendIntent) CheckOrderCurrency(orderCurrency string) error {
+	if i.Price == nil {
+		return nil
+	}
+	if orderCurrency != "KRW" && i.CurrencyMode == "" {
+		return fmt.Errorf("refusing to amend order %q: it is not a KRW order, so the price currency must be given — pass --currency-mode USD or KRW (currency_mode for MCP)", i.OrderID)
+	}
+	if orderCurrency == "KRW" && i.CurrencyMode == "USD" {
+		return fmt.Errorf("refusing to amend order %q: it is priced in KRW, but the new price was given in USD", i.OrderID)
+	}
+	return nil
+}
 
 type PlaceInput struct {
 	Symbol       string
@@ -301,6 +331,10 @@ func CanonicalAmend(intent AmendIntent) string {
 	}
 	if intent.Price != nil {
 		fields["price"] = formatFloat(*intent.Price)
+	}
+	// Only when given, so tokens for KR amends stay as they were.
+	if intent.CurrencyMode != "" {
+		fields["currency_mode"] = intent.CurrencyMode
 	}
 	return canonicalString("amend", fields)
 }

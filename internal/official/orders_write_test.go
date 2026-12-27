@@ -355,6 +355,8 @@ func TestModifyOrder(t *testing.T) {
 				gotBody = string(b)
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"result":{"orderId":"M1"}}`))
+			} else if r.URL.Path == "/api/v1/orders/order-xyz-456" {
+				_, _ = w.Write([]byte(`{"result":{"orderId":"order-xyz-456","symbol":"005930","currency":"KRW"}}`))
 			} else {
 				http.NotFound(w, r)
 			}
@@ -407,6 +409,49 @@ func TestModifyOrder(t *testing.T) {
 		if !strings.Contains(gotBody, want) {
 			t.Fatalf("body missing %s; got %s", want, gotBody)
 		}
+	}
+}
+
+// 공식 API 는 정정 가격을 주문 통화 그대로 받는다. 통화가 다르거나 확인되지
+// 않으면 /modify 를 부르지 않는다.
+func TestModifyOrderChecksCurrency(t *testing.T) {
+	price := 200.0
+	for _, tc := range []struct {
+		name, orderCurrency, mode string
+		wantSent                  bool
+	}{
+		{"US without currency", "USD", "", false},
+		{"US in KRW", "USD", "KRW", false},
+		{"US in USD", "USD", "USD", true},
+		{"KR without currency", "KRW", "", true},
+		{"KR in KRW", "KRW", "KRW", true},
+		{"KR in USD", "KRW", "USD", false},
+		{"currency missing from the order", "", "USD", false},
+		{"order lookup failed", "error", "USD", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			modifyCalls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/oauth2/token":
+					_, _ = w.Write([]byte(`{"access_token":"AT","expires_in":3600,"token_type":"Bearer"}`))
+				case strings.HasSuffix(r.URL.Path, "/modify"):
+					modifyCalls++
+					_, _ = w.Write([]byte(`{"result":{"orderId":"M1"}}`))
+				case tc.orderCurrency == "error":
+					http.NotFound(w, r)
+				default:
+					_, _ = w.Write([]byte(`{"result":{"orderId":"O1","currency":"` + tc.orderCurrency + `"}}`))
+				}
+			}))
+			defer srv.Close()
+			c := New(Credentials{APIKey: "k", SecretKey: "s"}, filepath.Join(t.TempDir(), "t.json"),
+				WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAccountSeq(11))
+			_, err := c.ModifyOrder(context.Background(), orderintent.AmendIntent{OrderID: "O1", Price: &price, CurrencyMode: tc.mode})
+			if (err == nil) != tc.wantSent || (modifyCalls == 1) != tc.wantSent {
+				t.Fatalf("err=%v, modify calls=%d, want sent=%t", err, modifyCalls, tc.wantSent)
+			}
+		})
 	}
 }
 

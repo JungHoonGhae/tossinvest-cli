@@ -289,6 +289,26 @@ func TestWriteOpsWithoutExecuteReturnPreview(t *testing.T) {
 	}
 }
 
+func TestModifyOrderOpBindsCurrencyMode(t *testing.T) {
+	deps, _ := writeDeps(allowAll())
+	preview := func(mode any) (trading.Preview, error) {
+		res, err := NewCatalog().Call(context.Background(), deps, "modify_order", map[string]any{"order_id": "A1", "price": 200.0, "currency_mode": mode})
+		p, _ := res.(trading.Preview)
+		return p, err
+	}
+	usd, err := preview("usd")
+	if err != nil || !strings.Contains(usd.Canonical, "currency_mode=USD") {
+		t.Fatalf("preview = %+v, %v", usd, err)
+	}
+	krw, err := preview("KRW")
+	if err != nil || krw.ConfirmToken == usd.ConfirmToken {
+		t.Fatalf("USD and KRW must not share a confirm token: %+v, %v", krw, err)
+	}
+	if _, err := preview("EUR"); err == nil {
+		t.Fatal("unsupported currency must be rejected")
+	}
+}
+
 //  2. execute=true 인데 토큰이 틀리면 거절돼야 한다. 미리보기 토큰을 모르는 채로
 //     execute 만 켜서 주문이 나가면 2단계 확인이 무의미해진다.
 func TestWriteOpsRejectWrongConfirmToken(t *testing.T) {
