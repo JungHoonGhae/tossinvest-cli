@@ -145,7 +145,8 @@ tossctl openapi status   # auto-reads env vars
 **② Credentials file written by `tossctl openapi login` (personal dev machine)**
 
 ```bash
-tossctl openapi login
+# Pass a file holding only the secret (mode 0600) on standard input
+tossctl openapi login --key tsck_live_xxxxxxxxxxxxxxxxxxxx --secret-stdin < secret.txt
 # → <config dir>/openapi-credentials.json (mode 0600)
 ```
 
@@ -153,7 +154,7 @@ tossctl openapi login
 
 - Paste plaintext keys or secrets into chat, issues, PRs, commits, screenshots, or logs
 - Hardcode them in `config.json`, source code, or documentation
-- Pass `--key`/`--secret` flags directly on the command line (shell history exposure) — use env vars instead
+- Type the secret into the `--secret` flag (exposed in shell history and process lists) — use `--secret-stdin` or env vars instead. `--secret` still works but prints a warning
 - Set allowed IPs to `0.0.0.0/0` or an unrestricted range
 - If you suspect a compromise, **re-issue immediately from the Toss app**
 
@@ -171,8 +172,10 @@ tossctl init
 ### Register / update
 
 ```bash
-# Pass via env or enter interactively
-tossctl openapi login
+# Pass on standard input
+tossctl openapi login --key <KEY> --secret-stdin < secret.txt
+# Enter interactively
+tossctl init
 ```
 
 ### Status and diagnostics
