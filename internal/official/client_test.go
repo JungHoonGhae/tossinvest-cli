@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestRevokedTokenRefreshesOnlyOnce(t *testing.T) {
@@ -256,5 +257,116 @@ func TestDeleteAcctRetriesOn401(t *testing.T) {
 	}
 	if gotAccount != "7" {
 		t.Fatalf("X-Tossinvest-Account = %q, want 7", gotAccount)
+	}
+}
+
+// Each CLI run builds a new Client, so back-to-back commands repeat the account
+// lookup and hit the ACCOUNT limit (1 request/second).
+func TestAccountLookupWaitsOutRateLimit(t *testing.T) {
+	const orders = "/api/v1/orders"
+	for _, tc := range []struct {
+		name       string
+		retryAfter string
+		rejections int // 429s the account lookup returns before succeeding
+		wantLookup int
+		wantErr    bool
+	}{
+		{"retries once after Retry-After", "1", 1, 2, false},
+		{"gives up when still limited", "1", 2, 2, true},
+		{"no Retry-After", "", 1, 1, true},
+		{"long Retry-After", "60", 1, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lookups, orderCalls := 0, 0
+			var rejectedAt time.Time
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/oauth2/token":
+					fmt.Fprint(w, `{"access_token":"AT","expires_in":3600,"token_type":"Bearer"}`)
+				case "/api/v1/accounts":
+					lookups++
+					if lookups <= tc.rejections {
+						rejectedAt = time.Now()
+						if tc.retryAfter != "" {
+							w.Header().Set("Retry-After", tc.retryAfter)
+						}
+						w.WriteHeader(http.StatusTooManyRequests)
+						return
+					}
+					if waited := time.Since(rejectedAt); waited < 900*time.Millisecond {
+						t.Errorf("retried after %s, want Retry-After respected", waited)
+					}
+					fmt.Fprint(w, `{"result":[{"accountNo":"000-00","accountSeq":1,"accountType":"BROKERAGE"}]}`)
+				case orders:
+					orderCalls++
+					fmt.Fprint(w, `{"result":{}}`)
+				}
+			}))
+			defer srv.Close()
+			c := New(Credentials{APIKey: "k", SecretKey: "s"}, filepath.Join(t.TempDir(), "t.json"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+
+			err := c.postAcct(context.Background(), orders, struct{}{}, nil)
+			if tc.wantErr != errors.Is(err, ErrRateLimited) || (!tc.wantErr && err != nil) {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if lookups != tc.wantLookup {
+				t.Errorf("account lookups = %d, want %d", lookups, tc.wantLookup)
+			}
+			if want := map[bool]int{false: 1, true: 0}[tc.wantErr]; orderCalls != want {
+				t.Errorf("order calls = %d, want %d", orderCalls, want)
+			}
+		})
+	}
+}
+
+// Only the account lookup is retried. A rate-limited order must never be resent.
+func TestRateLimitedOrderIsNotRetried(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth2/token" {
+			fmt.Fprint(w, `{"access_token":"AT","expires_in":3600,"token_type":"Bearer"}`)
+			return
+		}
+		calls++
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	c := New(Credentials{APIKey: "k", SecretKey: "s"}, filepath.Join(t.TempDir(), "t.json"), WithBaseURL(srv.URL), WithHTTPClient(srv.Client()), WithAccountSeq(1))
+	if err := c.postAcct(context.Background(), "/api/v1/orders", struct{}{}, nil); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("err = %v, want ErrRateLimited", err)
+	}
+	if calls != 1 {
+		t.Fatalf("order sent %d times, want 1", calls)
+	}
+}
+
+// Two CLI runs in a row: separate Clients sharing only the on-disk token.
+func TestBackToBackClientsSurviveAccountRateLimit(t *testing.T) {
+	var lastLookup time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth2/token":
+			fmt.Fprint(w, `{"access_token":"AT","expires_in":3600,"token_type":"Bearer"}`)
+		case "/api/v1/accounts":
+			if time.Since(lastLookup) < time.Second {
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			lastLookup = time.Now()
+			fmt.Fprint(w, `{"result":[{"accountNo":"000-00","accountSeq":1,"accountType":"BROKERAGE"}]}`)
+		default:
+			fmt.Fprint(w, `{"result":{}}`)
+		}
+	}))
+	defer srv.Close()
+	tokenFile := filepath.Join(t.TempDir(), "t.json")
+	for run := 1; run <= 2; run++ {
+		c := New(Credentials{APIKey: "k", SecretKey: "s"}, tokenFile, WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
+		if err := c.getAcct(context.Background(), "/api/v1/orders", nil, nil); err != nil {
+			t.Fatalf("run %d: %v", run, err)
+		}
 	}
 }
