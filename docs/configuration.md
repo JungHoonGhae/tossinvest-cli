@@ -88,6 +88,9 @@ tossctl config init
 
 즉, live 주문 액션은 config에서 먼저 열려 있어야 하고, 그 다음에도 런타임 게이트(`--execute` → `--confirm <token>`)를 통과해야 합니다. 모의 원장 쓰기는 위의 별도 `simulation_execute` 경계를 따릅니다.
 
+익명 사용 기록에 대한 동의는 `config.json`이 아니라 같은 폴더의 `telemetry.json`에 저장합니다.
+기본은 꺼짐입니다. [텔레메트리 문서](./telemetry.md)를 참고하세요.
+
 ## 실행 순서
 
 거래 mutation이 실제로 실행되려면 아래 순서를 모두 만족해야 합니다.

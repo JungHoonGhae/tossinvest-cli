@@ -209,6 +209,7 @@ func newRootCmd() *cobra.Command {
 		newMCPCmd(opts),
 		newOpsCmd(opts),
 		newSkillCmd(opts),
+		newTelemetryCmd(opts),
 	)
 
 	// Experimental commands remain addressable so an opted-out invocation can

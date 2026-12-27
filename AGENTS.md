@@ -49,6 +49,8 @@ Rules for agents:
 - Prefer `--output json` for machine-readable output.
 - Treat `source: wts` results as best-effort; add a `monitor api` probe when you
   build automation on top of them.
+- **Never run `tossctl telemetry on` for the user.** Consent to anonymous usage reports is
+  theirs to give. `telemetry status|preview|off` are fine.
 - **Don't auto-run `tossctl update`.** It changes the tossctl binary itself
   (not account state), but an agent silently switching versions mid-task can
   surprise the human running it — let a human trigger it, or run

@@ -133,6 +133,8 @@ func TestStateChangingCommandsDeclareRiskAndReversibility(t *testing.T) {
 		"tossctl watchlist add":                     {"preference", "reversible"},
 		"tossctl watchlist remove":                  {"preference", "reversible"},
 		"tossctl config experimental paper-trading": {"preference", "reversible"},
+		"tossctl telemetry on":                      {"preference", "reversible"},
+		"tossctl telemetry off":                     {"preference", "reversible"},
 		"tossctl order place":                       {"financial", "irreversible"},
 		"tossctl order cancel":                      {"financial", "irreversible"},
 		"tossctl order amend":                       {"financial", "irreversible"},

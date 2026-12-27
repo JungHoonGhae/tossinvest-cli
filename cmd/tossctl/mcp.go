@@ -166,6 +166,10 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 			// only connected flags + expiry timestamps).
 			server.SetAuthStatus(authSnapshot(sess, officialClient, tokenFile))
 
+			if configDir, ok := telemetryConfigDir(cmd.Root()); ok {
+				server.SetCallObserver(mcpTelemetry(configDir))
+			}
+
 			// MCP-only users never see the CLI's stderr update notices, so surface
 			// "update available" through the initialize `instructions` and, for a
 			// release published while this long-running server is up, on a later

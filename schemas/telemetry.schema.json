@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/JungHoonGhae/tossinvest-cli/main/schemas/telemetry.schema.json",
+  "title": "tossctl anonymous usage event",
+  "description": "The complete request body. Clients send nothing else and collectors must reject anything else. See docs/telemetry.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "os", "arch", "surface", "command", "backend", "ok", "duration"],
+  "properties": {
+    "schema": { "const": 1 },
+    "version": { "type": "string", "pattern": "^(\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}|other)$" },
+    "os": { "enum": ["darwin", "linux", "windows", "other"] },
+    "arch": { "enum": ["amd64", "arm64", "other"] },
+    "surface": { "enum": ["cli", "mcp"] },
+    "command": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*([ _-][a-z0-9]+)*$",
+      "description": "A registered command path or MCP operation id, never what the user typed."
+    },
+    "backend": { "enum": ["wts", "openapi", "auto", "local"] },
+    "ok": { "type": "boolean" },
+    "error": {
+      "enum": ["usage", "canceled", "timeout", "network", "no_session", "auth_rejected", "official_required", "ip_not_allowed", "account_ambiguous", "rate_limited", "http_4xx", "http_5xx", "http_other", "decode", "trading_gate", "broker_action_required", "broker_rejected", "order_unconfirmed", "other"],
+      "description": "Present only when ok is false."
+    },
+    "http_status": { "type": "integer", "minimum": 100, "maximum": 599 },
+    "duration": { "enum": ["lt_100ms", "lt_1s", "lt_3s", "lt_10s", "lt_60s", "ge_60s"] }
+  }
+}

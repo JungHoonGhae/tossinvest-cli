@@ -69,6 +69,23 @@ account config or confirm tokens, and `paper order live-preview` never submits a
 - The config JSON Schema lives at
   [`schemas/config.schema.json`](https://github.com/JungHoonGhae/tossinvest-cli/blob/main/schemas/config.schema.json).
 
+## Anonymous usage reports
+
+Off by default and only ever on with your consent. **Current releases have no collector, so they
+neither ask nor send anything.** Even when enabled, only fixed fields such as the command name,
+success, and a predefined error category are sent — never arguments, symbols, amounts, account
+numbers, or error text.
+
+```bash
+tossctl telemetry status    # state and reason
+tossctl telemetry preview   # example report body (not sent)
+tossctl telemetry off
+```
+
+`DO_NOT_TRACK=1`, `TOSSCTL_NO_TELEMETRY=1`, and CI always turn it off. See the
+[telemetry document](https://github.com/JungHoonGhae/tossinvest-cli/blob/main/docs/telemetry.md) (Korean)
+for every field.
+
 ## Diagnostics
 
 ```bash

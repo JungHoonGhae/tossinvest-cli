@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/charmbracelet/huh"
+	"github.com/charmbracelet/x/term"
 )
 
 // ErrNotInteractive is returned by all wrappers when the terminal is not a
@@ -28,6 +29,18 @@ func IsInteractive(in, out *os.File) bool {
 		return false
 	}
 	return fo.Mode()&os.ModeCharDevice != 0
+}
+
+// IsTerminal reports whether every file is a real terminal. Unlike
+// IsInteractive it rejects other character devices such as /dev/null, which is
+// what cron and launchd hand to a process.
+func IsTerminal(files ...*os.File) bool {
+	for _, file := range files {
+		if file == nil || !term.IsTerminal(file.Fd()) {
+			return false
+		}
+	}
+	return true
 }
 
 // Select presents a single-choice list via huh.

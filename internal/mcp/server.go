@@ -45,6 +45,9 @@ type Server struct {
 	// non-empty text is appended to that result as one more text block.
 	updateNotice func(context.Context) string
 	readOnly     bool
+	// callObserver, when set, sees the outcome of each known operation. It must
+	// not block.
+	callObserver func(ops.Operation, error, time.Duration)
 }
 
 // Services are stateful workflows assembled by the process composition root.
@@ -146,6 +149,12 @@ func (s *Server) AppendInstructions(text string) {
 // while the server is up; the agent relays the appended text to the user.
 func (s *Server) SetUpdateNotice(fn func(context.Context) string) {
 	s.updateNotice = fn
+}
+
+// SetCallObserver installs a hook that receives the outcome of every call to an
+// operation in the catalog, without its arguments or result.
+func (s *Server) SetCallObserver(fn func(ops.Operation, error, time.Duration)) {
+	s.callObserver = fn
 }
 
 // withNotice appends text as an extra content block of a tool result.
@@ -688,7 +697,11 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (a
 				return toolError("call_operation 'params' must be a JSON object: got null")
 			}
 		}
+		begin := time.Now()
 		result, err := s.catalog.Call(ctx, s.deps, id, opArgs)
+		if op, known := s.catalog.Get(id); known && s.callObserver != nil {
+			s.callObserver(op, err, time.Since(begin))
+		}
 		if err != nil {
 			return toolError("%s", err.Error())
 		}
