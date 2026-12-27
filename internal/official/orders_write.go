@@ -260,25 +260,11 @@ func (c *Client) CancelOrder(ctx context.Context, intent orderintent.CancelInten
 
 // cancelSymbolsMatch compares a user-asserted cancel symbol with the live
 // order's symbol. Comparison is case-insensitive and ignores the WTS-style
-// "A" prefix on 6-digit KR codes (A005930 vs 005930): the official API and CLI
+// "A" prefix on KR codes (A005930 vs 005930): the official API and CLI
 // input do not necessarily spell KR symbols the same way.
 func cancelSymbolsMatch(want, got string) bool {
 	normalize := func(s string) string {
-		s = strings.ToUpper(strings.TrimSpace(s))
-		if len(s) == 7 && s[0] == 'A' {
-			rest := s[1:]
-			allDigits := true
-			for i := range rest {
-				if rest[i] < '0' || rest[i] > '9' {
-					allDigits = false
-					break
-				}
-			}
-			if allDigits {
-				return rest
-			}
-		}
-		return s
+		return orderintent.TrimKRPrefix(strings.ToUpper(strings.TrimSpace(s)))
 	}
 	return normalize(want) != "" && normalize(want) == normalize(got)
 }

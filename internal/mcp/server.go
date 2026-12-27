@@ -43,6 +43,7 @@ type Server struct {
 	// updateNotice, when set, is consulted after each call_operation; a
 	// non-empty text is appended to that result as one more text block.
 	updateNotice func(context.Context) string
+	readOnly     bool
 }
 
 // Services are stateful workflows assembled by the process composition root.
@@ -105,6 +106,25 @@ func NewServer(official *official.Client, routed *hybrid.Client, services Servic
 	}
 }
 
+// readOnlyInstructions replaces baseInstructions on a read-only server.
+const readOnlyInstructions = "Read-only access to Toss Securities via a 3-tool catalog. Call list_operations first " +
+	"(optionally with a query) to find an operation id, then describe_operation for its parameter " +
+	"schema, then call_operation to run it. call_operation accepts optional fields to select result JSON paths before size limits. " +
+	"Orders, settings changes, and every other state-changing operation are unavailable here, previews included; " +
+	"the user must run them on the computer where tossctl is installed. If an operation reports missing credentials, " +
+	"the user must log in on that computer and restart this server."
+
+// NewReadOnlyServer is NewServer restricted to operations that do not change
+// state. It is the only kind of server ListenAndServeHTTP accepts.
+func NewReadOnlyServer(official *official.Client, routed *hybrid.Client, services Services, name, version string) *Server {
+	services.Trading = nil // no read needs it, so nothing here can reach a broker
+	s := NewServer(official, routed, services, name, version)
+	s.catalog = s.catalog.ReadOnly()
+	s.instructions = readOnlyInstructions
+	s.readOnly = true
+	return s
+}
+
 // SetAuthStatus records the read-only auth snapshot returned by the auth_status
 // operation (connected + expiry per backend; no secrets).
 func (s *Server) SetAuthStatus(a AuthStatus) {
@@ -160,6 +180,7 @@ type rpcResponse struct {
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
 }
 
 const (
@@ -352,6 +373,10 @@ func (s *Server) handleToolsList() any {
 				"fields":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional output JSON field paths, e.g. positions.symbol; arrays keep their shape. Missing fields are omitted. Applied before result size limits; does not change the API request."},
 			}, "operation"),
 		},
+	}
+	if s.readOnly {
+		tools[0].Description = "List available read-only Toss Securities operations. Each compact item shows id, product domain, category, summary, backend, and required parameter names. Optionally filter with a case-insensitive query. Call this first to discover operation ids."
+		tools[2].Description = "Call a read-only Toss Securities operation by id with its parameters. State-changing operations are refused."
 	}
 	return map[string]any{"tools": tools}
 }
