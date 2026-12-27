@@ -92,3 +92,25 @@ func TestFormatHelpers(t *testing.T) {
 		t.Errorf("usdOrDash with nil = %q, want %q", got, "-")
 	}
 }
+
+// 반올림으로 소수부가 1.00이 되면 정수부로 올라가야 한다 (1234.999 → 1,234 이던 버그).
+func TestFormatKRWCarriesRoundingIntoWhole(t *testing.T) {
+	for _, tc := range []struct {
+		in   float64
+		want string
+	}{
+		{1234.999, "1,235"},
+		{99999.99999999999, "100,000"},
+		{999.995, "1,000"},
+		{-1234.999, "-1,235"},
+		{1234.994, "1,234.99"},
+		{1234.5, "1,234.5"},
+		{0.05, "0.05"},
+		{-0.001, "0"},
+		{0, "0"},
+	} {
+		if got := formatKRW(tc.in); got != tc.want {
+			t.Errorf("formatKRW(%v) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

@@ -55,7 +55,7 @@ Example frames captured live during a DELL buy:
 
 Toss emits a named SSE event `connection-close` every few minutes. A client that ignores this event and waits for the TCP stream to drop ends up in a loop of rapid disconnect/reconnect because the server is already handing the subscription off to a new connection.
 
-When an SSE frame's `event:` field equals `connection-close`, immediately open a fresh stream without growing the backoff. The tossctl Go listener does this and bypasses the exponential backoff penalty for these graceful hand-offs.
+When an SSE frame's `event:` field equals `connection-close`, open a fresh stream. The tossctl Go listener reconnects immediately when the closed connection had been up for at least a minute. If the server closes sooner, the listener waits with exponential backoff (2s up to 60s) so repeated early closes cannot turn into a tight reconnect loop.
 
 ## Semantics
 

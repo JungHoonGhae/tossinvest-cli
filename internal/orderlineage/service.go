@@ -1,6 +1,7 @@
 package orderlineage
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -8,7 +9,12 @@ import (
 	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/atomicfile"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/filelock"
 )
+
+// lockWait bounds how long Record waits for another process. Holders only read
+// and rewrite a small file, so a longer wait means a stuck process.
+const lockWait = 5 * time.Second
 
 type Entry struct {
 	CurrentOrderID string    `json:"current_order_id,omitempty"`
@@ -101,6 +107,16 @@ func (s *Service) Record(originalOrderID string, entry Entry) error {
 	if originalOrderID == "" || !entry.meaningful() {
 		return nil
 	}
+
+	// The whole read-modify-write is locked: otherwise a concurrent tossctl
+	// process overwrites this record with a state it read before it.
+	ctx, cancel := context.WithTimeout(context.Background(), lockWait)
+	defer cancel()
+	unlock, err := filelock.Lock(ctx, s.path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 
 	state, err := s.load()
 	if err != nil {

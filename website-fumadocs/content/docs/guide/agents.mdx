@@ -47,8 +47,9 @@ description: 에이전트가 안전·정확하게 쓰는 규칙
 공식 경로는 그 제약이 없어 CI·서버·장기 실행 에이전트에 유리합니다. 웹 세션만 있으면 WTS
 기능은 동작하지만 official-only 조회·조건주문·stream에는 공식 키가 필요합니다.
 
-- **비대화형 등록**: `TOSSCTL_OPENAPI_KEY` / `TOSSCTL_OPENAPI_SECRET` 환경변수를 설정한 뒤
-  `tossctl openapi login` (플래그로도 전달 가능). 자격증명 파일은 `0600` 으로 저장된다.
+- **비대화형 등록**: `TOSSCTL_OPENAPI_KEY` / `TOSSCTL_OPENAPI_SECRET` 환경변수를 설정하면
+  저장 없이 바로 쓴다. 파일로 저장하려면 `tossctl openapi login --key <KEY> --secret-stdin < secret.txt`
+  를 쓴다 (자격증명 파일 권한 `0600`).
 - `tossctl openapi status --output json` — 키·토큰·허용 IP·라우팅 진단. 공식 키는 **IP 허용
   목록**이 필요하니 서버 IP 등록 여부를 확인하라.
 - `tossctl openapi ip replace-current --output json` — 현재 공인 IP와 기존 목록을 비교한

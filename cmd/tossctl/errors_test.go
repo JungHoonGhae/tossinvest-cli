@@ -216,3 +216,17 @@ func TestBuildPlaceCommandReflectsNormalizedIntent(t *testing.T) {
 		t.Fatalf("fractional buy must not use --qty/--price, got %q", fracCmd)
 	}
 }
+
+// 전송 중 중단은 "canceled" 로 줄이면 주문이 안 나간 것처럼 읽힌다.
+func TestUserFacingTradingErrorKeepsUnknownOutcome(t *testing.T) {
+	t.Parallel()
+	cause := &trading.OutcomeUnknownError{Action: trading.ActionPlace, Err: context.Canceled}
+	for name, err := range map[string]error{
+		"place":        userFacingPlaceError(rootPathsForTest(), cause, nil),
+		"cancel/amend": userFacingTradingError(rootPathsForTest(), cause),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "outcome is unknown") || !strings.Contains(err.Error(), "tossctl orders completed") {
+			t.Errorf("%s error = %v", name, err)
+		}
+	}
+}
