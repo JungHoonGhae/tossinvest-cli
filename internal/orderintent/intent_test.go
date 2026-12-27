@@ -161,6 +161,59 @@ func TestNormalizePlaceFractionalSellRejectsExcessScale(t *testing.T) {
 	}
 }
 
+func TestAmendCurrencyMode(t *testing.T) {
+	price, quantity := 200.0, 1.0
+	base, err := NormalizeAmend("13", nil, &price)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usd, err := base.WithCurrencyMode(" usd ")
+	if err != nil || usd.CurrencyMode != "USD" {
+		t.Fatalf("WithCurrencyMode(usd) = %+v, %v", usd, err)
+	}
+	krw, err := base.WithCurrencyMode("KRW")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := base.WithCurrencyMode("EUR"); err == nil {
+		t.Error("unsupported currency must be rejected")
+	}
+
+	// 통화가 다르면 토큰도 달라야 한다. 지정하지 않으면 기존 토큰 그대로다.
+	if got := CanonicalAmend(base); got != "kind=amend|order_id=13|price=200" {
+		t.Errorf("canonical without currency changed: %s", got)
+	}
+	tokens := map[string]bool{}
+	for _, intent := range []AmendIntent{base, usd, krw} {
+		tokens[ConfirmToken(CanonicalAmend(intent))] = true
+	}
+	if len(tokens) != 3 {
+		t.Errorf("currency must be bound to the confirm token, got %d distinct tokens", len(tokens))
+	}
+
+	quantityOnly, err := NormalizeAmend("13", &quantity, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, currency string
+		intent         AmendIntent
+		wantOK         bool
+	}{
+		{"US without currency", "USD", base, false},
+		{"US in USD", "USD", usd, true},
+		{"US in KRW", "USD", krw, true},
+		{"US quantity only", "USD", quantityOnly, true},
+		{"KR without currency", "KRW", base, true},
+		{"KR in KRW", "KRW", krw, true},
+		{"KR in USD", "KRW", usd, false},
+	} {
+		if err := tc.intent.CheckOrderCurrency(tc.currency); (err == nil) != tc.wantOK {
+			t.Errorf("%s: err=%v, want ok=%t", tc.name, err, tc.wantOK)
+		}
+	}
+}
+
 func TestInferMarketFromStockCode(t *testing.T) {
 	cases := []struct {
 		code   string
@@ -168,6 +221,9 @@ func TestInferMarketFromStockCode(t *testing.T) {
 	}{
 		{"A290080", "kr"},
 		{"A005930", "kr"},
+		{"A0101N0", "kr"},
+		{"005930", "kr"},
+		{"AABCDEF", "us"},
 		{"US20220809012", "us"},
 		{"AMX0240221001", "us"},
 		{"NAS0241211006", "us"},
@@ -253,5 +309,48 @@ func TestPlaceClientOrderIDIsOptInAndBound(t *testing.T) {
 		if _, err := NormalizePlace(in); err == nil {
 			t.Fatalf("client order id %q must be rejected", bad)
 		}
+	}
+}
+
+// 영문이 섞인 국내 코드(ETF·ETN 등)와 A 접두 코드를 미국 종목으로 보면 원화
+// 가격이 환율로 나뉘어 나간다.
+func TestNormalizePlaceRoutesAlphanumericKRCodes(t *testing.T) {
+	for input, want := range map[string]string{
+		"0101N0": "0101N0", "a0101n0": "0101N0", "A005930": "005930", "005930": "005930",
+	} {
+		intent, err := NormalizePlace(PlaceInput{Symbol: input, Side: "buy", Quantity: 1, Price: 10000})
+		if err != nil {
+			t.Fatalf("NormalizePlace(%q): %v", input, err)
+		}
+		if intent.Market != "kr" || intent.Symbol != want {
+			t.Errorf("NormalizePlace(%q) = %s/%s, want kr/%s", input, intent.Market, intent.Symbol, want)
+		}
+	}
+	for _, ticker := range []string{"AAPL", "GOOGLE", "ABCDEFG", "US.AAPL", "OPT_AAPL260805C00230000_20260722"} {
+		intent, err := NormalizePlace(PlaceInput{Symbol: ticker, Side: "buy", Quantity: 1, Price: 10})
+		if err != nil {
+			t.Fatalf("NormalizePlace(%q): %v", ticker, err)
+		}
+		if intent.Market != "us" || intent.Symbol != ticker {
+			t.Errorf("NormalizePlace(%q) = %s/%s, want us and unchanged", ticker, intent.Market, intent.Symbol)
+		}
+	}
+}
+
+func TestNormalizeAmendRejectsInvalidNumbers(t *testing.T) {
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 0, -1} {
+		if _, err := NormalizeAmend("5", nil, &bad); err == nil {
+			t.Errorf("price %v must be rejected", bad)
+		}
+		if _, err := NormalizeAmend("5", &bad, nil); err == nil {
+			t.Errorf("quantity %v must be rejected", bad)
+		}
+	}
+	quantity, price := 1.5, 150.25
+	if _, err := NormalizeAmend("5", &quantity, nil); err == nil {
+		t.Error("fractional quantity must be rejected")
+	}
+	if _, err := NormalizeAmend("5", nil, &price); err != nil {
+		t.Errorf("decimal price must be accepted: %v", err)
 	}
 }
