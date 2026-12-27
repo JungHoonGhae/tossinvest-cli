@@ -60,10 +60,20 @@ func newTransactionsListCmd(opts *rootOptions) *cobra.Command {
 
 			ctx := cmd.Context()
 			var items []domain.Transaction
+			notice := ""
 			if flags.all {
-				items, err = app.client.ListAllTransactions(ctx, flags.market, from, to, flags.filter, flags.size, flags.pageLimit)
+				list, err := app.client.ListAllTransactions(ctx, flags.market, from, to, flags.filter, flags.size, flags.pageLimit)
 				if err != nil {
 					return userFacingCommandError(err)
+				}
+				items = list.Items
+				switch list.Incomplete {
+				case domain.TransactionsPageLimit:
+					notice = i18n.Tf("output.transactions.incomplete.pageLimit", list.OldestDate)
+				case domain.TransactionsBusyDay:
+					notice = i18n.Tf("output.transactions.incomplete.busyDay", list.OldestDate)
+				case domain.TransactionsNoDate:
+					notice = i18n.T("output.transactions.incomplete.noDate")
 				}
 			} else {
 				page, err := app.client.ListTransactions(ctx, flags.market, from, to, flags.filter, flags.size, flags.number)
@@ -71,15 +81,17 @@ func newTransactionsListCmd(opts *rootOptions) *cobra.Command {
 					return userFacingCommandError(err)
 				}
 				items = page.Items
-				if !page.LastPage && page.Next != nil && app.format == output.FormatTable {
-					fmt.Fprintf(cmd.ErrOrStderr(),
-						"(more pages available; pass --all or --number=%d to fetch next)\n",
-						page.Next.Number,
-					)
+				if !page.LastPage {
+					notice = i18n.T("output.transactions.next")
 				}
 			}
 
-			return output.WriteTransactions(cmd.OutOrStdout(), app.format, items)
+			if err := output.WriteTransactions(cmd.OutOrStdout(), app.format, items); err != nil {
+				return err
+			}
+			// JSON and CSV are bare lists, so say on stderr that rows are missing.
+			fmt.Fprint(cmd.ErrOrStderr(), notice)
+			return nil
 		},
 	}
 

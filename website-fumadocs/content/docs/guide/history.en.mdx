@@ -24,6 +24,8 @@ Tokens bind the session, account set and primary account, database path, collect
 
 Dates default to today in Korea and 30 days earlier. Each range is limited to 200 inclusive days. Collection defaults to 20 pages per market; `--page-limit` accepts 1..200. A request failure, page limit, or stalled date cursor produces `complete: false` with `warnings`. Such a collection does not represent the complete transaction history.
 
+Collections saved with v0.58.1 or earlier may be missing some transactions that share a date, even when they say `complete: true`. Upgrading does not repair them: run `history sync` again for the dates you need and use the new snapshot ID. Split ranges longer than 200 days.
+
 ## Query, search, and compare offline
 
 ```bash

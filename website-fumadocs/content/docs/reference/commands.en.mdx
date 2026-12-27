@@ -144,6 +144,12 @@ Conditional orders use `order conditional list/get/place/cancel/modify` and requ
 | `tossctl transactions ledger [--type BUY,SELL] [--from] [--to]` | Official ledger, KR and US combined, by settlement date, one page per call (`--limit`, `--cursor`), official key required |
 | `tossctl export positions\|orders --market us\|kr\|all` | CSV export |
 
+`transactions list` reads one page (`--size`, default 50). `--all` reads the whole range, up to
+`--page-limit` pages (default 10). If the page limit is reached, or one day has more transactions than a
+page holds, a notice on stderr says rows may be missing. JSON and CSV output is unchanged; `ops call` also
+uses stderr, and MCP adds a separate text block. An amount, quantity or other field in an unreadable format
+fails the command instead of showing zero.
+
 ## Account extras & notifications
 
 | Command | Description |

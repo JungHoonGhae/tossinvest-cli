@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
 )
 
 type fakeReader struct {
@@ -356,4 +361,39 @@ func TestLegacyStampedDatabaseSurvivesPrimarySwitch(t *testing.T) {
 	if _, err := s.Sync(ctx, SyncOptions{Market: "kr"}, false, ""); err == nil {
 		t.Fatal("a different account set must still be rejected")
 	}
+}
+
+// Sync through the real client: same-day trades without an id are all stored,
+// and an unreadable amount leaves an incomplete snapshot instead of zeros.
+func TestSyncStoresSameDayTradesAndFlagsUnreadableOnes(t *testing.T) {
+	const row = `{"type":"1","stockCode":%q,"quantity":1,"amount":%s,"adjustedAmount":1,"date":"2026-09-10","compositeKey":{"orderDate":"2026-09-10","id":null}}`
+	for _, tc := range []struct {
+		amount   string
+		count    int
+		complete bool
+	}{{`100`, 3, true}, {`"100"`, 0, false}} {
+		body := fmt.Sprintf(row+","+row+","+row, "A", "1", "B", tc.amount, "B", tc.amount)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"result":{"body":[%s],"lastPage":true}}`, body)
+		}))
+		t.Cleanup(server.Close)
+		s, f := testService(t)
+		s.Reader = ledgerReader{f, tossclient.New(tossclient.Config{
+			HTTPClient: server.Client(), APIBaseURL: server.URL,
+			Session: &session.Session{Cookies: map[string]string{"SESSION": "x"}},
+		})}
+		got := syncOnce(t, s, SyncOptions{Market: "kr"}).Snapshot
+		if got.TransactionCount != tc.count || got.Complete != tc.complete || (len(got.Warnings) == 0) != tc.complete {
+			t.Errorf("amount %s: %+v", tc.amount, got)
+		}
+	}
+}
+
+type ledgerReader struct {
+	*fakeReader
+	client *tossclient.Client
+}
+
+func (r ledgerReader) ListTransactions(ctx context.Context, market string, from, to time.Time, filter string, size, number int) (domain.TransactionPage, error) {
+	return r.client.ListTransactions(ctx, market, from, to, filter, size, number)
 }

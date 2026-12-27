@@ -561,11 +561,30 @@ type Transaction struct {
 	Raw              json.RawMessage `json:"raw,omitempty"`
 }
 
+// TransactionPage is one page of a requested date range. LastPage means nothing
+// in that range is left to read, even if the ledger continues before it.
 type TransactionPage struct {
 	Market   string        `json:"market"`
 	Items    []Transaction `json:"items"`
 	LastPage bool          `json:"last_page"`
 	Next     *PagingParam  `json:"next,omitempty"`
+}
+
+// TransactionGap says why a multi-page read stopped before covering its range.
+type TransactionGap string
+
+const (
+	TransactionsPageLimit TransactionGap = "page_limit" // the caller's page limit was reached
+	TransactionsBusyDay   TransactionGap = "busy_day"   // one day holds more rows than a page
+	TransactionsNoDate    TransactionGap = "no_date"    // no row date to continue from
+)
+
+// TransactionList is a multi-page read. When Incomplete is set, rows on or
+// before OldestDate (YYYY-MM-DD, empty if unknown) may be missing.
+type TransactionList struct {
+	Items      []Transaction
+	Incomplete TransactionGap
+	OldestDate string
 }
 
 type PagingParam struct {
