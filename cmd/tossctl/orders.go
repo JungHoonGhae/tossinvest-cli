@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
@@ -52,7 +53,7 @@ func newOrdersCmd(opts *rootOptions) *cobra.Command {
 				return err
 			}
 
-			now := time.Now()
+			now := time.Now().In(tossclient.KoreaLocation)
 			from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 			var page domain.OrderList
 			if completedAllDates {

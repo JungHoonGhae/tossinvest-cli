@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 const completedRow = `{"orderId":"dummy-order","orderNo":1,"userOrderDate":"2026-01-02","stockCode":"DUMMY","symbol":"DUMMY","market":"us","tradeType":"buy","status":"체결완료","orderQuantity":1,"executedQuantity":1}`
@@ -16,6 +18,14 @@ const completedRow = `{"orderId":"dummy-order","orderNo":1,"userOrderDate":"2026
 // markets that have a further page; every request is answered in process.
 func runCompletedOrders(t *testing.T, more string, args ...string) (string, string) {
 	t.Helper()
+	stdout, stderr, _ := captureCompletedOrders(t, more, args...)
+	return stdout, stderr
+}
+
+// captureCompletedOrders also returns the date ranges requested upstream.
+func captureCompletedOrders(t *testing.T, more string, args ...string) (string, string, []string) {
+	t.Helper()
+	var ranges []string
 	t.Setenv("TOSSCTL_OPENAPI_KEY", "")
 	t.Setenv("TOSSCTL_OPENAPI_SECRET", "")
 	dir := t.TempDir()
@@ -28,6 +38,9 @@ func runCompletedOrders(t *testing.T, more string, args ...string) (string, stri
 	t.Cleanup(func() { http.DefaultTransport = previous })
 	http.DefaultTransport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		q := r.URL.Query()
+		if q.Has("range.from") {
+			ranges = append(ranges, q.Get("range.from")+".."+q.Get("range.to"))
+		}
 		page := func(market, key string) string {
 			return fmt.Sprintf(`{"result":{"body":[%s],"lastPage":%t,"pagingParam":{"number":%s,"size":%s,"key":%s}}}`,
 				completedRow, !strings.Contains(more, market), q.Get("number"), q.Get("size"), key)
@@ -54,7 +67,7 @@ func runCompletedOrders(t *testing.T, more string, args ...string) (string, stri
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("%v: %v", args, err)
 	}
-	return stdout.String(), stderr.String()
+	return stdout.String(), stderr.String(), ranges
 }
 
 // A cut-off list says so on stderr; stdout stays byte-identical to a full one.
@@ -86,6 +99,29 @@ func TestCompletedOrdersReportNextPageOnStderr(t *testing.T) {
 			if cut != full || !strings.Contains(cut, "DUMMY") {
 				t.Errorf("stdout changed:\n%s\nwant:\n%s", cut, full)
 			}
+		})
+	}
+}
+
+// At 00:30 KST on the 1st a UTC host is still in the previous month, so its own
+// date would miss every order placed so far that day.
+func TestCompletedOrdersUseKoreanDate(t *testing.T) {
+	local := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = local })
+	for _, args := range [][]string{
+		{"orders", "completed", "--market", "us"},
+		{"export", "orders", "--market", "us"},
+		{"ops", "call", "completed_orders", "--params", `{"market":"us"}`},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(time.Until(time.Date(2000, 1, 31, 15, 30, 0, 0, time.UTC)))
+				_, _, ranges := captureCompletedOrders(t, "", args...)
+				if len(ranges) != 1 || ranges[0] != "2000-02-01..2000-02-01" {
+					t.Errorf("requested ranges = %v, want the Korean date", ranges)
+				}
+			})
 		})
 	}
 }

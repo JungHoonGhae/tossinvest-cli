@@ -1661,7 +1661,7 @@ func wtsOperations() []Operation {
 					list, err := d.WTS.ListCompletedOrdersAllDates(ctx, market, size, page)
 					return completedOrdersResult(list, page, err)
 				}
-				now := time.Now()
+				now := time.Now().In(tossclient.KoreaLocation)
 				from, to := now, now
 				if fromStr != "" {
 					if from, err = time.ParseInLocation("2006-01-02", fromStr, now.Location()); err != nil {

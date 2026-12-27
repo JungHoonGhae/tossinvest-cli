@@ -20,7 +20,7 @@ type completedOrdersEnvelope struct {
 }
 
 func (c *Client) ListCompletedOrders(ctx context.Context, market string) ([]domain.Order, error) {
-	now := time.Now()
+	now := time.Now().In(KoreaLocation)
 	from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	page, err := c.ListCompletedOrdersRange(ctx, market, from, now, 50, 1)
 	return page.Orders, err
