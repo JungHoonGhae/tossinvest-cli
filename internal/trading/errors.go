@@ -94,3 +94,17 @@ type DisabledActionError struct {
 func (e *DisabledActionError) Error() string {
 	return "trading action is disabled in config: " + string(e.Action)
 }
+
+// OutcomeUnknownError means the mutation request was sent but its response was
+// lost or unusable, so the broker may already have accepted it. Callers must
+// inspect order history instead of resubmitting.
+type OutcomeUnknownError struct {
+	Action Action
+	Err    error
+}
+
+func (e *OutcomeUnknownError) Error() string {
+	return fmt.Sprintf("the %s request was sent but its outcome is unknown; the broker may have accepted it. It was not resent. Check `tossctl orders list` and `tossctl orders completed` before trying again: %v", e.Action, e.Err)
+}
+
+func (e *OutcomeUnknownError) Unwrap() error { return e.Err }

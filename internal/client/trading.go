@@ -171,6 +171,9 @@ func (c *Client) PlacePendingOrder(ctx context.Context, intent orderintent.Place
 	if err := c.postTradingJSONWithHeaders(ctx, fmt.Sprintf("%s/api/v2/wts/trading/order/create", c.certBaseURL), bodyCreate, map[string]string{
 		"X-Order-Key": prepare.Result.OrderKey,
 	}, &create); err != nil {
+		if submitOutcomeUnknown(err) {
+			return tradingflow.MutationResult{}, newOutcomeUnknownError(tradingflow.ActionPlace, err)
+		}
 		return tradingflow.MutationResult{}, classifyPlaceCreateFailure(err)
 	}
 	if autoAcceptFXConsent {
@@ -284,6 +287,27 @@ func classifyPlacePrepareFailure(err error) error {
 			BrokerMessage: message,
 		}
 	}
+}
+
+// submitOutcomeUnknown reports whether a failed final submit may still have
+// been accepted. Only a 3xx/4xx answer proves a rejection; a dropped connection,
+// a 5xx, or an unreadable success body does not.
+func submitOutcomeUnknown(err error) bool {
+	var statusErr *StatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.StatusCode >= 500
+	}
+	return !IsAuthError(err)
+}
+
+func newOutcomeUnknownError(action tradingflow.Action, err error) error {
+	var statusErr *StatusError
+	if errors.As(err, &statusErr) {
+		if messages := collectJSONStringsForKeys(statusErr.Body, map[string]struct{}{"message": {}}); len(messages) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.Join(uniqueNonEmptyStrings(messages), " / "))
+		}
+	}
+	return &tradingflow.OutcomeUnknownError{Action: action, Err: err}
 }
 
 // classifyPlaceCreateFailure surfaces the broker's rejection reason from an
@@ -545,6 +569,9 @@ func (c *Client) CancelPendingOrder(ctx context.Context, intent orderintent.Canc
 	if err := c.postTradingJSONWithHeaders(ctx, fmt.Sprintf("%s/api/v3/wts/trading/order/cancel/%s/%s", c.certBaseURL, order.OrderedDate, order.OrderNo), bodyCancel, map[string]string{
 		"X-Order-Key": prepare.Result.OrderKey,
 	}, &cancel); err != nil {
+		if submitOutcomeUnknown(err) {
+			err = newOutcomeUnknownError(tradingflow.ActionCancel, err)
+		}
 		return tradingflow.MutationResult{}, err
 	}
 	if strings.TrimSpace(cancel.Result.UUID) != "" &&
@@ -621,6 +648,9 @@ func (c *Client) AmendPendingOrder(ctx context.Context, intent orderintent.Amend
 
 	var correct mutationEnvelope[cancelResult]
 	if err := c.postTradingJSON(ctx, fmt.Sprintf("%s/api/v2/wts/trading/order/correct/%s/%s", c.certBaseURL, order.OrderedDate, order.OrderNo), bodyCorrect, &correct); err != nil {
+		if submitOutcomeUnknown(err) {
+			err = newOutcomeUnknownError(tradingflow.ActionAmend, err)
+		}
 		return tradingflow.MutationResult{}, err
 	}
 	if strings.TrimSpace(correct.Result.UUID) != "" &&
