@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -142,5 +143,67 @@ func TestUnknownOutcomeKeepsBrokerMessage(t *testing.T) {
 	_, err := submitEachMutation(c)["place"]()
 	if err == nil || !strings.Contains(err.Error(), "outcome is unknown") || !strings.Contains(err.Error(), "일시적인 오류") {
 		t.Fatalf("error = %v, want guidance and the broker message", err)
+	}
+}
+
+// 취소해도 주문 번호가 그대로인 경우. 취소 기록이 원래 주문과 같은 번호로 오고
+// 시각은 한참 전의 주문 시각일 수 있다.
+func TestCancelConfirmedUnderTheSameOrderNumber(t *testing.T) {
+	t.Parallel()
+	const row = `{"orderedAt":"2026-09-07 09:00:00.000","orderNo":14,"stockCode":"A005930","tradeType":"buy","status":"%s","orderQuantity":10,"executedQuantity":3,"userOrderDate":"%s","orderPrice":{"krw":500}}`
+	for _, tc := range []struct {
+		name, orderID, status, date, want string
+	}{
+		{name: "canceled row", orderID: "2026-09-07/14", status: "취소", date: "2026-09-07", want: "canceled"},
+		{name: "bare order number", orderID: "14", status: "취소", date: "2026-09-07", want: "canceled"},
+		{name: "filled instead of canceled", orderID: "2026-09-07/14", status: "체결완료", date: "2026-09-07", want: "unknown"},
+		{name: "same number on another day", orderID: "14", status: "취소", date: "2026-09-04", want: "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var canceled atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/trading/orders/histories/all/pending":
+					if canceled.Load() {
+						_, _ = io.WriteString(w, `{"result":[]}`)
+						return
+					}
+					// 10주 중 3주가 체결돼 취소 대상은 7주다.
+					_, _ = io.WriteString(w, `{"result":[{"stockCode":"A005930","orderedDate":"2026-09-07","orderNo":14,"tradeType":"buy","orderPrice":500,"quantity":10,"pendingQuantity":7,"orderPriceTypeCode":"00","status":"체결대기"}]}`)
+				case "/api/v2/trading/my-orders/markets/kr/by-date/completed":
+					if !canceled.Load() {
+						_, _ = io.WriteString(w, `{"result":{"body":[]}}`)
+						return
+					}
+					_, _ = fmt.Fprintf(w, `{"result":{"body":[`+row+`]}}`, tc.status, tc.date)
+				case "/api/v2/wts/trading/order/cancel/prepare/2026-09-07/14":
+					_, _ = io.WriteString(w, `{"result":{"orderKey":"test-key","authRequired":{"required":false}}}`)
+				case "/api/v3/wts/trading/order/cancel/2026-09-07/14":
+					canceled.Store(true)
+					_, _ = io.WriteString(w, `{"result":{"message":"취소 되었어요."}}`)
+				default:
+					t.Errorf("unexpected request: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			c := New(Config{
+				HTTPClient: server.Client(), APIBaseURL: server.URL, InfoBaseURL: server.URL, CertBaseURL: server.URL,
+				Session: &session.Session{
+					Cookies: map[string]string{"SESSION": "test-session"},
+					Headers: map[string]string{"App-Version": "test-build"},
+					Storage: map[string]string{"localStorage:qr-tabId": "test-tab"},
+				},
+			})
+			got, err := c.CancelPendingOrder(context.Background(), orderintent.CancelIntent{OrderID: tc.orderID, Symbol: "005930"})
+			if err != nil || got.Status != tc.want {
+				t.Fatalf("result = %+v, %v; want %s", got, err, tc.want)
+			}
+			// 번호가 바뀌지 않았으므로 교체 기록을 남기지 않는다.
+			if tc.want == "canceled" && (got.OrderID != "2026-09-07/14" || got.OriginalOrderID != "" || got.CurrentOrderID != "") {
+				t.Errorf("unchanged order number reported as replaced: %+v", got)
+			}
+		})
 	}
 }

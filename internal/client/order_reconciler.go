@@ -24,7 +24,11 @@ type orderHistory interface {
 }
 
 type reconciliationRequest struct {
-	kind, originalOrderID       string
+	kind, originalOrderID string
+	// originalRef is the canceled order's date-qualified id. Unlike
+	// originalOrderID, which may be the bare number a user typed, it cannot
+	// match another day's order.
+	originalRef                 string
 	productCode, symbol, market string
 	side                        string
 	priceKRW, quantity          float64
@@ -152,6 +156,15 @@ func (r orderReconciler) observe(ctx context.Context, req reconciliationRequest,
 	}
 	var match *domain.Order
 	for _, order := range completed {
+		// A cancellation may keep the original number. That row is identified by
+		// id, so the filters below must not drop it: it was seen before submit,
+		// may carry the old order time, and lists the full quantity.
+		if req.kind == "cancel" && req.originalRef != "" && order.ID == req.originalRef {
+			if orderStatusLooksCanceled(order.Status) {
+				return orderObservation{order: &order, completed: true}, nil
+			}
+			continue
+		}
 		if req.excludeIDs[order.ID] {
 			continue
 		}
@@ -231,7 +244,7 @@ func (req reconciliationRequest) result(order domain.Order, completed bool) trad
 		}
 	case "cancel":
 		result.Status = "canceled"
-		if order.ID != req.originalOrderID {
+		if order.ID != req.originalOrderID && order.ID != req.originalRef {
 			result.OriginalOrderID, result.CurrentOrderID = req.originalOrderID, order.ID
 		}
 	}

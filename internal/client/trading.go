@@ -590,7 +590,8 @@ func (c *Client) CancelPendingOrder(ctx context.Context, intent orderintent.Canc
 
 	res, err := newOrderReconciler(c).reconcile(ctx, reconciliationRequest{
 		kind: "cancel", originalOrderID: intent.OrderID, productCode: order.StockCode,
-		symbol: intent.Symbol, market: orderintent.InferMarketFromStockCode(order.StockCode),
+		originalRef: referenceOrderIdentifier(order.OrderedDate, order.OrderNo, order.OrderID),
+		symbol:      intent.Symbol, market: orderintent.InferMarketFromStockCode(order.StockCode),
 		priceKRW: order.OrderPrice, quantity: expectedQty, side: order.TradeType, startedAt: startedAt,
 		excludeIDs: excludeIDs,
 	})

@@ -23,7 +23,8 @@ error instead of treating it as a missing order.
 
 Matching checks symbol, buy/sell direction, market when present, price and
 quantity. Multiple matching rows remain `unknown` rather than selecting the first
-order. Amendment matching excludes the original order and canceled rows.
+order. A canceled row that keeps the original date and number confirms the
+cancellation by itself. Amendment matching excludes the original order and canceled rows.
 Matching without a broker-provided correlation identifier remains best-effort;
 these checks are not an idempotency guarantee for concurrent identical orders.
 
