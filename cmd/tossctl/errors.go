@@ -19,7 +19,8 @@ import (
 	"github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 )
 
-func userFacingCommandError(err error) error {
+func userFacingCommandError(err error) (friendly error) {
+	defer func() { friendly = explain(friendly, err) }()
 	if err == nil {
 		return nil
 	}
@@ -79,7 +80,8 @@ func userFacingCommandError(err error) error {
 	return err
 }
 
-func userFacingTradingError(paths config.Paths, err error) error {
+func userFacingTradingError(paths config.Paths, err error) (friendly error) {
+	defer func() { friendly = explain(friendly, err) }()
 	if err == nil {
 		return nil
 	}
@@ -115,7 +117,8 @@ func userFacingTradingError(paths config.Paths, err error) error {
 	return userFacingCommandError(err)
 }
 
-func userFacingPlaceError(paths config.Paths, err error, intent *orderintent.PlaceIntent) error {
+func userFacingPlaceError(paths config.Paths, err error, intent *orderintent.PlaceIntent) (friendly error) {
+	defer func() { friendly = explain(friendly, err) }()
 	if err == nil {
 		return nil
 	}

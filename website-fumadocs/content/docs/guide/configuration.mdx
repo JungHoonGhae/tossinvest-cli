@@ -70,6 +70,21 @@ token을 재사용하지 않으며, `paper order live-preview`도 실주문을 �
   [`schemas/config.schema.json`](https://github.com/JungHoonGhae/tossinvest-cli/blob/main/schemas/config.schema.json)
   에 있습니다.
 
+## 익명 사용 기록
+
+기본은 꺼짐이고, 직접 동의해야 켜집니다. **지금 배포판에는 수집 주소가 없어 묻지도 보내지도
+않습니다.** 앞으로 켜더라도 명령 이름·성공 여부·정해진 오류 분류 같은 고정 항목만 보내며 인자,
+종목, 금액, 계좌 번호, 오류 문구는 보내지 않습니다.
+
+```bash
+tossctl telemetry status    # 상태와 이유
+tossctl telemetry preview   # 전송 본문 예시(보내지 않음)
+tossctl telemetry off
+```
+
+`DO_NOT_TRACK=1`, `TOSSCTL_NO_TELEMETRY=1`, CI 환경에서는 항상 꺼집니다. 전체 항목은
+[텔레메트리 문서](https://github.com/JungHoonGhae/tossinvest-cli/blob/main/docs/telemetry.md)에 있습니다.
+
 ## 진단
 
 ```bash
