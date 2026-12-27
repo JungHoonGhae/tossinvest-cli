@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
 )
 
@@ -222,5 +223,83 @@ func TestListenWithRetryRecoversAfterIdleStall(t *testing.T) {
 	}
 	if len(events) != 1 || events[0].Type != "recovered" {
 		t.Fatalf("unexpected events: %+v", events)
+	}
+}
+
+// TestListenWithRetryBacksOffAfterShortGracefulClose: 연결 직후
+// connection-close 를 반복하는 서버에 대기 없이 재접속하면 안 된다.
+func TestListenWithRetryBacksOffAfterShortGracefulClose(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: connection-close\ndata: bye\n\n"))
+	}))
+	defer srv.Close()
+
+	l := NewListener(
+		&session.Session{Cookies: map[string]string{"SESSION": "x"}},
+		WithStreamURL(srv.URL),
+	)
+	ctx, cancel := context.WithTimeout(context.Background(), 900*time.Millisecond)
+	defer cancel()
+	if err := l.ListenWithRetry(ctx, func(Event) {}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("want deadline exceeded, got %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("short-lived connections must wait at least 1s, got %d connections in 0.9s", got)
+	}
+}
+
+// TestListenSendsSessionUserAgent: 로그인 때 저장한 User-Agent 를 보내고,
+// 없으면 기본값을 쓴다.
+func TestListenSendsSessionUserAgent(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{"saved", map[string]string{"User-Agent": "Synthetic-Browser/1.0"}, "Synthetic-Browser/1.0"},
+		{"not saved", nil, tossclient.DefaultBrowserUserAgent},
+	} {
+		var got atomic.Value
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got.Store(r.Header.Get("User-Agent"))
+			w.Header().Set("Content-Type", "text/event-stream")
+		}))
+		l := NewListener(
+			&session.Session{Cookies: map[string]string{"SESSION": "x"}, Headers: tc.headers},
+			WithStreamURL(srv.URL),
+		)
+		err := l.Listen(context.Background(), func(Event) {})
+		srv.Close()
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got.Load() != tc.want {
+			t.Errorf("%s: User-Agent = %q, want %q", tc.name, got.Load(), tc.want)
+		}
+	}
+}
+
+func TestReconnectDelay(t *testing.T) {
+	broken := errors.New("connection reset")
+	for _, tc := range []struct {
+		name            string
+		backoff, uptime time.Duration
+		err             error
+		wait, next      time.Duration
+	}{
+		{"short graceful close waits and grows", 2 * time.Second, time.Second, errConnectionClose, 2 * time.Second, 4 * time.Second},
+		{"short error keeps growing", 32 * time.Second, time.Second, broken, 32 * time.Second, time.Minute},
+		{"growth is capped", time.Minute, 0, nil, time.Minute, time.Minute},
+		{"error after a healthy connection resets", time.Minute, time.Hour, broken, 2 * time.Second, 4 * time.Second},
+		{"healthy hand-off reconnects at once", time.Minute, 5 * time.Minute, errConnectionClose, 0, 2 * time.Second},
+		{"idle stall after a healthy connection", time.Minute, time.Minute, errIdleTimeout, 0, 2 * time.Second},
+	} {
+		wait, next := reconnectDelay(tc.backoff, tc.uptime, tc.err)
+		if wait != tc.wait || next != tc.next {
+			t.Errorf("%s: got wait=%s next=%s, want wait=%s next=%s", tc.name, wait, next, tc.wait, tc.next)
+		}
 	}
 }

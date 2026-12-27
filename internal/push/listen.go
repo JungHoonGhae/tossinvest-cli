@@ -21,6 +21,8 @@ const (
 	defaultStreamURL = "https://sse-message.tossinvest.com/api/v1/wts-notification"
 	initialBackoff   = 2 * time.Second
 	maxBackoff       = 60 * time.Second
+	// 이만큼 유지된 연결은 정상으로 보고 대기 시간을 처음으로 되돌린다.
+	healthyThreshold = time.Minute
 	// 서버는 ~2초 간격으로 하트비트 코멘트를 보내므로, 이 시간 동안 한 바이트도
 	// 오지 않으면 반개방(half-open) stall 로 보고 재연결한다. 넉넉히 30배수.
 	defaultIdleTimeout = 60 * time.Second
@@ -39,8 +41,9 @@ var ErrPushUnauthorized = errors.New("push: stream unauthorized")
 var errIdleTimeout = errors.New("push: stream idle timeout")
 
 // errConnectionClose signals Toss's graceful `event: connection-close` frame,
-// emitted every few minutes. The retry loop reconnects immediately without
-// growing the backoff so a routine hand-off is not treated as an outage.
+// emitted every few minutes. After a healthy connection the retry loop
+// reconnects immediately so a routine hand-off is not treated as an outage; a
+// close right after connecting still backs off.
 var errConnectionClose = errors.New("push: server requested reconnect")
 
 type Event struct {
@@ -104,7 +107,12 @@ func (l *Listener) Listen(ctx context.Context, handler func(Event)) error {
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Cache-Control", "no-cache")
-	req.Header.Set("User-Agent", tossclient.DefaultBrowserUserAgent)
+	// The session is tied to the browser that logged in: send its User-Agent.
+	userAgent := l.session.Headers["User-Agent"]
+	if userAgent == "" {
+		userAgent = tossclient.DefaultBrowserUserAgent
+	}
+	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Referer", "https://www.tossinvest.com/")
 	req.Header.Set("Origin", "https://www.tossinvest.com")
 	for name, value := range l.session.Cookies {
@@ -133,6 +141,7 @@ func (l *Listener) Listen(ctx context.Context, handler func(Event)) error {
 func (l *Listener) ListenWithRetry(ctx context.Context, handler func(Event)) error {
 	backoff := initialBackoff
 	for {
+		started := time.Now()
 		err := l.Listen(ctx, handler)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -141,36 +150,40 @@ func (l *Listener) ListenWithRetry(ctx context.Context, handler func(Event)) err
 			return err
 		}
 
-		// An idle stall means unknown stream state: re-establish now without
-		// growing the backoff (like a graceful handoff). If the network is
-		// really down the re-dial fails fast and the normal backoff applies.
-		graceful := errors.Is(err, errConnectionClose) || errors.Is(err, errIdleTimeout)
+		var wait time.Duration
+		wait, backoff = reconnectDelay(backoff, time.Since(started), err)
 		switch {
 		case errors.Is(err, errIdleTimeout):
-			l.logf("push: no data for %s, reconnecting (stalled stream)", l.idleTimeout)
-		case graceful:
-			l.logf("push: server requested graceful reconnect")
+			l.logf("push: no data for %s, reconnecting in %s (stalled stream)", l.idleTimeout, wait)
+		case errors.Is(err, errConnectionClose):
+			l.logf("push: server requested graceful reconnect, reconnecting in %s", wait)
 		case err != nil:
-			l.logf("push: stream error, reconnecting in %s: %v", backoff, err)
+			l.logf("push: stream error, reconnecting in %s: %v", wait, err)
 		default:
-			l.logf("push: stream closed by server, reconnecting in %s", backoff)
+			l.logf("push: stream closed by server, reconnecting in %s", wait)
 		}
 
-		if !graceful {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(backoff):
-			}
-			backoff *= 2
-			if backoff > maxBackoff {
-				backoff = maxBackoff
-			}
-			continue
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
 		}
+	}
+}
 
+// reconnectDelay returns how long to wait before reconnecting and the backoff
+// for the disconnect after that. A connection that stayed up for
+// healthyThreshold resets the backoff, and its graceful hand-off or idle stall
+// reconnects at once. Short-lived connections always wait and keep backing
+// off, however they ended.
+func reconnectDelay(backoff, uptime time.Duration, err error) (wait, next time.Duration) {
+	if uptime >= healthyThreshold {
+		if errors.Is(err, errConnectionClose) || errors.Is(err, errIdleTimeout) {
+			return 0, initialBackoff
+		}
 		backoff = initialBackoff
 	}
+	return backoff, min(backoff*2, maxBackoff)
 }
 
 // idleReader errors when the wrapped stream delivers no bytes within timeout.
