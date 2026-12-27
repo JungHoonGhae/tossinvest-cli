@@ -200,7 +200,7 @@ func (c *Client) GetMarketCalendar(ctx context.Context, month string) (domain.Ma
 	}
 	month = strings.TrimSpace(month)
 	if month == "" {
-		month = time.Now().Format("2006-01")
+		month = time.Now().In(KoreaLocation).Format("2006-01")
 	}
 	if !monthRE.MatchString(month) {
 		return domain.MarketCalendar{}, fmt.Errorf("month must look like YYYY-MM, got %q", month)
@@ -253,7 +253,7 @@ func (c *Client) GetMarketCalendar(ctx context.Context, month string) (domain.Ma
 	// The AI note covers the current week, so attaching it to a month the user
 	// navigated away from would misdate it. Its absence is not an error —
 	// the calendar itself is the answer.
-	if month == time.Now().Format("2006-01") {
+	if month == time.Now().In(KoreaLocation).Format("2006-01") {
 		var sum quoteEnvelope[novaSummaryRaw]
 		if err := c.getJSON(ctx, c.infoBaseURL+"/api/v1/nova-calendar/ai/summary/weekly", &sum); err != nil {
 			out.Warnings = append(out.Warnings, "주간 AI 요약: "+err.Error())

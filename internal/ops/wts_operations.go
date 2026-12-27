@@ -900,7 +900,7 @@ func wtsOperations() []Operation {
 			// Probe asserts the events array: an empty month is possible, but
 			// the key vanishing means the shape changed.
 			Probe: &ProbeSpec{Name: "market-calendar", Method: "POST",
-				URL:  probeInfo + "/api/v4/calendar/monthly/" + time.Now().Format("2006-01"),
+				URL:  probeInfo + "/api/v4/calendar/monthly/" + time.Now().In(tossclient.KoreaLocation).Format("2006-01"),
 				Body: `{}`,
 				Check: func(status int, body []byte) error {
 					if err := ExpectStatus(status, 200); err != nil {
@@ -1089,7 +1089,7 @@ func wtsOperations() []Operation {
 					return nil, err
 				}
 				if year == 0 {
-					year = time.Now().Year()
+					year = time.Now().In(tossclient.KoreaLocation).Year()
 				}
 				return d.WTS.GetOverseasTransferIncome(ctx, year)
 			},
