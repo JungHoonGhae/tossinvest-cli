@@ -112,7 +112,7 @@ description: 주요 CLI 명령과 전체 기능 탐색 방법
 | `tossctl order preview --symbol <s> --side <buy\|sell> --qty <n> --price <p>` | dry-run 미리보기(주문 안 나감) |
 | `tossctl order place ... --execute --confirm <token>` | 실제 주문(2단계 게이트) |
 | `tossctl order cancel --order-id <id> --symbol <s> [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 취소 |
-| `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 정정 |
+| `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | 기본 preview; 같은 명령의 token으로 주문 정정. 미국 주식 가격을 바꿀 때는 `--currency-mode USD\|KRW` 필수(공식 API는 USD만) |
 | `tossctl orders list` · `orders completed` · `order show <id>` | 미체결/체결/단건 조회 |
 | `tossctl orders completed --all-dates --market all --size 50 --page 1` | 전체 기간의 최근 완료·취소 주문 조회 |
 | `tossctl orders official [--status OPEN\|CLOSED] [--symbol] [--from] [--to]` | 공식 주문 목록, 상태 원문 표시, 끝난 주문은 한 페이지씩(`--limit`·`--cursor`), 공식 키 필요 |
@@ -169,7 +169,7 @@ MCP는 `completed_orders`에 `{"all_dates":true,"market":"all","size":50,"page":
 | 명령 | 설명 |
 |------|------|
 | `tossctl init` | 온보딩 위저드(웹 세션 로그인·공식 키 등록·거래 설정 단계별 안내) |
-| `tossctl openapi login` | 공식 API Key·Secret 등록(환경변수·플래그·대화형, 파일 `0600`) |
+| `tossctl openapi login` | 공식 API Key·Secret 등록(`--key` + `--secret-stdin`, 파일 `0600`) |
 | `tossctl openapi status` | 키·토큰·허용 IP·라우팅 진단 |
 | `tossctl openapi test` | 실제 호출로 연결 검증 |
 | `tossctl openapi ip list` | 현재 허용 IP 목록 조회(WTS 세션 필요) |

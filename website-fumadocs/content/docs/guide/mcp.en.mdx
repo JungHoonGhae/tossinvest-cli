@@ -7,8 +7,8 @@ description: Expose tossctl as an MCP (Model Context Protocol) server — offici
 host (Claude Code, Claude Desktop, Codex, …) and an agent can drive accounts, balances, quotes,
 order books, trades, candles (official) plus **popularity rankings, investor flows, AI signals,
 screeners, sectors, earnings, briefings, dividends and other WTS-only reads** in natural language —
-and also place orders (buy/sell, cancel, amend). It speaks JSON-RPC 2.0 over stdin/stdout; no
-separate server or port.
+and also place orders (buy/sell, cancel, amend). It speaks JSON-RPC 2.0 over stdin/stdout by default, with no
+separate server or port; other devices can connect through [read-only HTTP](#read-from-another-device).
 
 ## Quick start — 3 steps
 
@@ -135,6 +135,46 @@ this in their config file (`tossctl` must be on `PATH`):
   }
 }
 ```
+
+## Read from another device
+
+To use tossctl from a phone or a remote agent, run it as an HTTP server on the computer where it is
+installed. The session and keys stay on that computer. It is off by default and **read-only**: orders,
+amendments, cancellations, and settings changes, previews included, are not listed and are refused
+even when trading is enabled in `config.json`.
+
+```bash
+export TOSSCTL_MCP_TOKEN="$(openssl rand -hex 32)"   # 32+ characters; give the client the same value
+tossctl mcp --http                                   # http://127.0.0.1:8765/mcp
+```
+
+The server listens on `127.0.0.1` only. To reach it from outside, point an HTTPS tunnel of your choice
+at that address. If the tunnel forwards the original hostname, allow it:
+
+```bash
+tossctl mcp --http --allow-host mcp.example.com
+```
+
+Register the tunnel address and token in the client. For example, in Claude Code's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tossinvest": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${TOSSCTL_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+- **Treat the token like a password.** Anyone who has it can read your account. To change it, restart the server with a new value.
+- If the tunnel provider terminates HTTPS, it can see the token and the results. Check whether your tunnel is encrypted all the way to your computer.
+- Requests carrying an `Origin` header are refused by default. Allow only the client you need with `--allow-origin https://app.example.com`. Web apps calling directly from a browser (CORS) are not supported.
+- Clients that cannot send a token header and only offer OAuth login cannot connect.
+- Restart the server after logging in again. Requests are limited to 1 MiB and 60 seconds of processing.
+- MCP `2026-07-28` and older `2025-11-25` and `2025-06-18` clients are supported.
 
 ## CLI vs MCP — when to use which (complementary)
 

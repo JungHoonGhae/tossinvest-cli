@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
@@ -421,7 +422,7 @@ func TestConditionalOrderOperationsAreVisibleAndPreviewable(t *testing.T) {
 	c := dummyClient(t, nil)
 	resps := runServer(t, c,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_operations","arguments":{"query":"conditional"}}}`,
-		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_operation","arguments":{"operation":"place_conditional_order","params":{"symbol":"005930","quantity":1,"expire_date":"2026-12-31","first_side":"BUY","first_trigger":70000,"first_order_price":69900}}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_operation","arguments":{"operation":"place_conditional_order","params":{"symbol":"005930","quantity":1,"expire_date":"`+time.Now().AddDate(0, 1, 0).Format("2006-01-02")+`","first_side":"BUY","first_trigger":70000,"first_order_price":69900}}}}`,
 	)
 
 	listText, listErr := toolText(t, resps[0])

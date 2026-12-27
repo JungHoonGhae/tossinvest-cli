@@ -25,6 +25,17 @@ type playwrightStorageState struct {
 }
 
 func (s *Service) ImportPlaywrightState(ctx context.Context, path string) (*session.Session, error) {
+	sess, err := readPlaywrightState(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.saveSession(ctx, sess); err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+func readPlaywrightState(path string) (*session.Session, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -65,10 +76,6 @@ func (s *Service) ImportPlaywrightState(ctx context.Context, path string) (*sess
 	}
 	if browserTabID := sess.Storage["localStorage:qr-tabId"]; browserTabID != "" {
 		sess.Headers["Browser-Tab-Id"] = browserTabID
-	}
-
-	if err := s.store.Save(ctx, sess); err != nil {
-		return nil, err
 	}
 
 	return sess, nil

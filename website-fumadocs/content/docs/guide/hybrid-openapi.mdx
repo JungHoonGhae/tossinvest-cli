@@ -149,7 +149,8 @@ tossctl openapi status   # 환경변수 자동 인식
 **② `tossctl openapi login` 이 만드는 자격증명 파일 (개인 개발 환경)**
 
 ```bash
-tossctl openapi login
+# Secret 만 담은 파일(권한 0600)을 표준 입력으로 넘깁니다
+tossctl openapi login --key tsck_live_xxxxxxxxxxxxxxxxxxxx --secret-stdin < secret.txt
 # → <config dir>/openapi-credentials.json (권한 0600) 에 저장
 ```
 
@@ -157,7 +158,7 @@ tossctl openapi login
 
 - 채팅·이슈·PR·커밋·스크린샷·로그에 평문 키·시크릿 붙여넣기
 - `config.json`·코드·문서에 하드코딩
-- `--key`/`--secret` 플래그 직접 입력 (셸 히스토리에 남음) — 환경변수를 씁니다
+- `--secret` 플래그에 시크릿 직접 입력 (셸 히스토리·프로세스 목록에 남음) — `--secret-stdin` 이나 환경변수를 씁니다. `--secret` 은 경고를 내고 계속 동작합니다
 - 허용 IP를 `0.0.0.0/0` 등 무제한으로 설정하지 말 것
 - 유출이 의심되면 **토스 앱에서 즉시 재발급**하세요
 
@@ -175,8 +176,10 @@ tossctl init
 ### 등록 / 갱신
 
 ```bash
-# 환경변수로 넘기거나 대화형으로 입력
-tossctl openapi login
+# 표준 입력으로 넘기기
+tossctl openapi login --key <KEY> --secret-stdin < secret.txt
+# 대화형으로 입력
+tossctl init
 ```
 
 ### 상태 확인 · 진단
