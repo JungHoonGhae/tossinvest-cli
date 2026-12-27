@@ -269,6 +269,7 @@ func failedBackend(err error) (telemetry.Backend, bool) {
 func classifyFailure(err error) (telemetry.Error, int) {
 	err = failureCause(err)
 	var (
+		unknown  *trading.OutcomeUnknownError
 		branch   *trading.BranchRequiredError
 		rejected *trading.PrepareRejectedError
 		disabled *trading.DisabledActionError
@@ -288,6 +289,8 @@ func classifyFailure(err error) (telemetry.Error, int) {
 		return false
 	}
 	switch {
+	case errors.As(err, &unknown): // first: it wraps the timeout or cancellation
+		return telemetry.ErrOrderUnconfirmed, 0
 	case errors.As(err, &branch):
 		return telemetry.ErrBrokerAction, branch.StatusCode
 	case errors.As(err, &rejected):

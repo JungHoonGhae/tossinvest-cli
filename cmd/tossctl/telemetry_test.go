@@ -44,6 +44,7 @@ func TestClassifyFailure(t *testing.T) {
 		"flattened session":  {userFacingCommandError(session.ErrNoSession), telemetry.ErrNoSession, 0},
 		"flattened gate":     {userFacingTradingError(config.Paths{}, trading.ErrConfirmMismatch), telemetry.ErrTradingGate, 0},
 		"flattened rejected": {userFacingPlaceError(config.Paths{}, &trading.PrepareRejectedError{StatusCode: 422, BrokerMessage: leaky}, nil), telemetry.ErrBrokerRejected, 422},
+		"outcome unknown":    {userFacingPlaceError(config.Paths{}, &trading.OutcomeUnknownError{Action: "place", Err: context.DeadlineExceeded}, nil), telemetry.ErrOrderUnconfirmed, 0},
 		"server":             {&tossclient.StatusError{StatusCode: 503, Endpoint: "/x/" + dummySymbol, Body: leaky}, telemetry.ErrServerStatus, 503},
 		"limited":            {&tossclient.StatusError{StatusCode: 429}, telemetry.ErrRateLimited, 429},
 		"official 4xx":       {&official.APIError{Code: 404, Body: leaky}, telemetry.ErrClientStatus, 404},
