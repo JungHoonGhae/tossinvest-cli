@@ -221,6 +221,9 @@ func (s *Service) PreviewAmend(intent orderintent.AmendIntent) Preview {
 		"A transport error can leave amendment outcome unknown; inspect pending and completed orders before retrying.",
 		"Amend wiring exists, but the current beta slice still needs more live verification.",
 	}
+	if intent.Price != nil && intent.CurrencyMode == "" {
+		warnings = append(warnings, "No price currency was given. KR orders use KRW, but a price change on a US order will be refused until the currency is set to USD or KRW.")
+	}
 	if liveID != original {
 		warnings = append(warnings, fmt.Sprintf("Order %q was replaced by an earlier amend/cancel; acting on live order %q", original, liveID))
 	}

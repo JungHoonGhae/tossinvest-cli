@@ -112,7 +112,7 @@ Trading is disabled by default. See the [Safety Model](/en/docs/guide/safety).
 | `tossctl order preview --symbol <s> --side <buy\|sell> --qty <n> --price <p>` | dry-run preview (no order sent) |
 | `tossctl order place ... --execute --confirm <token>` | Live order (two-step gate) |
 | `tossctl order cancel --order-id <id> --symbol <s> [--execute --confirm <token>]` | Preview by default; cancel with that command's token |
-| `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | Preview by default; amend with that command's token |
+| `tossctl order amend --order-id <id> ... [--execute --confirm <token>]` | Preview by default; amend with that command's token. Changing a US order's price requires `--currency-mode USD\|KRW` (the official API accepts only USD) |
 | `tossctl orders list` · `orders completed` · `order show <id>` | Pending/filled/single lookup |
 | `tossctl orders completed --all-dates --market all --size 50 --page 1` | Recent completed and canceled orders across all dates |
 | `tossctl orders official [--status OPEN\|CLOSED] [--symbol] [--from] [--to]` | Official order list with raw statuses, one page per call for closed orders (`--limit`, `--cursor`), official key required |

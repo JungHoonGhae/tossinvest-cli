@@ -14,7 +14,12 @@ import (
 	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/atomicfile"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/filelock"
 )
+
+// tokenLockWait bounds how long an exchange waits for another process's
+// exchange. It exceeds defaultTimeout so a slow but live exchange is waited out.
+const tokenLockWait = defaultTimeout + 5*time.Second
 
 // tokenResponse is the JSON payload returned by POST /oauth2/token.
 type tokenResponse struct {
@@ -82,6 +87,30 @@ func (m *tokenManager) token(ctx context.Context) (string, error) {
 	}
 
 	// 3. Exchange.
+	return m.exchangeUnlessShared(ctx, "")
+}
+
+// exchangeUnlessShared exchanges a new token while holding the cross-process
+// lock on cacheFile, unless another process stored a usable one (other than
+// rejected) in the meantime. Without the lock, processes that start together
+// each exchange and revoke each other's token.
+// Must be called with m.mu held.
+func (m *tokenManager) exchangeUnlessShared(ctx context.Context, rejected string) (string, error) {
+	lockCtx, cancel := context.WithTimeout(ctx, tokenLockWait)
+	defer cancel()
+	unlock, err := filelock.Lock(lockCtx, m.cacheFile)
+	if err == nil {
+		defer unlock()
+	} else if ctx.Err() != nil {
+		return "", fmt.Errorf("%w: %w", ErrTransport, err)
+	}
+	// Any other lock failure (unwritable cache directory, stuck holder) is not
+	// fatal: like the disk cache, sharing is best-effort.
+
+	if ct, err := m.loadCache(); err == nil && isStillValid(ct, time.Now()) && m.owns(ct) && ct.AccessToken != rejected {
+		m.cache = ct
+		return ct.AccessToken, nil
+	}
 	return m.exchange(ctx)
 }
 
@@ -117,15 +146,10 @@ func isStillValid(ct *cachedToken, now time.Time) bool {
 func (m *tokenManager) refresh(ctx context.Context, rejected string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now := time.Now()
-	if isStillValid(m.cache, now) && m.cache.AccessToken != rejected {
+	if isStillValid(m.cache, time.Now()) && m.cache.AccessToken != rejected {
 		return m.cache.AccessToken, nil
 	}
-	if ct, err := m.loadCache(); err == nil && isStillValid(ct, now) && m.owns(ct) && ct.AccessToken != rejected {
-		m.cache = ct
-		return ct.AccessToken, nil
-	}
-	return m.exchange(ctx)
+	return m.exchangeUnlessShared(ctx, rejected)
 }
 
 // exchange performs the actual POST /oauth2/token request.

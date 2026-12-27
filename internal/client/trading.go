@@ -171,6 +171,9 @@ func (c *Client) PlacePendingOrder(ctx context.Context, intent orderintent.Place
 	if err := c.postTradingJSONWithHeaders(ctx, fmt.Sprintf("%s/api/v2/wts/trading/order/create", c.certBaseURL), bodyCreate, map[string]string{
 		"X-Order-Key": prepare.Result.OrderKey,
 	}, &create); err != nil {
+		if submitOutcomeUnknown(err) {
+			return tradingflow.MutationResult{}, newOutcomeUnknownError(tradingflow.ActionPlace, err)
+		}
 		return tradingflow.MutationResult{}, classifyPlaceCreateFailure(err)
 	}
 	if autoAcceptFXConsent {
@@ -284,6 +287,27 @@ func classifyPlacePrepareFailure(err error) error {
 			BrokerMessage: message,
 		}
 	}
+}
+
+// submitOutcomeUnknown reports whether a failed final submit may still have
+// been accepted. Only a 3xx/4xx answer proves a rejection; a dropped connection,
+// a 5xx, or an unreadable success body does not.
+func submitOutcomeUnknown(err error) bool {
+	var statusErr *StatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.StatusCode >= 500
+	}
+	return !IsAuthError(err)
+}
+
+func newOutcomeUnknownError(action tradingflow.Action, err error) error {
+	var statusErr *StatusError
+	if errors.As(err, &statusErr) {
+		if messages := collectJSONStringsForKeys(statusErr.Body, map[string]struct{}{"message": {}}); len(messages) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.Join(uniqueNonEmptyStrings(messages), " / "))
+		}
+	}
+	return &tradingflow.OutcomeUnknownError{Action: action, Err: err}
 }
 
 // classifyPlaceCreateFailure surfaces the broker's rejection reason from an
@@ -545,6 +569,9 @@ func (c *Client) CancelPendingOrder(ctx context.Context, intent orderintent.Canc
 	if err := c.postTradingJSONWithHeaders(ctx, fmt.Sprintf("%s/api/v3/wts/trading/order/cancel/%s/%s", c.certBaseURL, order.OrderedDate, order.OrderNo), bodyCancel, map[string]string{
 		"X-Order-Key": prepare.Result.OrderKey,
 	}, &cancel); err != nil {
+		if submitOutcomeUnknown(err) {
+			err = newOutcomeUnknownError(tradingflow.ActionCancel, err)
+		}
 		return tradingflow.MutationResult{}, err
 	}
 	if strings.TrimSpace(cancel.Result.UUID) != "" &&
@@ -563,7 +590,8 @@ func (c *Client) CancelPendingOrder(ctx context.Context, intent orderintent.Canc
 
 	res, err := newOrderReconciler(c).reconcile(ctx, reconciliationRequest{
 		kind: "cancel", originalOrderID: intent.OrderID, productCode: order.StockCode,
-		symbol: intent.Symbol, market: orderintent.InferMarketFromStockCode(order.StockCode),
+		originalRef: referenceOrderIdentifier(order.OrderedDate, order.OrderNo, order.OrderID),
+		symbol:      intent.Symbol, market: orderintent.InferMarketFromStockCode(order.StockCode),
 		priceKRW: order.OrderPrice, quantity: expectedQty, side: order.TradeType, startedAt: startedAt,
 		excludeIDs: excludeIDs,
 	})
@@ -591,22 +619,36 @@ func (c *Client) AmendPendingOrder(ctx context.Context, intent orderintent.Amend
 		return tradingflow.MutationResult{}, err
 	}
 
-	// KR amends are KRW-denominated: no dollar rate is fetched (or billed as
-	// a failure mode) for them.
+	market := orderintent.InferMarketFromStockCode(order.StockCode)
+	orderCurrency := "USD"
+	if market == "kr" {
+		orderCurrency = "KRW"
+	}
+	// The code pattern alone decides how the price is sent, and its fallback is
+	// "us". Refuse when the listing itself does not agree.
+	if info.Currency != orderCurrency && !(market == "kr" && info.Currency == "") {
+		return tradingflow.MutationResult{}, fmt.Errorf("refusing to amend order %q: %s looks like a %s stock but is listed in %q", intent.OrderID, order.StockCode, orderCurrency, info.Currency)
+	}
+	if err := intent.CheckOrderCurrency(orderCurrency); err != nil {
+		return tradingflow.MutationResult{}, err
+	}
+
+	// KR amends are KRW-denominated and USD prices are sent as given: no dollar
+	// rate is fetched (or billed as a failure mode) for them.
 	var rate float64
-	if orderintent.InferMarketFromStockCode(order.StockCode) != "kr" {
+	if market != "kr" && intent.CurrencyMode != "USD" {
 		rate, err = c.getUSDBaseExchangeRate(ctx)
 		if err != nil {
 			return tradingflow.MutationResult{}, err
 		}
 	}
 
-	excludeIDs, snapshotWarn := snapshotOrderIDs(ctx, c, orderintent.InferMarketFromStockCode(order.StockCode))
-	bodyPrepare, expectedPriceKRW, expectedQty, err := buildAmendBody(order, info.Market.Code, rate, intent.Quantity, intent.Price, true)
+	excludeIDs, snapshotWarn := snapshotOrderIDs(ctx, c, market)
+	bodyPrepare, expectedPrice, expectedQty, err := buildAmendBody(order, info.Market.Code, rate, intent, true)
 	if err != nil {
 		return tradingflow.MutationResult{}, err
 	}
-	bodyCorrect, _, _, err := buildAmendBody(order, info.Market.Code, rate, intent.Quantity, intent.Price, false)
+	bodyCorrect, _, _, err := buildAmendBody(order, info.Market.Code, rate, intent, false)
 	if err != nil {
 		return tradingflow.MutationResult{}, err
 	}
@@ -621,6 +663,9 @@ func (c *Client) AmendPendingOrder(ctx context.Context, intent orderintent.Amend
 
 	var correct mutationEnvelope[cancelResult]
 	if err := c.postTradingJSON(ctx, fmt.Sprintf("%s/api/v2/wts/trading/order/correct/%s/%s", c.certBaseURL, order.OrderedDate, order.OrderNo), bodyCorrect, &correct); err != nil {
+		if submitOutcomeUnknown(err) {
+			err = newOutcomeUnknownError(tradingflow.ActionAmend, err)
+		}
 		return tradingflow.MutationResult{}, err
 	}
 	if strings.TrimSpace(correct.Result.UUID) != "" &&
@@ -631,9 +676,12 @@ func (c *Client) AmendPendingOrder(ctx context.Context, intent orderintent.Amend
 
 	res, err := newOrderReconciler(c).reconcile(ctx, reconciliationRequest{
 		kind: "amend", originalOrderID: intent.OrderID, productCode: order.StockCode,
-		symbol: info.Symbol, market: orderintent.InferMarketFromStockCode(order.StockCode),
-		priceKRW: expectedPriceKRW, quantity: expectedQty, side: order.TradeType, startedAt: startedAt,
+		symbol: info.Symbol, market: market,
+		priceKRW: expectedPrice, quantity: expectedQty, side: order.TradeType, startedAt: startedAt,
 		excludeIDs: excludeIDs,
+		// The ledger shows KRW, so a USD price cannot be compared with it. As
+		// with place, relax only when a snapshot excludes old orders.
+		matchAnyPrice: intent.Price != nil && intent.CurrencyMode == "USD" && excludeIDs != nil,
 	})
 	if err != nil {
 		return tradingflow.MutationResult{}, err
@@ -870,7 +918,7 @@ func decodePendingOrderDetails(raw json.RawMessage) (pendingOrderDetails, error)
 	}, nil
 }
 
-func buildAmendBody(order pendingOrderDetails, marketCode string, usdRate float64, quantity *float64, priceKRW *float64, withOrderKey bool) ([]byte, float64, float64, error) {
+func buildAmendBody(order pendingOrderDetails, marketCode string, usdRate float64, intent orderintent.AmendIntent, withOrderKey bool) ([]byte, float64, float64, error) {
 	// Amend applies to the surviving quantity: default to what is still
 	// pending (the cancel path uses PendingQuantity for the same reason).
 	// Falling back to the total only when pending is unset keeps a data
@@ -879,26 +927,29 @@ func buildAmendBody(order pendingOrderDetails, marketCode string, usdRate float6
 	if targetQty <= 0 {
 		targetQty = order.Quantity
 	}
-	if quantity != nil {
-		targetQty = *quantity
+	if intent.Quantity != nil {
+		targetQty = *intent.Quantity
 	}
 
-	targetPriceKRW := order.OrderPrice
-	if priceKRW != nil {
-		targetPriceKRW = *priceKRW
+	targetPrice := order.OrderPrice
+	if intent.Price != nil {
+		targetPrice = *intent.Price
 	}
 	// KR orders are KRW-denominated on the wire (same as buildPlaceBody): no
-	// FX conversion. US orders send USD: a new KRW price divides by the
-	// current rate; a priceless (quantity-only) amend keeps the order's own
-	// USD price instead of re-deriving it from KRW at today's rate.
+	// FX conversion. US orders send USD: a new USD price goes as given, a new
+	// KRW price divides by the current rate; a priceless (quantity-only) amend
+	// keeps the order's own USD price instead of re-deriving it from KRW at
+	// today's rate.
 	var priceValue float64
 	switch {
 	case orderintent.InferMarketFromStockCode(order.StockCode) == "kr":
-		priceValue = targetPriceKRW
-	case priceKRW == nil:
+		priceValue = targetPrice
+	case intent.Price == nil:
 		priceValue = order.OrderUSDPrice
+	case intent.CurrencyMode == "USD":
+		priceValue = roundUSDPrice(targetPrice)
 	default:
-		priceValue = roundUSDPrice(targetPriceKRW / usdRate)
+		priceValue = roundUSDPrice(targetPrice / usdRate)
 	}
 
 	payload := map[string]any{
@@ -923,7 +974,7 @@ func buildAmendBody(order pendingOrderDetails, marketCode string, usdRate float6
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	return body, targetPriceKRW, targetQty, nil
+	return body, targetPrice, targetQty, nil
 }
 
 func buildCancelBodies(order pendingOrderDetails) ([]byte, []byte, error) {

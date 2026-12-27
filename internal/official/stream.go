@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
 	"github.com/coder/websocket"
 )
 
@@ -301,16 +302,10 @@ func StreamSubscriptions(trade, orderbook []string, accountSeqs []string) []Subs
 	return subs
 }
 
-// marketOf uses the same numeric-leading convention as WTS symbol resolution.
-// This includes codes such as 0101N0 without mistaking six-letter US tickers for KR.
+// marketOf expects the bare symbols the official API uses (no "A" prefix).
 func marketOf(symbol string) string {
-	if len(symbol) != 6 || symbol[0] < '0' || symbol[0] > '9' {
-		return "us"
+	if orderintent.IsKRStockCode(symbol) {
+		return "kr"
 	}
-	for _, r := range symbol {
-		if !((r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')) {
-			return "us"
-		}
-	}
-	return "kr"
+	return "us"
 }
