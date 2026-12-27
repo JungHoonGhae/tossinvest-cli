@@ -212,3 +212,28 @@ func TestAuthStatusNoAuthRequired(t *testing.T) {
 		t.Errorf("want both disconnected with no auth, got %+v", got)
 	}
 }
+
+// A cut-off transaction list keeps its array payload and explains itself in an
+// extra text block, also with a `fields` projection.
+func TestTransactionsReportsMissingRows(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"result":{"body":[{"type":"1","stockCode":"DUMMY","amount":1,"adjustedAmount":1,"date":"2026-01-08"}],"lastPage":false}}`)
+	}))
+	t.Cleanup(server.Close)
+	wts := tossclient.New(tossclient.Config{
+		HTTPClient: server.Client(), APIBaseURL: server.URL,
+		Session: &session.Session{Cookies: map[string]string{"SESSION": "s"}},
+	})
+	for _, fields := range []string{`[]`, `["stock_code"]`} {
+		resps := driveWTS(t, wts, initLine,
+			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_operation","arguments":{"operation":"transactions","params":{"market":"kr","from":"2026-01-01","to":"2026-01-10","page_limit":1},"fields":`+fields+`}}}`)
+		content := resps[1]["result"].(map[string]any)["content"].([]any)
+		var items []map[string]any
+		if err := json.Unmarshal([]byte(content[0].(map[string]any)["text"].(string)), &items); err != nil || len(items) != 1 || items[0]["stock_code"] != "DUMMY" {
+			t.Fatalf("payload must stay a transaction array: %v, %v", content[0], err)
+		}
+		if len(content) != 2 || !strings.Contains(content[1].(map[string]any)["text"].(string), "page_limit") {
+			t.Fatalf("want a missing-rows notice, got %v", content)
+		}
+	}
+}

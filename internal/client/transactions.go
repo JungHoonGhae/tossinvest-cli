@@ -1,8 +1,12 @@
 package client
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -159,14 +163,28 @@ func (c *Client) ListTransactions(ctx context.Context, market string, from, to t
 		Items:    make([]domain.Transaction, 0, len(envelope.Result.Body)),
 		LastPage: envelope.Result.LastPage,
 	}
-	for _, raw := range envelope.Result.Body {
-		tx := parseTransaction(raw, market)
+	contentCount := make(map[string]int)
+	for i, raw := range envelope.Result.Body {
+		tx, err := parseTransaction(raw, market)
+		if err != nil {
+			return domain.TransactionPage{}, fmt.Errorf("invalid transactions response: item %d: %w", i, err)
+		}
+		// Content keys repeat for identical rows; number them within the page.
+		if strings.Contains(tx.SortKey, transactionContentMark) {
+			contentCount[tx.SortKey]++
+			tx.SortKey = fmt.Sprintf("%s:%d", tx.SortKey, contentCount[tx.SortKey])
+		}
+		// The page holds the newest rows up to range.to, so a row older than
+		// range.from means the whole range has been read.
+		if transactionPredates(tx, fromDay.Format("2006-01-02")) {
+			page.LastPage = true
+		}
 		if !transactionWithinRange(tx, fromDay, toDayExclusive) {
 			continue
 		}
 		page.Items = append(page.Items, tx)
 	}
-	if !envelope.Result.LastPage {
+	if !page.LastPage {
 		page.Next = &domain.PagingParam{
 			Number:  envelope.Result.PagingParam.Number + 1,
 			Size:    envelope.Result.PagingParam.Size,
@@ -184,67 +202,63 @@ func (c *Client) ListTransactions(ctx context.Context, market string, from, to t
 // range.to bound. To fetch older items we re-request with range.to set to the
 // oldest date seen in the previous page, then deduplicate by SortKey (since the
 // boundary date repeats across pages). pageLimit<=0 defaults to
-// TransactionsDefaultPageLimit to avoid runaway loops.
-func (c *Client) ListAllTransactions(ctx context.Context, market string, from, to time.Time, filter string, size, pageLimit int) ([]domain.Transaction, error) {
+// TransactionsDefaultPageLimit to avoid runaway loops. If paging stops before
+// the range is covered, the result says why in Incomplete.
+func (c *Client) ListAllTransactions(ctx context.Context, market string, from, to time.Time, filter string, size, pageLimit int) (domain.TransactionList, error) {
 	if pageLimit <= 0 {
 		pageLimit = TransactionsDefaultPageLimit
 	}
 	// Normalize once up front so loop comparisons use the canonical range.
 	market, err := normalizeTransactionMarket(market)
 	if err != nil {
-		return nil, err
+		return domain.TransactionList{}, err
 	}
 	from, to, err = normalizeTransactionRange(from, to)
 	if err != nil {
-		return nil, err
+		return domain.TransactionList{}, err
 	}
 	seen := make(map[string]struct{})
-	all := make([]domain.Transaction, 0)
+	list := domain.TransactionList{Items: make([]domain.Transaction, 0)}
 	currentTo := to
 	for i := 0; i < pageLimit; i++ {
 		page, err := c.ListTransactions(ctx, market, from, currentTo, filter, size, 0)
 		if err != nil {
-			return nil, err
+			return domain.TransactionList{}, err
 		}
-		// ListTransactions already filters by the range, so we watch the
-		// earliest date here to decide when to stop paging.
-		newThisPage := 0
 		var earliest time.Time
-		var earliestSet bool
 		for _, tx := range page.Items {
-			if tx.SortKey != "" {
-				if _, dup := seen[tx.SortKey]; dup {
-					continue
-				}
-				seen[tx.SortKey] = struct{}{}
+			if d := extractTransactionDate(tx); !d.IsZero() && (earliest.IsZero() || d.Before(earliest)) {
+				earliest = d
 			}
-			all = append(all, tx)
-			newThisPage++
-			if d := extractTransactionDate(tx); !d.IsZero() {
-				if !earliestSet || d.Before(earliest) {
-					earliest = d
-					earliestSet = true
-				}
+			if _, dup := seen[tx.SortKey]; dup {
+				continue
 			}
+			seen[tx.SortKey] = struct{}{}
+			list.Items = append(list.Items, tx)
 		}
 		if page.LastPage {
-			return all, nil
+			list.OldestDate = ""
+			return list, nil
 		}
-		if newThisPage == 0 || !earliestSet {
-			return all, nil
+		if earliest.IsZero() {
+			list.Incomplete = domain.TransactionsNoDate
+			return list, nil
 		}
-		// snap earliest to midnight so range.to has day granularity
-		earliestDay := time.Date(earliest.Year(), earliest.Month(), earliest.Day(), 0, 0, 0, 0, earliest.Location())
-		if !earliestDay.Before(currentTo) {
-			// would not advance: break to avoid infinite loop when >size entries share one day
-			return all, nil
+		list.OldestDate = earliest.Format("2006-01-02")
+		if list.OldestDate >= currentTo.Format("2006-01-02") {
+			// The same range.to would return the same page again.
+			list.Incomplete = domain.TransactionsBusyDay
+			return list, nil
 		}
-		if earliestDay.Before(from) {
-			return all, nil
+		// Snap to midnight so range.to has day granularity. from may carry a
+		// clock time on that same day; it must not end up after range.to.
+		currentTo = time.Date(earliest.Year(), earliest.Month(), earliest.Day(), 0, 0, 0, 0, earliest.Location())
+		if from.After(currentTo) {
+			from = currentTo
 		}
-		currentTo = earliestDay
 	}
-	return all, nil
+	list.Incomplete = domain.TransactionsPageLimit
+	return list, nil
 }
 
 // transactionRangeBounds returns the inclusive [fromDay, toDayExclusive) window
@@ -265,6 +279,19 @@ func transactionWithinRange(tx domain.Transaction, fromDay, toDayExclusive time.
 		return true
 	}
 	return !d.Before(fromDay) && d.Before(toDayExclusive)
+}
+
+// transactionPredates reports whether every date the row carries is before day.
+// Using the latest one keeps a trade ordered earlier but settled inside the
+// range from ending the read too soon.
+func transactionPredates(tx domain.Transaction, day string) bool {
+	latest := ""
+	for _, value := range []string{tx.DateTime, tx.Date, tx.OrderDate, tx.SettlementDate} {
+		if len(value) >= len(day) {
+			latest = max(latest, value[:len(day)])
+		}
+	}
+	return latest != "" && latest < day
 }
 
 // extractTransactionDate returns the event date to use for range filtering.
@@ -393,7 +420,9 @@ func parseSettlementEstimates(flat map[string]json.RawMessage) []domain.Settleme
 	return out
 }
 
-func parseTransaction(raw json.RawMessage, market string) domain.Transaction {
+// parseTransaction fails when a field changed type: decoding it anyway would
+// report a real transaction as a zero amount.
+func parseTransaction(raw json.RawMessage, market string) (domain.Transaction, error) {
 	tx := domain.Transaction{Market: market, Raw: raw}
 	switch market {
 	case "us":
@@ -433,7 +462,12 @@ func parseTransaction(raw json.RawMessage, market string) domain.Transaction {
 		} `json:"compositeKey"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return tx
+		// The decoder's own message can quote the value, which is account data.
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && typeErr.Field != "" {
+			return tx, fmt.Errorf("field %q has an unexpected type", typeErr.Field)
+		}
+		return tx, fmt.Errorf("not a transaction object")
 	}
 
 	tx.Type = payload.Type
@@ -479,9 +513,14 @@ func parseTransaction(raw json.RawMessage, market string) domain.Transaction {
 	}
 
 	tx.SortKey = buildTransactionSortKey(tx, payload.CompositeKey.ID, payload.CompositeKey.No, payload.CompositeKey.OrderDate, payload.CompositeKey.Date)
-	return tx
+	return tx, nil
 }
 
+const transactionContentMark = "|content:"
+
+// buildTransactionSortKey returns the row's date plus its id/no. Rows without
+// either get a digest of their content instead, since a date alone would merge
+// every such row of that day.
 func buildTransactionSortKey(tx domain.Transaction, id, no any, orderDate, date string) string {
 	var builder strings.Builder
 	switch {
@@ -494,15 +533,35 @@ func buildTransactionSortKey(tx domain.Transaction, id, no any, orderDate, date 
 	case date != "":
 		builder.WriteString(date)
 	}
-	if id != nil {
-		builder.WriteString("|")
-		builder.WriteString(fmt.Sprint(id))
+	identified := false
+	for _, part := range []any{id, no} {
+		if part != nil && part != "" {
+			builder.WriteString("|")
+			builder.WriteString(fmt.Sprint(part))
+			identified = true
+		}
 	}
-	if no != nil {
-		builder.WriteString("|")
-		builder.WriteString(fmt.Sprint(no))
+	if !identified {
+		builder.WriteString(transactionContentMark)
+		builder.WriteString(transactionContentDigest(tx.Raw))
 	}
 	return builder.String()
+}
+
+// transactionContentDigest ignores key order and whitespace, so a row read
+// again on the next page gets the same digest.
+func transactionContentDigest(raw json.RawMessage) string {
+	content := []byte(raw)
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if decoder.Decode(&value) == nil {
+		if canonical, err := json.Marshal(value); err == nil {
+			content = canonical
+		}
+	}
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
 }
 
 // rawJSONScalarToString unwraps a json.RawMessage scalar (string or number) into its

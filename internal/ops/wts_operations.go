@@ -1719,7 +1719,7 @@ func wtsOperations() []Operation {
 				{Name: "to", Type: "string", Desc: "end date YYYY-MM-DD (default: today)"},
 				{Name: "filter", Type: "string", Desc: "transaction type filter (optional)"},
 				{Name: "size", Type: "integer", Desc: "page size (default 50)"},
-				{Name: "page_limit", Type: "integer", Desc: "max pages to aggregate (default 20)"},
+				{Name: "page_limit", Type: "integer", Desc: "max pages to aggregate (default 20). A notice outside the JSON result says when transactions may be missing"},
 			},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				market, err := argString(args, "market")
@@ -1767,7 +1767,8 @@ func wtsOperations() []Operation {
 						return nil, fmt.Errorf("invalid `to` date (want YYYY-MM-DD): %v", err)
 					}
 				}
-				return d.WTS.ListAllTransactions(ctx, market, from, to, filter, size, pageLimit)
+				list, err := d.WTS.ListAllTransactions(ctx, market, from, to, filter, size, pageLimit)
+				return transactionsResult(list, err)
 			},
 		},
 		{
@@ -1850,4 +1851,24 @@ func completedOrdersResult(list domain.OrderList, page int, err error) (any, err
 	}
 	return notedResult{payload: list.Orders, notice: fmt.Sprintf(
 		"This is not the full list: more completed orders exist. Call completed_orders again with page=%d and the same other parameters.", page+1)}, nil
+}
+
+// transactionsResult keeps the payload a bare transaction array and carries the
+// reason for missing rows as a notice.
+func transactionsResult(list domain.TransactionList, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	notice := ""
+	switch list.Incomplete {
+	case domain.TransactionsPageLimit:
+		notice = fmt.Sprintf("the page limit was reached, so transactions on or before %s may be missing. Call transactions again with a larger page_limit or a shorter date range.", list.OldestDate)
+	case domain.TransactionsBusyDay:
+		notice = fmt.Sprintf("%s has more transactions than one page holds, so transactions on or before that date may be missing. Call transactions again with a larger size.", list.OldestDate)
+	case domain.TransactionsNoDate:
+		notice = "the server returned a page without a usable date, so older transactions may be missing. Call transactions again with a shorter date range."
+	default:
+		return list.Items, nil
+	}
+	return notedResult{payload: list.Items, notice: "This is not the full list: " + notice}, nil
 }

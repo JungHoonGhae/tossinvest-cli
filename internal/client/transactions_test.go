@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,7 +195,7 @@ func TestListAllTransactionsPagesUntilLastPage(t *testing.T) {
 		Session:     &session.Session{Cookies: map[string]string{"SESSION": "x"}},
 	})
 
-	items, err := client.ListAllTransactions(
+	list, err := client.ListAllTransactions(
 		context.Background(), "kr",
 		time.Date(2026, 1, 1, 0, 0, 0, 0, KoreaLocation),
 		time.Date(2026, 4, 19, 0, 0, 0, 0, KoreaLocation),
@@ -203,6 +204,7 @@ func TestListAllTransactionsPagesUntilLastPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListAllTransactions error: %v", err)
 	}
+	items := list.Items
 	if calls != 2 {
 		t.Fatalf("expected 2 page fetches, got %d", calls)
 	}
@@ -423,5 +425,99 @@ func TestParseTransactionFilter(t *testing.T) {
 	}
 	if _, err := parseTransactionFilter("garbage"); err == nil {
 		t.Fatal("expected error for unknown name")
+	}
+}
+
+func transactionsTestClient(t *testing.T, respond func(to string) string) *Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(respond(r.URL.Query().Get("range.to"))))
+	}))
+	t.Cleanup(server.Close)
+	return New(Config{
+		HTTPClient: server.Client(), APIBaseURL: server.URL,
+		Session: &session.Session{Cookies: map[string]string{"SESSION": "x"}},
+	})
+}
+
+// Rows without an id used to be keyed by date alone, so only one per day
+// survived. Identical rows are told apart by their position, and rows repeated
+// on the boundary date of the next page are still merged.
+func TestListAllTransactionsKeepsSameDayRowsWithoutID(t *testing.T) {
+	t.Parallel()
+	const (
+		newer = `{"type":"1","stockCode":"N","amount":5,"adjustedAmount":-5,"date":"2026-01-09","compositeKey":{"id":null}}`
+		buy   = `{"type":"1","stockCode":"A","amount":1,"adjustedAmount":-1,"date":"2026-01-08","compositeKey":{"orderDate":"2026-01-08","tradeType":"buy","id":null}}`
+		// The same record with its keys in another order.
+		buyReordered = `{"compositeKey":{"id":null,"tradeType":"buy","orderDate":"2026-01-08"},"date":"2026-01-08","adjustedAmount":-1,"amount":1,"stockCode":"A","type":"1"}`
+		sell         = `{"type":"1","stockCode":"B","amount":2,"adjustedAmount":2,"date":"2026-01-08","compositeKey":{"orderDate":"2026-01-08","tradeType":"sell","id":""}}`
+		withID       = `{"type":"1","stockCode":"C","amount":3,"adjustedAmount":3,"date":"2026-01-08","compositeKey":{"orderDate":"2026-01-08","id":7}}`
+	)
+	client := transactionsTestClient(t, func(to string) string {
+		if to == "2026-01-10" {
+			return `{"result":{"body":[` + newer + `,` + withID + `,` + buy + `],"lastPage":false}}`
+		}
+		return `{"result":{"body":[` + withID + `,` + buyReordered + `,` + buy + `,` + sell + `],"lastPage":true}}`
+	})
+	list, err := client.ListAllTransactions(context.Background(), "kr",
+		time.Date(2026, 1, 1, 0, 0, 0, 0, KoreaLocation), time.Date(2026, 1, 10, 0, 0, 0, 0, KoreaLocation), "all", 3, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, tx := range list.Items {
+		got = append(got, tx.StockCode)
+	}
+	if strings.Join(got, "") != "NCAAB" || list.Incomplete != "" {
+		t.Fatalf("got %v, incomplete %q; want N C A A B", got, list.Incomplete)
+	}
+	if list.Items[1].SortKey != "2026-01-08|7" {
+		t.Errorf("keys built from an id must not change: %q", list.Items[1].SortKey)
+	}
+}
+
+// The default --from carries a clock time, so its first day starts before it.
+func TestListAllTransactionsReadsAllOfTheFirstDay(t *testing.T) {
+	t.Parallel()
+	row := func(stock, date string) string {
+		return `{"type":"1","stockCode":"` + stock + `","amount":1,"adjustedAmount":1,"date":"` + date + `"}`
+	}
+	client := transactionsTestClient(t, func(to string) string {
+		if to == "2026-01-10" {
+			return `{"result":{"body":[` + row("A", "2026-01-09") + `,` + row("B", "2026-01-01") + `],"lastPage":false}}`
+		}
+		return `{"result":{"body":[` + row("B", "2026-01-01") + `,` + row("C", "2026-01-01") + `],"lastPage":true}}`
+	})
+	list, err := client.ListAllTransactions(context.Background(), "kr",
+		time.Date(2026, 1, 1, 15, 0, 0, 0, KoreaLocation), time.Date(2026, 1, 10, 15, 0, 0, 0, KoreaLocation), "all", 2, 5)
+	if err != nil || len(list.Items) != 3 || list.Incomplete != "" {
+		t.Fatalf("got %d rows, incomplete %q, err %v; want 3 complete rows", len(list.Items), list.Incomplete, err)
+	}
+}
+
+func TestListAllTransactionsReportsPageWithoutDate(t *testing.T) {
+	t.Parallel()
+	client := transactionsTestClient(t, func(string) string {
+		return `{"result":{"body":[{"type":"2","amount":1,"adjustedAmount":1}],"lastPage":false}}`
+	})
+	list, err := client.ListAllTransactions(context.Background(), "kr",
+		time.Date(2026, 1, 1, 0, 0, 0, 0, KoreaLocation), time.Date(2026, 1, 10, 0, 0, 0, 0, KoreaLocation), "all", 0, 5)
+	if err != nil || len(list.Items) != 1 || list.Incomplete != domain.TransactionsNoDate {
+		t.Fatalf("got %+v, %v", list, err)
+	}
+}
+
+func TestListTransactionsRejectsChangedFieldTypes(t *testing.T) {
+	t.Parallel()
+	for field, value := range map[string]string{
+		"amount": `"98765"`, "adjustedAmount": `{"krw":98765}`, "quantity": `"98765"`, "balanceAmount": `[98765]`, "date": `98765`,
+	} {
+		client := transactionsTestClient(t, func(string) string {
+			return `{"result":{"body":[{"type":"1","stockCode":"A","` + field + `":` + value + `}],"lastPage":true}}`
+		})
+		_, err := client.ListTransactions(context.Background(), "kr", time.Time{}, time.Time{}, "all", 0, 0)
+		if err == nil || !strings.Contains(err.Error(), field) || strings.Contains(err.Error(), "98765") {
+			t.Errorf("%s: err = %v, want the field name without its value", field, err)
+		}
 	}
 }

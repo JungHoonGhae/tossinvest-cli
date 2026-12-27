@@ -143,6 +143,11 @@ MCP는 `completed_orders`에 `{"all_dates":true,"market":"all","size":50,"page":
 | `tossctl transactions ledger [--type BUY,SELL] [--from] [--to]` | 공식 거래내역, 국내·미국 통합·결제일 기준, 한 페이지씩(`--limit`·`--cursor`), 공식 키 필요 |
 | `tossctl export positions\|orders --market us\|kr\|all` | CSV 내보내기 |
 
+`transactions list`는 한 페이지(`--size`, 기본 50건)만 조회하고, `--all`을 붙이면 기간 전체를 `--page-limit`
+(기본 10페이지)까지 이어서 조회합니다. 페이지 한도에 닿거나 하루 거래가 한 페이지보다 많아 빠진 거래가 있을 수
+있으면 stderr로 알립니다. JSON·CSV 출력은 그대로이며, `ops call`도 stderr로, MCP는 결과 뒤의 별도 텍스트로
+알립니다. 금액·수량 등의 형식을 읽을 수 없으면 0으로 표시하지 않고 오류로 끝냅니다.
+
 ## 계좌 부가기능 · 알림
 
 | 명령 | 설명 |

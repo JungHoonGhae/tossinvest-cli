@@ -221,7 +221,6 @@ func (s *Service) collectTransactions(ctx context.Context, market string, o Sync
 			return out, "transaction request failed; collection is incomplete"
 		}
 		earliest := ""
-		occurrences := map[string]int{}
 		for _, raw := range page.Items {
 			t := transaction(raw)
 			if t.Market == "" {
@@ -230,12 +229,8 @@ func (s *Service) collectTransactions(ctx context.Context, market string, o Sync
 			if _, err := time.Parse("2006-01-02", t.Date); err == nil && (earliest == "" || t.Date < earliest) {
 				earliest = t.Date
 			}
-			if t.Key == "" {
-				b, _ := json.Marshal(t)
-				base := digest(b)
-				occurrences[base]++
-				t.Key = fmt.Sprintf("content:%s:%d", base, occurrences[base])
-			}
+			// The client numbers identical rows, so equal keys are only the
+			// boundary date read again on the next page.
 			if !seen[t.Key] {
 				seen[t.Key] = true
 				out = append(out, t)
