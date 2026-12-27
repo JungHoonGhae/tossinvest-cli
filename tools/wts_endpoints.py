@@ -72,6 +72,7 @@ GO_FMT_VERB_RE = re.compile(
 DISCOVERY_MAX_BUILDS = 8
 DISCOVERY_MAX_CHUNKS = 1000
 DISCOVERY_MAX_ROUTES = 2000
+DISCOVERY_MAX_DEAD_LAZY_CHUNKS = 10
 DISCOVERY_MAX_REDIRECTS = 5
 DISCOVERY_MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 DISCOVERY_MAX_TOTAL_BYTES = 256 * 1024 * 1024
@@ -398,6 +399,7 @@ EXCLUDED = [
     # 토스 계좌 간 주식 이동(사내 대체) 흐름. 1원 인증·계좌 검증·draft/continue 가 섞인 자산 이동
     # 절차라 계좌관리 "변경" 과 같은 기준으로 제외한다. 2026-10-12 번들엔 descriptor 만 있고 웹 소비 코드가 없다.
     (r"^/api/v\d+/stockinout/intra-firm/", "intra-firm stock transfer flow (asset movement)"),
+    (r"^/api/v\d+/foreign-(?:transfer|currency-account)/", "foreign-currency transfer/account flow (asset movement)"),
     (r"^/api/v\d+/terms", "legal terms"),
     (r"^/api/v\d+/portal/agreement-modules", "legal terms UI"),
     (r"^/api/v\d+/login", "login flow (handled by auth-helper)"),
@@ -594,6 +596,49 @@ DEFAULT_ASSET_BASE = "/assets/v2"
 def _asset_base(html, fallback=DEFAULT_ASSET_BASE):
     match = re.search(ASSET_BASE_RE, html or "")
     return match.group(1) if match else fallback
+
+# webpack 런타임(`webpack-*.js`)의 지연 로딩 목록. 어떤 라우트 HTML 에도 안 나오는
+# 청크가 여기에만 있다(2026-12-27 측정: service 183개, www 106개). 한 삼항식 안에 세
+# 형태가 섞인다:
+#   1. 9797===e?"static/chunks/9797-<hash>.js"
+#   2. 42234===c?"static/chunks/"+c+"-<hash>.js"
+#   3. "static/chunks/"+({<id>:"<name>"}[c]||c)+"."+{<id>:"<hash>"}[c]+".js"
+# 워커 청크도 작은 런타임을 따로 싣는데, 3의 별칭이 `(7137===e?"<name>":e)` 이거나 2에서
+# id 조건이 빠진다(자식이 하나뿐일 때). 후자의 id 는 `r.e(<id>)` 호출에서 읽는다.
+_LAZY_PREFIX = '"static/chunks/'
+_LAZY_LITERAL_RE = re.compile(r'"static/chunks/([^"]+\.js)"')
+_LAZY_ID_SUFFIX_RE = re.compile(r'(?:(\d+)===\w+\?)?"static/chunks/"\+\w+\+"([^"]+\.js)"')
+_LAZY_LOAD_RE = re.compile(r"\b\w+\.e\((\d+)\)")
+_LAZY_HASH_MAP_RE = re.compile(
+    r'"static/chunks/"\+(?:\(+\{([^{}]*)\}\)?\[\w+\]\|\|\w+\)'
+    r'|\(((?:\d+===\w+\?"[^"]*":)+)\w+\)|\w+)'
+    r'\+"\."\+\(?\{([^{}]+)\}\)?\[\w+\]\+"\.js"'
+)
+_LAZY_MAP_ENTRY_RE = re.compile(r'(\w+):"([^"]*)"')
+_LAZY_TERNARY_ENTRY_RE = re.compile(r'(\d+)===\w+\?"([^"]*)"')
+
+
+def lazy_chunks(path, body):
+    """webpack 런타임이 선언한 지연 로딩 청크 경로. 목록이 없는 청크면 빈 집합."""
+    names = set(_LAZY_LITERAL_RE.findall(body))
+    recognized = len(_LAZY_LITERAL_RE.findall(body))
+    for chunk_id, suffix in _LAZY_ID_SUFFIX_RE.findall(body):
+        ids = [chunk_id] if chunk_id else _LAZY_LOAD_RE.findall(body)
+        names.update(i + suffix for i in ids)
+        recognized += bool(ids)
+    for name_map, name_ternary, hash_map in _LAZY_HASH_MAP_RE.findall(body):
+        aliases = dict(_LAZY_MAP_ENTRY_RE.findall(name_map)
+                       + _LAZY_TERNARY_ENTRY_RE.findall(name_ternary))
+        for chunk_id, digest in _LAZY_MAP_ENTRY_RE.findall(hash_map):
+            names.add(f"{aliases.get(chunk_id, chunk_id)}.{digest}.js")
+        recognized += 1
+    if recognized != body.count(_LAZY_PREFIX):
+        # 못 읽은 형태를 넘기면 빈틈이 조용히 되살아난다.
+        raise RuntimeError(f"unrecognized webpack chunk list format in {path}")
+    base = _asset_base(path) + "/_next/static/chunks/"
+    # 워커 청크 이름에는 공백이 들어간다("WTS Socket Worker").
+    return {base + urllib.parse.quote(name, safe="/%") for name in names}
+
 
 # 토스 번들은 엔드포인트를 `host:"cert",method:"GET",path:"/api/v1/..."` 삼중으로 박아둔다.
 # 경로만 정규식으로 긁으면 두 가지를 통째로 잃는다:
@@ -1048,6 +1093,18 @@ def _crawl_base(byte_budget):
         "bytes": len(idx.encode("utf-8")),
     }]
     routes_404 = set()
+    # webpack 목록에만 있는 청크. 서버에 없는 항목이 실제로 있어 404 를 허용하되,
+    # HTML·manifest 가 요구하는 `chunks` 의 404 는 계속 수집 실패다.
+    lazy = set()
+    lazy_404 = set()
+
+    def fetch_chunk(path):
+        try:
+            return fetch(path, byte_budget)
+        except WTSFetchError as exc:
+            if exc.status == 404 and path not in chunks:
+                return None
+            raise
 
     # Walk builds, chunks, and routes to a fixed point. A rolling deploy can
     # reveal build B from a route declared by build A, and build B can in turn
@@ -1056,7 +1113,7 @@ def _crawl_base(byte_budget):
     for _ in range(32):
         progressed = False
 
-        _check_discovery_budget(build_ids, chunks, routes)
+        _check_discovery_budget(build_ids, chunks | lazy, routes)
 
         new_builds = sorted(build_ids - loaded_builds)
         for build_id in new_builds:
@@ -1075,13 +1132,18 @@ def _crawl_base(byte_budget):
             loaded_builds.add(build_id)
             progressed = True
 
-        _check_discovery_budget(build_ids, chunks, routes)
+        _check_discovery_budget(build_ids, chunks | lazy, routes)
 
-        new_chunks = sorted(chunks - set(chunk_bodies))
+        new_chunks = sorted((chunks | (lazy - lazy_404)) - set(chunk_bodies))
         if new_chunks:
-            bodies = _fetch_many(new_chunks, lambda path: fetch(path, byte_budget), 12)
-            require_fetched_assets(new_chunks, bodies)
-            for path, body in zip(new_chunks, bodies):
+            fetched = dict(zip(new_chunks, _fetch_many(new_chunks, fetch_chunk, 12)))
+            lazy_404.update(path for path, body in fetched.items() if body is None)
+            if len(lazy_404) > DISCOVERY_MAX_DEAD_LAZY_CHUNKS:
+                raise RuntimeError(
+                    f"{len(lazy_404)} lazy chunks are missing; refusing partial discovery ({BASE})")
+            fetched = {path: body for path, body in fetched.items() if body is not None}
+            require_fetched_assets(fetched.keys(), fetched.values())
+            for path, body in fetched.items():
                 chunk_bodies[path] = body
                 artifacts.append({
                     "role": "chunk",
@@ -1091,9 +1153,10 @@ def _crawl_base(byte_budget):
                     "bytes": len(body.encode("utf-8")),
                 })
                 routes.update(discover_routes(body))
+                lazy.update(lazy_chunks(path, body))
             progressed = True
 
-        _check_discovery_budget(build_ids, chunks, routes)
+        _check_discovery_budget(build_ids, chunks | lazy, routes)
 
         new_routes = sorted(routes - fetched_routes)
         if new_routes:
@@ -1110,7 +1173,7 @@ def _crawl_base(byte_budget):
                     build_bases.setdefault(build_id, _asset_base(html, build_bases[root_build_id]))
             progressed = True
 
-        _check_discovery_budget(build_ids, chunks, routes)
+        _check_discovery_budget(build_ids, chunks | lazy, routes)
 
         if not progressed:
             break
@@ -1123,12 +1186,13 @@ def _crawl_base(byte_budget):
         "origin": BASE,
         "root_build_id": root_build_id,
         "build_ids": sorted(build_ids),
-        "chunk_count": len(chunks),
+        "chunk_count": len(chunks | lazy),
         "route_count": len(routes),
         "routes_404": sorted(routes_404),
+        "lazy_chunks_404": sorted(lazy_404),
         "artifacts": artifacts,
     }
-    return root_build_id, build_ids, chunks, routes, chunk_bodies, crawl_meta
+    return root_build_id, build_ids, chunks | lazy, routes, chunk_bodies, crawl_meta
 
 
 def collect_paths():
@@ -1145,6 +1209,7 @@ def collect_paths():
     base_summaries = []
     all_artifacts = []
     all_routes_404 = []
+    all_lazy_404 = []
     chunk_total = route_total = 0
     try:
         for index, base in enumerate([BASE, *EXTRA_BASES]):
@@ -1169,6 +1234,7 @@ def collect_paths():
             all_artifacts.extend(crawl_meta["artifacts"])
             for skipped in crawl_meta["routes_404"]:
                 all_routes_404.append(f"{label}:{skipped}")
+            all_lazy_404.extend(f"{label}:{path}" for path in crawl_meta["lazy_chunks_404"])
             for path, body in chunk_bodies.items():
                 all_bodies[(base, path)] = body
     finally:
@@ -1204,7 +1270,9 @@ def collect_paths():
         "triple_paths": set(derive_stats["triple_paths"]),
         "regex_only_paths": set(derive_stats["regex_only_paths"]),
         "truncated_shadows_dropped": derive_stats["truncated_shadows_dropped"],
+        "test_paths_dropped": derive_stats["test_paths_dropped"],
         "routes_404": sorted(set(all_routes_404)),
+        "lazy_chunks_404": sorted(all_lazy_404),
     }
     return primary_build_id, sorted(all_build_ids), chunk_total, norm, meta
 
@@ -1284,6 +1352,36 @@ def rolling_feature_snapshot(bundle_paths, marker_presence, build_ids, previous,
     return out
 
 
+# 토스가 번들에 함께 싣는 내부 테스트 도구 경로. tossctl 이 쓸 수 없고 자주 바뀌어
+# 변경 알림만 늘린다. `…-mock-trade`(모의거래 이수)와 `is-tester` 는 실제 기능이다.
+_TEST_PATH_RE = re.compile(
+    r"/(?:test|mock|test-[^/]+|[^/]+-test|is-test-account|(?:[^/]+-)?mock-broker)(?:/|$)"
+)
+
+# prefixUrl 을 따로 둔 클라이언트가 쓰는 앞 슬래시 없는 경로. `${expr}` 는 자르지 않고
+# {param} 으로 남긴다 — 자르면 실재하지 않는 상위 경로가 된다.
+_SLASHLESS_RE = re.compile(
+    r"[\"'`](api/v[0-9]+/(?:[a-zA-Z0-9/_.\-]|\{\w+\}|\$\{[^{}`]*\})+)")
+
+
+def _path_shape(path):
+    return re.sub(r"\{[^}]*\}", "{}", path)
+
+
+def _slashless_paths(blob, known):
+    """앞 슬래시 없는 경로 중 `known` 에 (이름만 다른 것 포함) 없는 것."""
+    by_shape = {}
+    for raw in _SLASHLESS_RE.findall(blob):
+        path = _normalize("/" + re.sub(r"(?:\$\{[^{}]*\})+", "{param}", raw))
+        by_shape.setdefault(_path_shape(path), set()).add(path)
+    known_shapes = {_path_shape(p) for p in known}
+    # 같은 경로가 `{companyCode}` 와 `${e}` 로 함께 나오면 이름 있는 쪽을 남긴다.
+    return {
+        min(paths, key=lambda p: ("{param}" in p, p))
+        for shape, paths in by_shape.items() if shape not in known_shapes
+    }
+
+
 def derive_paths_detailed(blob):
     """Extract normalized paths, triple metadata, and extraction provenance stats."""
     methods, hosts = {}, {}
@@ -1315,7 +1413,13 @@ def derive_paths_detailed(blob):
             dropped_shadows.add(p)
             continue
         norm.add(p)
+    norm |= _slashless_paths(blob, norm)
+    test_paths = {p for p in norm if _TEST_PATH_RE.search(p)}
+    norm -= test_paths
+    triple_paths -= test_paths
+    meta = {p: facts for p, facts in meta.items() if p not in test_paths}
     stats = {
+        "test_paths_dropped": len(test_paths),
         "triple_paths": triple_paths,
         "regex_only_paths": norm - triple_paths,
         "truncated_shadows_dropped": len(dropped_shadows),
@@ -1570,7 +1674,9 @@ def _fallback_collection(bundle_paths, bundle_triple_paths, build_id, build_ids,
         "triple_paths": set(bundle_triple_paths),
         "regex_only_paths": set(bundle_paths) - set(bundle_triple_paths),
         "truncated_shadows_dropped": 0,
+        "test_paths_dropped": 0,
         "routes_404": [],
+        "lazy_chunks_404": [],
     }
 
 
@@ -1731,6 +1837,8 @@ def main(argv=()):
     missing_method_count = sum(1 for e in endpoints.values() if not e.get("method"))
     limitations_summary = {
         "routes_404_count": len(collection["routes_404"]),
+        "lazy_chunks_404_count": len(collection["lazy_chunks_404"]),
+        "test_paths_dropped": collection["test_paths_dropped"],
         "truncated_shadows_dropped": collection["truncated_shadows_dropped"],
         "missing_host_count": missing_host_count,
         "missing_method_count": missing_method_count,
@@ -1808,6 +1916,7 @@ def main(argv=()):
             "evidence_id": evidence_id,
             "captured_at": today,
             "routes_404": collection["routes_404"],
+            "lazy_chunks_404": collection["lazy_chunks_404"],
             "truncated_shadows_dropped": collection["truncated_shadows_dropped"],
             "missing_host_paths": sorted(p for p, e in endpoints.items() if not e.get("host")),
             "missing_method_paths": sorted(p for p, e in endpoints.items() if not e.get("method")),
@@ -1839,6 +1948,10 @@ def main(argv=()):
         print(f"\n- {len(removed)} removed:")
         for p in removed:
             print("   -", p)
+    if diff["method_changed"]:
+        print(f"\n~ {len(diff['method_changed'])} method changed:")
+        for change in diff["method_changed"]:
+            print("   ~", change["path"], change["before"], "->", change["after"])
     if diff["bundle_removed_implemented"]:
         print(f"\n! {len(diff['bundle_removed_implemented'])} implemented removed from bundle:")
         for p in diff["bundle_removed_implemented"]:
@@ -1898,9 +2011,19 @@ def build_diff(previous, current, added, removed):
             )
         )
     )
+    # 번들에서 빠진 경로는 probe·curated 메서드만 남으므로 비교 대상이 아니다.
+    method_changed = []
+    for path in sorted(set(prev_eps) & set(curr_eps)):
+        before, after = prev_eps[path], curr_eps[path]
+        if before.get("bundle_present") is False or after.get("bundle_present") is False:
+            continue
+        old, new = before.get("method", ""), after.get("method", "")
+        if old and new and set(old.split(",")) != set(new.split(",")):
+            method_changed.append({"path": path, "before": old, "after": new})
     return {
         "added": added,
         "removed": removed,
+        "method_changed": method_changed,
         "bundle_removed_implemented": bundle_removed_implemented,
         "new_candidates": [
             path for path in added

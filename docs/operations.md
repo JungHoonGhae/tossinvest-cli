@@ -41,6 +41,10 @@
   부분 fetch로 판정해 카탈로그를 덮어쓰지 않습니다. gzip 번들은 해제한 뒤 분석하며,
   압축 본문과 해제한 본문 각각에 크기 제한을 적용합니다. 총 수집 예산에는 둘 다 포함하고,
   손상된 gzip이나 지원하지 않는 Content-Encoding은 수집 실패로 처리합니다.
+  청크는 route HTML과 build manifest뿐 아니라 webpack 런타임의 지연 로딩 목록에서도 찾습니다.
+  목록 형태를 못 읽으면 수집을 실패시키고, 목록에만 있는데 서버에 없는(404) 청크는 10개까지
+  허용하며 `limitations.lazy_chunks_404_count`에 남깁니다. 같은 경로의 메서드 변경
+  (예: GET → GET,POST)도 알리며, 토스 내부 test·mock 경로는 카탈로그에 넣지 않습니다.
 - **일반 Toss Android 앱**: `viva.republica.toss`의 공개 배포 후보 버전을
   `docs/reverse-engineering/android-app.json`의 마지막 정적 감사본과 비교합니다. Google Play가
   안정적인 기계용 version 필드를 제공하지 않아 APKPure 메타데이터를 **비신뢰 후보 신호**로만
