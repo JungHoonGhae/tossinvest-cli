@@ -148,6 +148,11 @@ MCP는 `completed_orders`에 `{"all_dates":true,"market":"all","size":50,"page":
 있으면 stderr로 알립니다. JSON·CSV 출력은 그대로이며, `ops call`도 stderr로, MCP는 결과 뒤의 별도 텍스트로
 알립니다. 금액·수량 등의 형식을 읽을 수 없으면 0으로 표시하지 않고 오류로 끝냅니다.
 
+MCP와 `ops call`의 `transactions`는 인자 없이 부르면 최근 30일의 국내 거래에 이어 미국 거래를 한 배열로
+돌려줍니다. `market`은 `kr`·`us`·`all`(기본), 기간은 최대 200일이며 `page_limit`은 시장별로 적용됩니다.
+한쪽 시장만 조회에 실패하면 읽은 쪽만 돌려주고 빠진 시장을 같은 방식으로 알립니다. 모두 실패하면 오류입니다.
+`transactions_overview`는 `market`(`kr` 또는 `us`)이 필수입니다.
+
 ## 계좌 부가기능 · 알림
 
 | 명령 | 설명 |

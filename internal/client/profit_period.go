@@ -209,7 +209,7 @@ func ParseProfitRange(from, to string) (string, string, error) {
 		if v == "" {
 			return "", nil
 		}
-		t, err := time.Parse("2006-01-02", v)
+		t, err := time.ParseInLocation("2006-01-02", v, KoreaLocation)
 		if err != nil {
 			return "", fmt.Errorf("%s: %q 는 날짜가 아닙니다 — YYYY-MM-DD 형식으로 주세요", name, v)
 		}

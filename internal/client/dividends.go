@@ -73,7 +73,7 @@ func (c *Client) GetDividends(ctx context.Context, year int, byPaymentDate bool)
 		return domain.Dividends{}, err
 	}
 	if year <= 0 {
-		year = time.Now().Year()
+		year = time.Now().In(KoreaLocation).Year()
 	}
 	key, err := c.primaryAccountKey(ctx)
 	if err != nil {

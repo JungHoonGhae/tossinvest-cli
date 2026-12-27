@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
 	"github.com/spf13/cobra"
@@ -26,7 +27,7 @@ func newTaxCmd(opts *rootOptions) *cobra.Command {
 				return err
 			}
 			if year == 0 {
-				year = time.Now().Year()
+				year = time.Now().In(tossclient.KoreaLocation).Year()
 			}
 			data, err := app.client.GetOverseasTransferIncome(cmd.Context(), year)
 			if err != nil {
