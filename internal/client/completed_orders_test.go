@@ -2,9 +2,12 @@ package client
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderlineage"
@@ -61,7 +64,8 @@ func TestListCompletedOrdersParsesStructuredFields(t *testing.T) {
 
 	from := time.Date(2026, 3, 1, 0, 0, 0, 0, KoreaLocation)
 	to := time.Date(2026, 3, 12, 0, 0, 0, 0, KoreaLocation)
-	orders, err := client.ListCompletedOrdersRange(context.Background(), "us", from, to, 20, 1)
+	page, err := client.ListCompletedOrdersRange(context.Background(), "us", from, to, 20, 1)
+	orders := page.Orders
 	if err != nil {
 		t.Fatalf("ListCompletedOrdersRange returned error: %v", err)
 	}
@@ -420,3 +424,36 @@ func TestFindCompletedOrderFromLineageHintRecoversUsingVersionTimestampAndNameFa
 		t.Fatalf("expected resolved_from_id 2026-03-13/5, got %q", order.ResolvedFromID)
 	}
 }
+
+// At 00:30 KST on the 1st a UTC host is still in the previous month.
+func TestListCompletedOrdersUsesKoreanDate(t *testing.T) {
+	local := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = local })
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2000, 1, 31, 15, 30, 0, 0, time.UTC)))
+		var got string
+		client := New(Config{
+			HTTPClient: &http.Client{Transport: completedOrdersTransport(func(r *http.Request) (*http.Response, error) {
+				q := r.URL.Query()
+				got = q.Get("range.from") + ".." + q.Get("range.to")
+				return &http.Response{StatusCode: 200, Header: http.Header{}, Request: r,
+					Body: io.NopCloser(strings.NewReader(`{"result":{"body":[],"lastPage":true}}`))}, nil
+			})},
+			Session: &session.Session{
+				Cookies: map[string]string{"SESSION": "test-session"},
+				Headers: map[string]string{"App-Version": "v1", "Browser-Tab-Id": "test-tab"},
+			},
+		})
+		if _, err := client.ListCompletedOrders(context.Background(), "us"); err != nil {
+			t.Fatal(err)
+		}
+		if got != "2000-02-01..2000-02-01" {
+			t.Errorf("requested range = %s, want the Korean date", got)
+		}
+	})
+}
+
+type completedOrdersTransport func(*http.Request) (*http.Response, error)
+
+func (f completedOrdersTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -126,6 +127,42 @@ func TestCompletedOrdersRejectsBadDate(t *testing.T) {
 	text, _ := content[0].(map[string]any)["text"].(string)
 	if !strings.Contains(text, "YYYY-MM-DD") {
 		t.Errorf("error should mention date format, got %q", text)
+	}
+}
+
+// A cut-off completed list keeps its array payload and says so in an extra text
+// block, which also survives a `fields` projection.
+func TestCompletedOrdersReportsNextPage(t *testing.T) {
+	for _, lastPage := range []bool{true, false} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"result":{"body":[{"orderId":"dummy-order","symbol":"DUMMY","status":"취소"}],"lastPage":%t,"pagingParam":{"number":3,"size":1,"key":null}}}`, lastPage)
+		}))
+		t.Cleanup(server.Close)
+		wts := tossclient.New(tossclient.Config{
+			HTTPClient: server.Client(), CertBaseURL: server.URL,
+			Session: &session.Session{
+				Cookies: map[string]string{"SESSION": "s"},
+				Headers: map[string]string{"App-Version": "v1", "Browser-Tab-Id": "dummy"},
+			},
+		})
+		for _, fields := range []string{`[]`, `["symbol"]`} {
+			resps := driveWTS(t, wts, initLine,
+				`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"call_operation","arguments":{"operation":"completed_orders","params":{"market":"us","size":1,"page":3},"fields":`+fields+`}}}`)
+			content := resps[1]["result"].(map[string]any)["content"].([]any)
+			var orders []map[string]any
+			if err := json.Unmarshal([]byte(content[0].(map[string]any)["text"].(string)), &orders); err != nil || len(orders) != 1 || orders[0]["symbol"] != "DUMMY" {
+				t.Fatalf("payload must stay an order array: %v, %v", content[0], err)
+			}
+			if lastPage {
+				if len(content) != 1 {
+					t.Fatalf("last page must not add a notice: %v", content)
+				}
+				continue
+			}
+			if len(content) != 2 || !strings.Contains(content[1].(map[string]any)["text"].(string), "page=4") {
+				t.Fatalf("want a next-page notice, got %v", content)
+			}
+		}
 	}
 }
 

@@ -9,6 +9,12 @@ It polls pending/completed history at most eight times, 250 ms apart; it never
 resubmits a mutation. A disappeared pending order without a canceled history row
 returns `unknown`, not `canceled`. Users must inspect history before retrying.
 
+Once the broker has accepted the mutation, a failed history read is not a failed
+order. Reads are retried within the same two-second window; if they still fail,
+the result is `unknown` with a warning and no error. If the final submit itself
+loses its response (dropped connection, 5xx, unreadable body), the CLI returns an
+outcome-unknown error telling the user to check history. Neither case resubmits.
+
 Order history must contain an explicit array: `result` for pending orders and
 `result.body` for completed orders. A missing or `null` list is a response-contract
 error, even with HTTP 200; it cannot establish that no orders exist. An explicit
@@ -17,7 +23,8 @@ error instead of treating it as a missing order.
 
 Matching checks symbol, buy/sell direction, market when present, price and
 quantity. Multiple matching rows remain `unknown` rather than selecting the first
-order. Amendment matching excludes the original order and canceled rows.
+order. A canceled row that keeps the original date and number confirms the
+cancellation by itself. Amendment matching excludes the original order and canceled rows.
 Matching without a broker-provided correlation identifier remains best-effort;
 these checks are not an idempotency guarantee for concurrent identical orders.
 

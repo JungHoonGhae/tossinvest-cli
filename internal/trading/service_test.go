@@ -3,6 +3,7 @@ package trading
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
@@ -279,6 +280,25 @@ func TestAmendCallsBrokerAfterGate(t *testing.T) {
 	}
 	if result.Status != "amended_pending" {
 		t.Fatalf("expected amended_pending, got %q", result.Status)
+	}
+}
+
+func TestPreviewAmendWarnsWithoutPriceCurrency(t *testing.T) {
+	service := NewService(config.Trading{Amend: true, AllowLiveOrderActions: true}, nil)
+	price, quantity := 200.0, 1.0
+	for _, tc := range []struct {
+		name   string
+		intent orderintent.AmendIntent
+		want   bool
+	}{
+		{"price without currency", orderintent.AmendIntent{OrderID: "13", Price: &price}, true},
+		{"price in USD", orderintent.AmendIntent{OrderID: "13", Price: &price, CurrencyMode: "USD"}, false},
+		{"quantity only", orderintent.AmendIntent{OrderID: "13", Quantity: &quantity}, false},
+	} {
+		got := strings.Contains(strings.Join(service.PreviewAmend(tc.intent).Warnings, "\n"), "currency")
+		if got != tc.want {
+			t.Errorf("%s: currency warning = %t, want %t", tc.name, got, tc.want)
+		}
 	}
 }
 

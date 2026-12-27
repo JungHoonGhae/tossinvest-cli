@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
@@ -41,8 +44,13 @@ func mcpOfficialBackends(cfg config.File, creds *official.Credentials, tokenFile
 //
 // It speaks JSON-RPC 2.0 over stdin/stdout and is meant to be launched by an
 // MCP host (Claude Code, Claude Desktop, Codex, etc.), not run interactively.
+//
+// With --http it serves the read-only part of the catalog over Streamable HTTP
+// on 127.0.0.1 instead, for a tunnel of the user's choice to expose.
 func newMCPCmd(opts *rootOptions) *cobra.Command {
-	return &cobra.Command{
+	var serveHTTP bool
+	var httpOpts mcp.HTTPOptions
+	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Run a stdio MCP server over the Toss official Open API + WTS (catalog surface)",
 		Long: "Run a Model Context Protocol server on stdin/stdout that exposes Toss " +
@@ -56,11 +64,33 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 			"approval, and verification policy. Live order mutations follow the same config " +
 			"gate and execute/confirm flow as `tossctl order` and use the official " +
 			"API only (no WTS). Local history and catalog discovery work without credentials. Remote operations need `tossctl openapi login` " +
-			"(official) and/or `tossctl auth login` (WTS web session).",
+			"(official) and/or `tossctl auth login` (WTS web session).\n\n" +
+			"--http serves the same catalog over Streamable HTTP on 127.0.0.1 instead of stdio, " +
+			"for use from another device through a tunnel you choose. It is read-only regardless of " +
+			"the trading config and requires a bearer token in the " + mcpTokenEnv + " environment variable.",
 		Annotations:  map[string]string{"source": "both"},
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			newServer := mcp.NewServer
+			if serveHTTP {
+				token, err := takeMCPToken()
+				if err != nil {
+					return err
+				}
+				if httpOpts.Port < 0 || httpOpts.Port > 65535 {
+					return fmt.Errorf("--port must be between 0 and 65535")
+				}
+				httpOpts.Token = token
+				newServer = mcp.NewReadOnlyServer
+			} else {
+				for _, name := range []string{"port", "allow-host", "allow-origin"} {
+					if cmd.Flags().Changed(name) {
+						return fmt.Errorf("--%s requires --http", name)
+					}
+				}
+			}
+
 			cfg, err := loadConfig(opts)
 			if err != nil {
 				return err
@@ -121,7 +151,7 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			server := mcp.NewServer(officialClient, routed, mcp.Services{
+			server := newServer(officialClient, routed, mcp.Services{
 				History:        history.New(historyFile, routedWTS),
 				Trading:        tradingSvc,
 				OpenAPIIP:      ipManager,
@@ -150,8 +180,39 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 				server.SetUpdateNotice(notifier.perCall)
 			}
 
+			if serveHTTP {
+				ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+				defer stop()
+				return server.ListenAndServeHTTP(ctx, httpOpts, func(endpoint string) {
+					fmt.Fprintf(cmd.ErrOrStderr(), "MCP server (read-only) listening on %s\n", endpoint)
+				})
+			}
+
 			// Serve blocks until stdin reaches EOF (host closed the pipe).
 			return server.Serve(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}
+	cmd.Flags().BoolVar(&serveHTTP, "http", false, "Serve read-only operations over Streamable HTTP on 127.0.0.1 instead of stdio (requires "+mcpTokenEnv+")")
+	cmd.Flags().IntVar(&httpOpts.Port, "port", 8765, "Port for --http (0 picks a free port)")
+	cmd.Flags().StringSliceVar(&httpOpts.AllowedHosts, "allow-host", nil, "Additional hostname accepted in the Host header with --http, e.g. your tunnel's hostname")
+	cmd.Flags().StringSliceVar(&httpOpts.AllowedOrigins, "allow-origin", nil, "Origin accepted with --http, e.g. https://app.example.com (default: refuse requests carrying an Origin header)")
+	return cmd
+}
+
+// mcpTokenEnv holds the bearer token for `tossctl mcp --http`. There is no
+// flag for it: arguments are visible to other users and kept in shell history.
+const mcpTokenEnv = "TOSSCTL_MCP_TOKEN"
+
+// takeMCPToken reads the token and removes it from the environment so child
+// processes do not inherit it.
+func takeMCPToken() (string, error) {
+	token := os.Getenv(mcpTokenEnv)
+	_ = os.Unsetenv(mcpTokenEnv)
+	if token == "" {
+		return "", fmt.Errorf("--http needs an access token: set %s to a random value of at least %d characters (e.g. from `openssl rand -hex 32`)", mcpTokenEnv, mcp.MinHTTPTokenLength)
+	}
+	if err := mcp.ValidateHTTPToken(token); err != nil {
+		return "", fmt.Errorf("%s: %w", mcpTokenEnv, err)
+	}
+	return token, nil
 }

@@ -654,3 +654,79 @@ func TestBuildStatusReportAccountSeq(t *testing.T) {
 		t.Fatalf("lookup failure must degrade gracefully: %+v", r)
 	}
 }
+
+// ── login: secret from stdin ───────────────────────────────────────────────
+
+func TestOpenAPILoginReadsSecretFromStdin(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cmd := newOpenAPICmd(&rootOptions{configDir: dir})
+	cmd.SetArgs([]string{"login", "--key", "k", "--secret-stdin"})
+	cmd.SetIn(strings.NewReader("dummy-stdin-secret\n"))
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	creds, err := official.LoadCredentials(func(string) string { return "" }, filepath.Join(dir, "openapi-credentials.json"))
+	if err != nil || creds == nil || creds.APIKey != "k" || creds.SecretKey != "dummy-stdin-secret" {
+		t.Fatalf("the trimmed stdin secret must be saved (err=%v)", err)
+	}
+	if strings.Contains(out.String()+errOut.String(), "dummy-stdin-secret") {
+		t.Fatal("secret must not appear in output")
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("--secret-stdin must not warn, got %q", errOut.String())
+	}
+}
+
+func TestOpenAPILoginRejectsBadStdinSecret(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		stdin string
+		args  []string
+	}{
+		"empty":            {"\n", []string{"login", "--key", "k", "--secret-stdin"}},
+		"several values":   {"dummy-one\ndummy-two\n", []string{"login", "--key", "k", "--secret-stdin"}},
+		"both secret ways": {"dummy-one\n", []string{"login", "--key", "k", "--secret", "dummy-flag", "--secret-stdin"}},
+	} {
+		dir := t.TempDir()
+		cmd := newOpenAPICmd(&rootOptions{configDir: dir})
+		cmd.SetArgs(tc.args)
+		cmd.SetIn(strings.NewReader(tc.stdin))
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		err := cmd.Execute()
+		if err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+		if strings.Contains(out.String(), "dummy-") {
+			t.Errorf("%s: secret must not appear in output", name)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, "openapi-credentials.json")); !os.IsNotExist(statErr) {
+			t.Errorf("%s: nothing must be saved, stat err=%v", name, statErr)
+		}
+	}
+}
+
+// --secret keeps working but warns on stderr that the value is exposed.
+func TestOpenAPILoginSecretFlagWarns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cmd := newOpenAPICmd(&rootOptions{configDir: dir})
+	cmd.SetArgs([]string{"login", "--key", "k", "--secret", "dummy-flag-secret"})
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("--secret must keep working: %v", err)
+	}
+	if !strings.Contains(errOut.String(), "--secret-stdin") {
+		t.Fatalf("want a warning pointing to --secret-stdin, got %q", errOut.String())
+	}
+	if strings.Contains(out.String()+errOut.String(), "dummy-flag-secret") {
+		t.Fatal("secret must not appear in output")
+	}
+}

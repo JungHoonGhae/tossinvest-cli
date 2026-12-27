@@ -14,30 +14,35 @@ import (
 
 type completedOrdersEnvelope struct {
 	Result struct {
-		Body []json.RawMessage `json:"body"`
+		Body     []json.RawMessage `json:"body"`
+		LastPage *bool             `json:"lastPage"`
 	} `json:"result"`
 }
 
 func (c *Client) ListCompletedOrders(ctx context.Context, market string) ([]domain.Order, error) {
-	now := time.Now()
+	now := time.Now().In(KoreaLocation)
 	from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-	return c.ListCompletedOrdersRange(ctx, market, from, now, 50, 1)
+	page, err := c.ListCompletedOrdersRange(ctx, market, from, now, 50, 1)
+	return page.Orders, err
 }
 
-func (c *Client) ListCompletedOrdersRange(ctx context.Context, market string, from, to time.Time, size, number int) ([]domain.Order, error) {
+// ListCompletedOrdersRange reads one page per market. HasNext is true when any
+// of them has more; a response without lastPage does not claim a next page.
+func (c *Client) ListCompletedOrdersRange(ctx context.Context, market string, from, to time.Time, size, number int) (domain.OrderList, error) {
 	if err := c.requireSession(); err != nil {
-		return nil, err
+		return domain.OrderList{}, err
 	}
 	if err := c.ensureTradingMetadata(ctx); err != nil {
-		return nil, err
+		return domain.OrderList{}, err
 	}
 
 	markets, err := normalizeHistoryMarkets(market)
 	if err != nil {
-		return nil, err
+		return domain.OrderList{}, err
 	}
 
 	orders := make([]domain.Order, 0)
+	hasNext := false
 	for _, entry := range markets {
 		var envelope completedOrdersEnvelope
 		endpoint := fmt.Sprintf(
@@ -50,10 +55,13 @@ func (c *Client) ListCompletedOrdersRange(ctx context.Context, market string, fr
 			number,
 		)
 		if err := c.getJSON(ctx, endpoint, &envelope); err != nil {
-			return nil, err
+			return domain.OrderList{}, err
 		}
 		if envelope.Result.Body == nil {
-			return nil, fmt.Errorf("invalid completed orders response: result.body must be an array")
+			return domain.OrderList{}, fmt.Errorf("invalid completed orders response: result.body must be an array")
+		}
+		if envelope.Result.LastPage != nil && !*envelope.Result.LastPage {
+			hasNext = true
 		}
 
 		for _, item := range envelope.Result.Body {
@@ -74,7 +82,7 @@ func (c *Client) ListCompletedOrdersRange(ctx context.Context, market string, fr
 		return orders[i].SubmittedAt.After(*orders[j].SubmittedAt)
 	})
 
-	return orders, nil
+	return domain.OrderList{Orders: orders, HasNext: hasNext}, nil
 }
 
 func (c *Client) FindOrder(ctx context.Context, orderID string, market string) (domain.Order, error) {

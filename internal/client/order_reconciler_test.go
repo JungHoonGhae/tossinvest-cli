@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -132,20 +133,113 @@ func TestOrderReconcilerClassifiesHistory(t *testing.T) {
 	}
 }
 
-func TestOrderReconcilerHistoryErrorsStopObservation(t *testing.T) {
+// 접수된 뒤의 조회 오류는 주문 실패가 아니다. 남은 시간 동안 다시 조회하고,
+// 끝까지 안 되면 오류가 아니라 unknown 과 경고를 돌려준다.
+func TestOrderReconcilerHistoryErrorsBecomeUnknown(t *testing.T) {
 	t.Parallel()
-	want := errors.New("history unavailable")
-	for _, completed := range []bool{false, true} {
-		f := historyFrame{pendingErr: want}
-		if completed {
-			f = historyFrame{completedErr: want}
+	unavailable := errors.New("history unavailable")
+	for _, kind := range []string{"place", "amend", "cancel"} {
+		for name, frame := range map[string]historyFrame{
+			"pending":   {pendingErr: unavailable},
+			"completed": {completedErr: unavailable},
+		} {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					h := &scriptedOrderHistory{frames: []historyFrame{frame}}
+					req := reconciliationRequest{kind: kind, symbol: "005930", market: "kr", startedAt: time.Now()}
+					if kind != "place" {
+						req.originalOrderID = "original"
+					}
+					got, err := newOrderReconciler(h).reconcile(context.Background(), req)
+					if err != nil || got.Kind != kind || got.Status != "unknown" || got.OriginalOrderID != req.originalOrderID {
+						t.Fatalf("result = %+v, %v", got, err)
+					}
+					if len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "history unavailable") || !strings.Contains(got.Warnings[0], "accepted") {
+						t.Errorf("warnings = %q", got.Warnings)
+					}
+					if h.pendingCalls != mutationReconcileAttempts {
+						t.Errorf("pending reads = %d, want %d", h.pendingCalls, mutationReconcileAttempts)
+					}
+				})
+			})
 		}
-		h := &scriptedOrderHistory{frames: []historyFrame{f}}
-		r := newOrderReconciler(h)
-		_, err := r.reconcile(context.Background(), reconciliationRequest{kind: "place", startedAt: time.Now()})
-		if !errors.Is(err, want) || h.pendingCalls != 1 {
-			t.Fatalf("error = %v; pending reads = %d", err, h.pendingCalls)
+	}
+}
+
+func TestOrderReconcilerRecoversFromHistoryError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		unavailable := errors.New("history unavailable")
+		order := domain.Order{ID: "new", Symbol: "A005930", Quantity: 2, Price: 500}
+		h := &scriptedOrderHistory{frames: []historyFrame{{pendingErr: unavailable}, {completedErr: unavailable}, {pending: []domain.Order{order}}}}
+		got, err := newOrderReconciler(h).reconcile(context.Background(), reconciliationRequest{kind: "place",
+			productCode: "A005930", market: "kr", priceKRW: 500, quantity: 2, startedAt: time.Now()})
+		if err != nil || got.Status != "accepted_pending" || got.OrderID != "new" || len(got.Warnings) != 0 {
+			t.Fatalf("result = %+v, %v", got, err)
 		}
+	})
+}
+
+// 취소에서 마지막 조회가 실패했다면 그 전에 본 "아직 대기 중"은 지난 정보다.
+func TestOrderReconcilerCancelReadFailureIsNotStillPending(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		original := domain.Order{ID: "original"}
+		h := &scriptedOrderHistory{frames: []historyFrame{{pending: []domain.Order{original}}, {pendingErr: errors.New("history unavailable")}}}
+		got, err := newOrderReconciler(h).reconcile(context.Background(), reconciliationRequest{kind: "cancel", originalOrderID: "original", startedAt: time.Now()})
+		if err != nil || got.Status != "unknown" || got.OrderID != "original" {
+			t.Fatalf("result = %+v, %v", got, err)
+		}
+	})
+}
+
+// slowFailingHistory 는 조회마다 타임아웃까지 걸리는 서버를 흉내 낸다.
+type slowFailingHistory struct{ calls int }
+
+func (h *slowFailingHistory) ListPendingOrders(context.Context) ([]domain.Order, error) {
+	h.calls++
+	time.Sleep(15 * time.Second)
+	return nil, errors.New("timeout")
+}
+
+func (h *slowFailingHistory) ListCompletedOrders(context.Context, string) ([]domain.Order, error) {
+	return nil, errors.New("timeout")
+}
+
+func TestOrderReconcilerDoesNotRetrySlowFailuresPastWindow(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := &slowFailingHistory{}
+		got, err := newOrderReconciler(h).reconcile(context.Background(), reconciliationRequest{kind: "place", startedAt: time.Now()})
+		if err != nil || got.Status != "unknown" || h.calls != 1 {
+			t.Fatalf("result = %+v, %v; reads = %d", got, err, h.calls)
+		}
+	})
+}
+
+func TestOrderReconcilerComparesKoreanOrderDate(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, started, orderDate, want string
+	}{
+		{name: "UTC evening is the next Korean day", started: "2026-09-06T23:30:00Z", orderDate: "2026-09-07", want: "filled_completed"},
+		{name: "just after Korean midnight", started: "2026-09-07T00:00:30+09:00", orderDate: "2026-09-07", want: "filled_completed"},
+		{name: "previous Korean day", started: "2026-09-06T23:30:00Z", orderDate: "2026-09-06", want: "unknown"},
+		{name: "missing date", started: "2026-09-06T23:30:00Z", want: "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			started, err := time.Parse(time.RFC3339, tc.started)
+			if err != nil {
+				t.Fatal(err)
+			}
+			order := domain.Order{ID: "new", Symbol: "A005930", Quantity: 2, Price: 500, Status: "체결완료", OrderDate: tc.orderDate}
+			r := newOrderReconciler(&scriptedOrderHistory{frames: []historyFrame{{completed: []domain.Order{order}}}})
+			r.attempts, r.interval = 1, 0
+			got, err := r.reconcile(context.Background(), reconciliationRequest{kind: "place", productCode: "A005930", market: "kr", priceKRW: 500, quantity: 2, startedAt: started})
+			if err != nil || got.Status != tc.want {
+				t.Fatalf("result = %+v, %v; want %s", got, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -237,8 +331,11 @@ func TestOrderReconcilerCancellationStopsHistoryReads(t *testing.T) {
 			}
 			h := &scriptedOrderHistory{}
 			r := newOrderReconciler(h)
+			var got trading.MutationResult
 			var err error
-			go func() { _, err = r.reconcile(ctx, reconciliationRequest{kind: "cancel", startedAt: time.Now()}) }()
+			go func() {
+				got, err = r.reconcile(ctx, reconciliationRequest{kind: "cancel", originalOrderID: "original", startedAt: time.Now()})
+			}()
 			synctest.Wait()
 			cancel()
 			synctest.Wait()
@@ -246,8 +343,9 @@ func TestOrderReconcilerCancellationStopsHistoryReads(t *testing.T) {
 			if preCancelled {
 				wantReads = 0
 			}
-			if !errors.Is(err, context.Canceled) || h.pendingCalls != wantReads {
-				t.Fatalf("error = %v; reads = %d, want %d", err, h.pendingCalls, wantReads)
+			// 중단해도 이미 접수된 요청이므로 결과는 unknown 으로 남긴다.
+			if err != nil || got.Status != "unknown" || len(got.Warnings) == 0 || h.pendingCalls != wantReads {
+				t.Fatalf("result = %+v, %v; reads = %d, want %d", got, err, h.pendingCalls, wantReads)
 			}
 		})
 	}
