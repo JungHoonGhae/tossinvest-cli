@@ -62,9 +62,10 @@ type executeFlags struct {
 }
 
 type amendFlags struct {
-	orderID  string
-	quantity float64
-	price    float64
+	orderID      string
+	quantity     float64
+	price        float64
+	currencyMode string
 }
 
 func newOrderCmd(opts *rootOptions) *cobra.Command {
@@ -354,6 +355,9 @@ func newOrderAmendCmd(opts *rootOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if intent, err = intent.WithCurrencyMode(flags.currencyMode); err != nil {
+				return err
+			}
 
 			preview := app.tradingService.PreviewAmend(intent)
 			if !exec.execute {
@@ -374,6 +378,7 @@ func newOrderAmendCmd(opts *rootOptions) *cobra.Command {
 	cmd.Flags().StringVar(&flags.orderID, "order-id", "", "Pending order identifier")
 	cmd.Flags().Float64Var(&flags.quantity, "quantity", 0, "Updated quantity")
 	cmd.Flags().Float64Var(&flags.price, "price", 0, "Updated limit price — required (omitting it is rejected: the official API would convert a limit order to MARKET). Must land on a tick (US: 0.0001 below $1, 0.01 at or above)")
+	cmd.Flags().StringVar(&flags.currencyMode, "currency-mode", "", "Currency of --price: USD or KRW. Required to change the price of a US order (the official API accepts only USD; KRW is converted on the WTS path). KR orders are always KRW")
 	bindExecuteFlags(cmd, exec)
 	return cmd
 }

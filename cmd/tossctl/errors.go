@@ -84,6 +84,13 @@ func userFacingTradingError(paths config.Paths, err error) error {
 		return nil
 	}
 
+	// Checked first: the cause may be a cancellation or timeout that the generic
+	// handling below would shorten to "canceled", hiding that the order may exist.
+	var outcomeUnknown *trading.OutcomeUnknownError
+	if errors.As(err, &outcomeUnknown) {
+		return outcomeUnknown
+	}
+
 	var branchRequired *trading.BranchRequiredError
 	if errors.As(err, &branchRequired) {
 		return formatBranchRequiredError(branchRequired, nil)
