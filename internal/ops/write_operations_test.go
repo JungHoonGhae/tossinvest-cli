@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
@@ -93,7 +94,7 @@ func allowAll() config.Trading {
 func conditionalPlaceArgs() map[string]any {
 	return map[string]any{
 		"symbol": "005930", "type": "SINGLE", "quantity": 1.0,
-		"order_type": "LIMIT", "expire_date": "2026-12-31",
+		"order_type": "LIMIT", "expire_date": time.Now().AddDate(0, 1, 0).Format("2006-01-02"),
 		"first_side": "BUY", "first_trigger": 70000.0, "first_order_price": 69900.0,
 	}
 }
@@ -101,7 +102,7 @@ func conditionalPlaceArgs() map[string]any {
 func conditionalModifyArgs() map[string]any {
 	return map[string]any{
 		"conditional_order_id": "co-1", "type": "SINGLE", "quantity": 2.0,
-		"order_type": "LIMIT", "expire_date": "2026-12-31",
+		"order_type": "LIMIT", "expire_date": time.Now().AddDate(0, 1, 0).Format("2006-01-02"),
 		"first_side": "BUY", "first_trigger": 71000.0, "first_order_price": 70900.0,
 	}
 }
