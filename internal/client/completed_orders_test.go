@@ -61,7 +61,8 @@ func TestListCompletedOrdersParsesStructuredFields(t *testing.T) {
 
 	from := time.Date(2026, 3, 1, 0, 0, 0, 0, KoreaLocation)
 	to := time.Date(2026, 3, 12, 0, 0, 0, 0, KoreaLocation)
-	orders, err := client.ListCompletedOrdersRange(context.Background(), "us", from, to, 20, 1)
+	page, err := client.ListCompletedOrdersRange(context.Background(), "us", from, to, 20, 1)
+	orders := page.Orders
 	if err != nil {
 		t.Fatalf("ListCompletedOrdersRange returned error: %v", err)
 	}

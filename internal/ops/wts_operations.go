@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 )
 
@@ -1596,7 +1597,7 @@ func wtsOperations() []Operation {
 				{Name: "to", Type: "string", Desc: "end date YYYY-MM-DD (default: today)"},
 				{Name: "all_dates", Type: "boolean", Desc: "read across all dates; incompatible with from/to (default false)"},
 				{Name: "size", Type: "integer", Desc: "page size (default 50)"},
-				{Name: "page", Type: "integer", Desc: "page number, 1-based (default 1); all_dates: size/page 1–100, preceding pages read for cursors"},
+				{Name: "page", Type: "integer", Desc: "page number, 1-based (default 1); all_dates: size/page 1–100, preceding pages read for cursors. A notice outside the JSON result says when more pages exist"},
 			},
 			Probe: &ProbeSpec{
 				Name: "completed-orders-all-dates", Method: "GET", AccountScoped: true,
@@ -1657,7 +1658,8 @@ func wtsOperations() []Operation {
 					page = 1
 				}
 				if allDates {
-					return d.WTS.ListCompletedOrdersAllDates(ctx, market, size, page)
+					list, err := d.WTS.ListCompletedOrdersAllDates(ctx, market, size, page)
+					return completedOrdersResult(list, page, err)
 				}
 				now := time.Now()
 				from, to := now, now
@@ -1673,7 +1675,8 @@ func wtsOperations() []Operation {
 						return nil, fmt.Errorf("invalid `to` date (want YYYY-MM-DD): %v", err)
 					}
 				}
-				return d.WTS.ListCompletedOrdersRange(ctx, market, from, to, size, page)
+				list, err := d.WTS.ListCompletedOrdersRange(ctx, market, from, to, size, page)
+				return completedOrdersResult(list, page, err)
 			},
 		},
 		{
@@ -1834,4 +1837,17 @@ func profitRangeArgs(args map[string]any) (string, string, error) {
 		return "", "", err
 	}
 	return tossclient.ParseProfitRange(from, to)
+}
+
+// completedOrdersResult keeps the payload a bare order array and carries the
+// next-page signal as a notice.
+func completedOrdersResult(list domain.OrderList, page int, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	if !list.HasNext {
+		return list.Orders, nil
+	}
+	return notedResult{payload: list.Orders, notice: fmt.Sprintf(
+		"This is not the full list: more completed orders exist. Call completed_orders again with page=%d and the same other parameters.", page+1)}, nil
 }

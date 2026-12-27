@@ -54,19 +54,26 @@ func newOrdersCmd(opts *rootOptions) *cobra.Command {
 
 			now := time.Now()
 			from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-			var orders []domain.Order
+			var page domain.OrderList
 			if completedAllDates {
-				orders, err = app.client.ListCompletedOrdersAllDates(cmd.Context(), completedMarket, completedSize, completedPage)
+				page, err = app.client.ListCompletedOrdersAllDates(cmd.Context(), completedMarket, completedSize, completedPage)
 			} else {
 				if completedSize < 1 || completedPage < 1 {
 					return fmt.Errorf("size and page must be positive")
 				}
-				orders, err = app.client.ListCompletedOrdersRange(cmd.Context(), completedMarket, from, now, completedSize, completedPage)
+				page, err = app.client.ListCompletedOrdersRange(cmd.Context(), completedMarket, from, now, completedSize, completedPage)
 			}
 			if err != nil {
 				return userFacingCommandError(err)
 			}
-			return output.WriteCompletedOrders(cmd.OutOrStdout(), app.format, orders)
+			if err := output.WriteCompletedOrders(cmd.OutOrStdout(), app.format, page.Orders); err != nil {
+				return err
+			}
+			// JSON and CSV are bare order lists, so say on stderr that more follow.
+			if page.HasNext {
+				fmt.Fprint(cmd.ErrOrStderr(), i18n.Tf("output.orders.completed.next", completedPage+1))
+			}
+			return nil
 		},
 	}
 	completedCmd.Flags().StringVar(&completedMarket, "market", "all", "Completed-history market filter: all, us, kr")
