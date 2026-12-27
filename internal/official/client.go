@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,10 +12,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 )
 
 const defaultBaseURL = "https://openapi.tossinvest.com"
 const defaultTimeout = 15 * time.Second
+
+// maxAccountLookupWait caps how long the account lookup waits out a 429. The
+// ACCOUNT limit is 1 request/second, so a longer Retry-After is not that limit.
+const maxAccountLookupWait = 3 * time.Second
 
 // Client is the official Toss Open API client.
 // It manages OAuth2 token acquisition/refresh and provides authed HTTP helpers.
@@ -78,7 +85,8 @@ type apiEnvelope struct {
 	Result json.RawMessage `json:"result"`
 }
 
-// doRequest executes req, returning (statusCode, body, error).
+// doRequest executes req, returning (statusCode, body, error). A 429 is
+// returned as a *rateLimitError so callers can see Retry-After.
 func (c *Client) doRequest(req *http.Request) (int, []byte, error) {
 	resp, err := c.hc.Do(req)
 	if err != nil {
@@ -88,6 +96,10 @@ func (c *Client) doRequest(req *http.Request) (int, []byte, error) {
 	body, err := readBodyCapped(resp.Body, maxJSONBodyBytes)
 	if err != nil {
 		return resp.StatusCode, nil, fmt.Errorf("%w: reading body: %w", ErrTransport, err)
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		secs, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return resp.StatusCode, nil, &rateLimitError{retryAfter: time.Duration(secs) * time.Second}
 	}
 	return resp.StatusCode, body, nil
 }
@@ -136,7 +148,7 @@ func (c *Client) ensureAccountSeq(ctx context.Context) (int, error) {
 	if c.accountSeq != 0 {
 		return c.accountSeq, nil
 	}
-	accts, err := c.Accounts(ctx)
+	accts, err := c.accountsWaitingOutRateLimit(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("lazy account-seq resolution: %w", err)
 	}
@@ -156,6 +168,24 @@ func (c *Client) ensureAccountSeq(ctx context.Context) (int, error) {
 	}
 	c.accountSeq = seq
 	return seq, nil
+}
+
+// accountsWaitingOutRateLimit is Accounts with one retry after a short 429.
+// Every CLI run is a new process that repeats this lookup, so back-to-back
+// commands exceed the 1 request/second ACCOUNT limit. Only this read is
+// retried; the account-scoped request that follows is sent once as before.
+func (c *Client) accountsWaitingOutRateLimit(ctx context.Context) ([]domain.Account, error) {
+	accts, err := c.Accounts(ctx)
+	var limited *rateLimitError
+	if !errors.As(err, &limited) || limited.retryAfter <= 0 || limited.retryAfter > maxAccountLookupWait {
+		return accts, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(limited.retryAfter):
+	}
+	return c.Accounts(ctx)
 }
 
 // ResolveAccountSeq reports the X-Tossinvest-Account sequence this client
