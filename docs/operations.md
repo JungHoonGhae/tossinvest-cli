@@ -45,6 +45,11 @@
   목록 형태를 못 읽으면 수집을 실패시키고, 목록에만 있는데 서버에 없는(404) 청크는 10개까지
   허용하며 `limitations.lazy_chunks_404_count`에 남깁니다. 같은 경로의 메서드 변경
   (예: GET → GET,POST)도 알리며, 토스 내부 test·mock 경로는 카탈로그에 넣지 않습니다.
+- **모바일 웹 `mts.tossinvest.com`**: Next가 아니라 앱별로 따로 배포되는 구조라, 첫 HTML의
+  importmap에 적힌 청크를 모두 읽고 그 목록의 해시를 `mts-…` build ID로 씁니다. 웹에 없는
+  경로만 `sources: ["mts"]`로 추가합니다. mts는 `wts-*`가 아닌 `api`·`cert-api`·`info-api`를
+  부르므로 `bundle_present`는 false이고, WTS 세션으로 호출되는지는 확인하지 않았습니다.
+  `probe_candidates.py`도 이 경로는 건너뜁니다.
 - **일반 Toss Android 앱**: `viva.republica.toss`의 공개 배포 후보 버전을
   `docs/reverse-engineering/android-app.json`의 마지막 정적 감사본과 비교합니다. Google Play가
   안정적인 기계용 version 필드를 제공하지 않아 APKPure 메타데이터를 **비신뢰 후보 신호**로만

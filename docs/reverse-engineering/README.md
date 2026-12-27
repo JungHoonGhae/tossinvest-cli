@@ -8,7 +8,7 @@
 | 파일 | 내용 |
 |---|---|
 | **[capture-workflow.md](capture-workflow.md)** | **신규 기능 발굴 실전 플레이북** — 세션 주입 → 번들에서 경로 추출 → 라이브 프로브 → POST 바디 캡처 → 웹UI 유무 판정 → 구현. 새 기능을 붙인다면 여기서 시작한다. "막힌 방법" 절도 함께 읽을 것 |
-| [wts-endpoints.json](wts-endpoints.json) | WTS API 전체 카탈로그(구현/후보/의도적 제외)와 `rolling_features` 수명주기. `www` + `service`(모바일 앱 WebView 호스트) 번들을 함께 파싱해 `tools/wts_endpoints.py` 로 갱신, 주간 `wts-monitor.yml` 이 endpoint·UI flag·활성 build·승격 기준 변화를 추적 |
+| [wts-endpoints.json](wts-endpoints.json) | WTS API 전체 카탈로그(구현/후보/의도적 제외)와 `rolling_features` 수명주기. `www` + `service`(모바일 앱 WebView 호스트) + `mts`(모바일 웹) 번들을 함께 파싱해 `tools/wts_endpoints.py` 로 갱신, 주간 `wts-monitor.yml` 이 endpoint·UI flag·활성 build·승격 기준 변화를 추적 |
 | [mutation-inventory.md](mutation-inventory.md) | 호출 가능한 쓰기와 정적 분석에서 발견만 된 쓰기를 분리하고 위험·복구·승인 방식을 기록 |
 | [android-app.json](android-app.json) | 일반 Toss Android 앱의 마지막 정적 감사 artifact와 최신 공개 후보. 후보가 새로우면 감사 stale로 표시하되 자동 신뢰하지 않음 |
 | [rpc-catalog.md](rpc-catalog.md) | 엔드포인트별 요청/응답 형태 메모 |
@@ -27,7 +27,7 @@
 node tools/capture_post_bodies.mjs /account/profit
 node tools/capture_post_bodies.mjs /feed/news --get
 
-# 엔드포인트 카탈로그 갱신 (www + service 앱 webview 호스트 번들 전수 파싱)
+# 엔드포인트 카탈로그 갱신 (www + service 앱 webview + mts 모바일 웹 번들 전수 파싱)
 python3 tools/wts_endpoints.py
 
 # 일반 Toss Android 공개 후보와 마지막 감사 버전 비교
