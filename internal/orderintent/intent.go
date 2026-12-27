@@ -105,12 +105,15 @@ func NormalizePlace(input PlaceInput) (PlaceIntent, error) {
 		return PlaceIntent{}, fmt.Errorf("client order id must be 1-36 characters of letters, digits, '-' or '_'")
 	}
 
-	// A Korean stock code (6 digits, optionally A-prefixed) is never a valid US
-	// ticker, so when the symbol clearly looks Korean we route it to the KR
-	// market automatically instead of rejecting. The default --market is "us",
+	// A Korean stock code (see IsKRStockCode, optionally A-prefixed) is never a
+	// valid US ticker, so when the symbol clearly looks Korean we route it to the
+	// KR market automatically instead of rejecting. The default --market is "us",
 	// and forcing users to also pass --market kr for an obviously-Korean code
-	// was pure friction. An explicit non-us market is left untouched.
-	if intent.Market == "us" && looksLikeKRSymbol(intent.Symbol) {
+	// was pure friction. An explicit non-us market is left untouched. The "A"
+	// prefix is WTS spelling that the official API does not use, so the intent
+	// carries the bare code.
+	intent.Symbol = TrimKRPrefix(intent.Symbol)
+	if intent.Market == "us" && IsKRStockCode(intent.Symbol) {
 		intent.Market = "kr"
 	}
 	if intent.Fractional && intent.Market != "us" {
@@ -201,11 +204,18 @@ func NormalizeAmend(orderID string, quantity *float64, price *float64) (AmendInt
 	if quantity == nil && price == nil {
 		return AmendIntent{}, fmt.Errorf("at least one of quantity or price must be set")
 	}
-	if quantity != nil && *quantity <= 0 {
-		return AmendIntent{}, fmt.Errorf("quantity must be greater than zero when provided")
+	if quantity != nil {
+		if !isPositiveFinite(*quantity) {
+			return AmendIntent{}, fmt.Errorf("quantity must be a finite number greater than zero when provided")
+		}
+		// Same rule as NormalizePlace: only limit orders can be amended, and
+		// limit orders are whole shares.
+		if *quantity != math.Trunc(*quantity) {
+			return AmendIntent{}, fmt.Errorf("quantity must be a whole number of shares")
+		}
 	}
-	if price != nil && *price <= 0 {
-		return AmendIntent{}, fmt.Errorf("price must be greater than zero when provided")
+	if price != nil && !isPositiveFinite(*price) {
+		return AmendIntent{}, fmt.Errorf("price must be a finite number greater than zero when provided")
 	}
 
 	return AmendIntent{
@@ -344,20 +354,34 @@ func decimalPlaces(value float64) int {
 	return 0
 }
 
-var krSymbolPattern = regexp.MustCompile(`^\d{6}$`)
-
-func looksLikeKRSymbol(symbol string) bool {
-	return krSymbolPattern.MatchString(symbol)
+// isPositiveFinite also rejects NaN, which every plain `<= 0` check lets through.
+func isPositiveFinite(value float64) bool {
+	return value > 0 && !math.IsInf(value, 0)
 }
 
-// InferMarketFromStockCode infers the market from a stock code pattern.
-// Korean stock codes start with "A" followed by digits.
+var krStockCodePattern = regexp.MustCompile(`^[0-9][0-9A-Za-z]{5}$`)
+
+// IsKRStockCode reports whether code is a bare Korean stock code: six
+// alphanumerics starting with a digit. That covers mixed codes such as 0101N0
+// without mistaking six-letter US tickers for KR.
+func IsKRStockCode(code string) bool {
+	return krStockCodePattern.MatchString(code)
+}
+
+// TrimKRPrefix drops the WTS-style "A" prefix from a Korean stock code
+// (A005930 → 005930). Anything else is returned unchanged.
+func TrimKRPrefix(symbol string) string {
+	if rest, ok := strings.CutPrefix(symbol, "A"); ok && IsKRStockCode(rest) {
+		return rest
+	}
+	return symbol
+}
+
+// InferMarketFromStockCode infers the market from a stock code, with or
+// without the WTS "A" prefix on Korean codes.
 func InferMarketFromStockCode(code string) string {
-	if strings.HasPrefix(code, "A") && len(code) == 7 {
-		rest := code[1:]
-		if krSymbolPattern.MatchString(rest) {
-			return "kr"
-		}
+	if IsKRStockCode(TrimKRPrefix(code)) {
+		return "kr"
 	}
 	return "us"
 }

@@ -57,3 +57,14 @@ func TestHoldingsBriefingMatchesCodesAndLabelsPartialSections(t *testing.T) {
 		t.Fatalf("cancellation=%v", err)
 	}
 }
+
+func TestStockKeyMatchesAlphanumericKRCodes(t *testing.T) {
+	for input, want := range map[string]string{
+		"A005930": "005930", "005930": "005930", "a0101n0": "0101N0", "0101N0": "0101N0",
+		"AABCDEF": "AABCDEF", "aapl": "AAPL", "US-AAPL": "US-AAPL",
+	} {
+		if got := stockKey(input); got != want {
+			t.Errorf("stockKey(%q) = %q, want %q", input, got, want)
+		}
+	}
+}

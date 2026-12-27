@@ -1,22 +1,31 @@
 package orderintent
 
 import (
+	"math"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
+// validExpiry stays inside the accepted window whenever the tests run.
+func validExpiry() string {
+	return time.Now().AddDate(0, 1, 0).Format("2006-01-02")
+}
+
 func TestNormalizeConditionalPlaceDefaultsAndCanonicalizes(t *testing.T) {
+	expiry := validExpiry()
 	got, err := NormalizeConditionalPlace(ConditionalPlaceIntent{
 		Symbol: " aapl ",
 		ConditionalShape: ConditionalShape{
-			ExpireDate: " 2026-12-31 ", Quantity: 1,
+			ExpireDate: " " + expiry + " ", Quantity: 1,
 			First: ConditionLeg{OrderSide: " buy ", TriggerPrice: 100, OrderPrice: 99},
 		},
 	})
 	if err != nil {
 		t.Fatalf("NormalizeConditionalPlace: %v", err)
 	}
-	if got.Symbol != "AAPL" || got.Type != "SINGLE" || got.OrderType != "LIMIT" || got.ExpireDate != "2026-12-31" || got.First.OrderSide != "BUY" {
+	if got.Symbol != "AAPL" || got.Type != "SINGLE" || got.OrderType != "LIMIT" || got.ExpireDate != expiry || got.First.OrderSide != "BUY" {
 		t.Fatalf("unexpected normalized intent: %+v", got)
 	}
 }
@@ -25,7 +34,7 @@ func TestNormalizeConditionalPlaceValidatesOfficialShape(t *testing.T) {
 	base := ConditionalPlaceIntent{
 		Symbol: "005930",
 		ConditionalShape: ConditionalShape{
-			Type: "SINGLE", OrderType: "LIMIT", ExpireDate: "2026-12-31", Quantity: 1,
+			Type: "SINGLE", OrderType: "LIMIT", ExpireDate: validExpiry(), Quantity: 1,
 			First: ConditionLeg{OrderSide: "BUY", TriggerPrice: 70000, OrderPrice: 69900},
 		},
 	}
@@ -38,6 +47,17 @@ func TestNormalizeConditionalPlaceValidatesOfficialShape(t *testing.T) {
 		{name: "bad type", edit: func(i *ConditionalPlaceIntent) { i.Type = "TRAILING" }, want: "type"},
 		{name: "bad expiry", edit: func(i *ConditionalPlaceIntent) { i.ExpireDate = "tomorrow" }, want: "expire"},
 		{name: "zero quantity", edit: func(i *ConditionalPlaceIntent) { i.Quantity = 0 }, want: "quantity"},
+		{name: "NaN quantity", edit: func(i *ConditionalPlaceIntent) { i.Quantity = math.NaN() }, want: "quantity"},
+		{name: "infinite quantity", edit: func(i *ConditionalPlaceIntent) { i.Quantity = math.Inf(1) }, want: "quantity"},
+		{name: "NaN trigger", edit: func(i *ConditionalPlaceIntent) { i.First.TriggerPrice = math.NaN() }, want: "trigger"},
+		{name: "infinite trigger", edit: func(i *ConditionalPlaceIntent) { i.First.TriggerPrice = math.Inf(1) }, want: "trigger"},
+		{name: "NaN order price", edit: func(i *ConditionalPlaceIntent) { i.First.OrderPrice = math.NaN() }, want: "order price"},
+		{name: "infinite order price", edit: func(i *ConditionalPlaceIntent) { i.First.OrderPrice = math.Inf(1) }, want: "order price"},
+		{name: "negative order price", edit: func(i *ConditionalPlaceIntent) { i.First.OrderPrice = -1 }, want: "order price"},
+		{name: "NaN second trigger", edit: func(i *ConditionalPlaceIntent) {
+			i.Type = "OCO"
+			i.Second = &ConditionLeg{OrderSide: "SELL", TriggerPrice: math.NaN(), OrderPrice: 80000}
+		}, want: "second trigger"},
 		{name: "bad side", edit: func(i *ConditionalPlaceIntent) { i.First.OrderSide = "HOLD" }, want: "side"},
 		{name: "missing trigger", edit: func(i *ConditionalPlaceIntent) { i.First.TriggerPrice = 0 }, want: "trigger"},
 		{name: "limit missing price", edit: func(i *ConditionalPlaceIntent) { i.First.OrderPrice = 0 }, want: "order price"},
@@ -119,4 +139,28 @@ func TestCanonicalConditionalCancelModify(t *testing.T) {
 	if CanonicalConditionalModify(m) == "" {
 		t.Fatalf("modify canonical empty")
 	}
+}
+
+// 만료일은 실행 머신의 시간대가 아니라 한국 날짜로 판정한다.
+func TestConditionalExpireDateUsesKoreanDate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// 가짜 시계는 2000-01-01 00:00 UTC 에서 시작한다. 15:30 UTC 는 한국
+		// 시간으로 다음 날(2000-01-02) 00:30 이다.
+		time.Sleep(15*time.Hour + 30*time.Minute)
+		for date, wantOK := range map[string]bool{
+			"1999-12-31": false,
+			"2000-01-01": false, // UTC 로는 오늘, 한국에서는 어제
+			"2000-01-02": true,
+			"2001-01-02": true, // 한국 날짜로 정확히 1년
+			"2001-01-03": false,
+		} {
+			_, err := NormalizeConditionalShape(ConditionalShape{
+				ExpireDate: date, Quantity: 1,
+				First: ConditionLeg{OrderSide: "BUY", TriggerPrice: 100, OrderPrice: 99},
+			})
+			if (err == nil) != wantOK {
+				t.Errorf("expire %s: err=%v, want ok=%t", date, err, wantOK)
+			}
+		}
+	})
 }

@@ -324,10 +324,10 @@ func TestCancelOrderRejectsSymbolMismatch(t *testing.T) {
 		t.Fatalf("refused cancel must not POST, got %d calls", cancelCalls)
 	}
 	// A005930 vs 005930 is the same KR listing spelled differently: allowed.
-	if !cancelSymbolsMatch("A005930", "005930") || !cancelSymbolsMatch("aapl", "AAPL") {
+	if !cancelSymbolsMatch("A005930", "005930") || !cancelSymbolsMatch("aapl", "AAPL") || !cancelSymbolsMatch("a0101n0", "0101N0") {
 		t.Fatal("expected tolerant symbol match")
 	}
-	if cancelSymbolsMatch("TSLA", "005930") || cancelSymbolsMatch("", "005930") {
+	if cancelSymbolsMatch("TSLA", "005930") || cancelSymbolsMatch("", "005930") || cancelSymbolsMatch("AABCDEF", "ABCDEF") {
 		t.Fatal("expected mismatch for different/empty symbols")
 	}
 }

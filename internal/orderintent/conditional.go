@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// koreaZone decides which calendar day "today" is for expiry dates. Korea has
+// no daylight saving, so a fixed offset avoids depending on host zone data.
+var koreaZone = time.FixedZone("KST", 9*60*60)
+
 // ConditionLeg is one watch condition of a conditional order request.
 // OrderSide: BUY|SELL. TriggerPrice: price that triggers the leg. OrderPrice:
 // limit price (0 = MARKET / unset).
@@ -134,16 +138,21 @@ func NormalizeConditionalShape(shape ConditionalShape) (ConditionalShape, error)
 	}
 
 	shape.ExpireDate = strings.TrimSpace(shape.ExpireDate)
-	exp, err := time.Parse("2006-01-02", shape.ExpireDate)
+	exp, err := time.ParseInLocation("2006-01-02", shape.ExpireDate, koreaZone)
 	if err != nil {
 		return ConditionalShape{}, fmt.Errorf("expire date must use YYYY-MM-DD")
 	}
+	year, month, day := time.Now().In(koreaZone).Date()
+	today := time.Date(year, month, day, 0, 0, 0, 0, koreaZone)
+	if exp.Before(today) {
+		return ConditionalShape{}, fmt.Errorf("expire date must not be in the past (Korean time)")
+	}
 	// 스펙 1.2.24: 만료일은 오늘로부터 최대 1년. 서버도 거절하지만 왕복 전에 막는다.
-	if exp.After(time.Now().AddDate(1, 0, 0)) {
+	if exp.After(today.AddDate(1, 0, 0)) {
 		return ConditionalShape{}, fmt.Errorf("expire date must be within one year from today")
 	}
-	if shape.Quantity <= 0 {
-		return ConditionalShape{}, fmt.Errorf("quantity must be greater than zero")
+	if !isPositiveFinite(shape.Quantity) {
+		return ConditionalShape{}, fmt.Errorf("quantity must be a finite number greater than zero")
 	}
 	if err := normalizeConditionLeg(&shape.First, shape.OrderType, "first"); err != nil {
 		return ConditionalShape{}, err
@@ -171,11 +180,11 @@ func normalizeConditionLeg(leg *ConditionLeg, orderType ConditionalOrderType, na
 	if leg.OrderSide != "BUY" && leg.OrderSide != "SELL" {
 		return fmt.Errorf("%s side must be BUY or SELL", name)
 	}
-	if leg.TriggerPrice <= 0 {
-		return fmt.Errorf("%s trigger price must be greater than zero", name)
+	if !isPositiveFinite(leg.TriggerPrice) {
+		return fmt.Errorf("%s trigger price must be a finite number greater than zero", name)
 	}
-	if orderType == ConditionalLimit && leg.OrderPrice <= 0 {
-		return fmt.Errorf("%s order price must be greater than zero for LIMIT orders", name)
+	if orderType == ConditionalLimit && !isPositiveFinite(leg.OrderPrice) {
+		return fmt.Errorf("%s order price must be a finite number greater than zero for LIMIT orders", name)
 	}
 	if orderType == ConditionalMarket && leg.OrderPrice != 0 {
 		return fmt.Errorf("%s order price must be omitted for MARKET orders", name)
