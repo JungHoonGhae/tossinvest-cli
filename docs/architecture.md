@@ -353,6 +353,7 @@ sequenceDiagram
 | `internal/monitor` | 레지스트리 파생 및 CLI 전용 read probe 실행 |
 | `internal/orderintent` | canonical input, confirm token |
 | `internal/session` | session.json 저장 |
+| `internal/filelock` | 상태 파일의 프로세스 간 잠금 |
 | `internal/history` | 확인 토큰·동시 쓰기 검증, SQLite 수집본 저장·검색·비교 |
 | `internal/briefing` | 보유 종목 관련 조회 집계·부분 실패 표시 |
 | `internal/output` | table/json/csv 렌더링 |

@@ -39,7 +39,8 @@ func TestCompletedOrdersAllDatesUsesCursorAndRowMarkets(t *testing.T) {
 			t.Errorf("unexpected page: %s", q.Get("number"))
 		}
 	})
-	orders, err := c.ListCompletedOrdersAllDates(context.Background(), "all", 2, 2)
+	page, err := c.ListCompletedOrdersAllDates(context.Background(), "all", 2, 2)
+	orders := page.Orders
 	if err != nil || len(orders) != 2 {
 		t.Fatalf("expected requested page, got %d orders, %v", len(orders), err)
 	}
@@ -86,7 +87,8 @@ func TestCompletedOrdersAllDatesStopsAtEndOrRepeatedCursor(t *testing.T) {
 				}
 				_, _ = fmt.Fprintf(w, `{"result":{"body":[],"lastPage":%t,"pagingParam":{"number":%s,"size":1,"key":"same-cursor"}}}`, lastPage, number)
 			})
-			orders, err := c.ListCompletedOrdersAllDates(context.Background(), "kr", 1, 3)
+			page, err := c.ListCompletedOrdersAllDates(context.Background(), "kr", 1, 3)
+			orders := page.Orders
 			if lastPage {
 				if err != nil || orders == nil || len(orders) != 0 {
 					t.Fatalf("page past end: orders=%v error=%v", orders, err)

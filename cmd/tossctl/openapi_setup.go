@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JungHoonGhae/tossinvest-cli/internal/atomicfile"
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
@@ -166,6 +167,11 @@ func saveExistingKeySecret(ctx context.Context, out io.Writer, apiKey, credFile,
 // (typed confirmation for a reissue, which revokes oldKey), push, wait for the
 // phone, complete, then save and verify.
 func issueOpenAPIKey(ctx context.Context, out io.Writer, c keySetupClient, kind tossclient.OpenAPIIssueKind, oldKey, credFile, tokenFile string) error {
+	// Toss shows a new secret once and a reissue revokes the old key: do not
+	// start unless the result can be saved.
+	if err := checkCredentialsWritable(credFile); err != nil {
+		return err
+	}
 	fmt.Fprint(out, i18n.T("openapi.setup.msg.terms"))
 	if terms, err := c.OpenAPIKeyTerms(ctx); err == nil && len(terms) > 0 {
 		for _, term := range terms {
@@ -236,6 +242,13 @@ func issueOpenAPIKey(ctx context.Context, out io.Writer, c keySetupClient, kind 
 		return outcome
 	}
 
+	return completeKeyIssue(ctx, out, c, kind, credFile, tokenFile)
+}
+
+// completeKeyIssue collects the issued pair and saves it before the connection
+// check: Toss won't show the secret again, so an interrupted check must not
+// lose it. opts overrides the official API endpoint for tests.
+func completeKeyIssue(ctx context.Context, out io.Writer, c keySetupClient, kind tossclient.OpenAPIIssueKind, credFile, tokenFile string, opts ...official.Option) error {
 	key, err := c.CompleteOpenAPIKeyIssue(ctx, kind)
 	if errors.Is(err, tossclient.ErrIssuedKeyMissing) {
 		fmt.Fprint(out, i18n.T("openapi.setup.msg.issuedButMissing"))
@@ -245,12 +258,14 @@ func issueOpenAPIKey(ctx context.Context, out io.Writer, c keySetupClient, kind 
 		return err
 	}
 	creds := official.Credentials{APIKey: key.APIKey, SecretKey: key.SecretKey}
-	res, err := validateOpenAPICredentials(ctx, creds, tokenFile)
+	if err := storeIssuedCredentials(out, creds, credFile, tokenFile); err != nil {
+		return err
+	}
+	res, err := validateOpenAPICredentials(ctx, creds, tokenFile, opts...)
 	if err != nil {
-		// The pair is real either way: never lose a secret Toss won't show again.
 		res = probeResult{ErrorKind: "transport_error", Message: err.Error()}
 	}
-	return saveIssuedCredentials(out, creds, credFile, tokenFile, res)
+	return reportKeyCheck(out, res)
 }
 
 var (
@@ -281,15 +296,40 @@ func waitForKeyIssueApproval(ctx context.Context, c keySetupClient, kind tosscli
 	}
 }
 
-// saveIssuedCredentials stores a pair Toss accepted (or one it just issued)
-// and reports the connection check. A previous token for other credentials
-// must not be reused.
+// checkCredentialsWritable proves credFile can be saved without touching it: it
+// writes and removes a sibling file the same way the credentials are written.
+func checkCredentialsWritable(credFile string) error {
+	if fi, err := os.Stat(credFile); err == nil && fi.IsDir() {
+		return fmt.Errorf("cannot save credentials: %s is a directory", credFile)
+	}
+	probe := credFile + ".check"
+	if err := atomicfile.WriteFile(probe, []byte("{}"), 0o600); err != nil {
+		return fmt.Errorf("cannot save credentials to %s: %w", credFile, err)
+	}
+	return os.Remove(probe)
+}
+
+// saveIssuedCredentials stores a pair Toss accepted and reports the connection
+// check that proved it.
 func saveIssuedCredentials(out io.Writer, creds official.Credentials, credFile, tokenFile string, res probeResult) error {
+	if err := storeIssuedCredentials(out, creds, credFile, tokenFile); err != nil {
+		return err
+	}
+	return reportKeyCheck(out, res)
+}
+
+// storeIssuedCredentials saves the pair. A previous token for other credentials
+// must not be reused.
+func storeIssuedCredentials(out io.Writer, creds official.Credentials, credFile, tokenFile string) error {
 	if err := saveOpenAPICredentials(credFile, creds.APIKey, creds.SecretKey); err != nil {
 		return err
 	}
 	_ = os.Remove(tokenFile)
-	fmt.Fprintf(out, i18n.T("openapi.setup.msg.saved"), creds.MaskedKey())
+	_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.saved"), creds.MaskedKey())
+	return err
+}
+
+func reportKeyCheck(out io.Writer, res probeResult) error {
 	switch {
 	case res.OK:
 		_, err := fmt.Fprint(out, i18n.T("openapi.setup.msg.verified"))

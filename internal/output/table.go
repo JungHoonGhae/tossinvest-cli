@@ -69,6 +69,8 @@ func renderTable(w io.Writer, headers []string, rows [][]string, aligns ...Align
 }
 
 func formatKRW(v float64) string {
+	// 먼저 반올림해야 0.999 같은 소수부의 올림이 정수부에 반영된다.
+	v = math.Round(v*100) / 100
 	neg := v < 0
 	v = math.Abs(v)
 	whole := int64(v)

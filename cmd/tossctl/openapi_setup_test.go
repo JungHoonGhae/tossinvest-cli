@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,6 +49,8 @@ func TestClassifyKeySetup(t *testing.T) {
 type fakeIssueClient struct {
 	statuses []string
 	calls    int
+	started  int
+	issued   tossclient.IssuedOpenAPIKey
 }
 
 func (f *fakeIssueClient) OpenAPIClientInfo(context.Context) (tossclient.OpenAPIClientInfo, error) {
@@ -55,6 +60,7 @@ func (f *fakeIssueClient) OpenAPIKeyTerms(context.Context) ([]tossclient.OpenAPI
 	return nil, nil
 }
 func (f *fakeIssueClient) StartOpenAPIKeyIssue(context.Context, tossclient.OpenAPIIssueKind) error {
+	f.started++
 	return nil
 }
 func (f *fakeIssueClient) OpenAPIKeyIssueStatus(context.Context, tossclient.OpenAPIIssueKind) (tossclient.ExtensionStatus, error) {
@@ -69,7 +75,7 @@ func (f *fakeIssueClient) OpenAPIKeyIssueStatus(context.Context, tossclient.Open
 	return tossclient.ExtensionStatus{Status: f.statuses[i]}, nil
 }
 func (f *fakeIssueClient) CompleteOpenAPIKeyIssue(context.Context, tossclient.OpenAPIIssueKind) (tossclient.IssuedOpenAPIKey, error) {
-	return tossclient.IssuedOpenAPIKey{}, nil
+	return f.issued, nil
 }
 
 func TestWaitForKeyIssueApproval(t *testing.T) {
@@ -111,6 +117,82 @@ func TestSaveIssuedCredentialsKeepsThePairAndDropsTheTokenCache(t *testing.T) {
 	}
 	if bytes.Contains(out.Bytes(), []byte("DUMMYSECRET")) {
 		t.Fatalf("the secret must never be printed: %q", out.String())
+	}
+}
+
+// Toss shows a new secret once: it must be on disk before the connection check
+// starts, so an interrupted check cannot lose it.
+func TestCompleteKeyIssueSavesBeforeVerifying(t *testing.T) {
+	dir := t.TempDir()
+	credFile := filepath.Join(dir, "openapi-credentials.json")
+	tokenFile := filepath.Join(dir, "openapi-token.json")
+	issued := tossclient.IssuedOpenAPIKey{APIKey: setupTestKey, SecretKey: "tssk_live_DUMMYSECRET000000000"}
+
+	var requests, savedFirst atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		saved, err := official.LoadCredentials(func(string) string { return "" }, credFile)
+		if err == nil && saved != nil && saved.SecretKey == issued.SecretKey {
+			savedFirst.Add(1)
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	var out bytes.Buffer
+	err := completeKeyIssue(context.Background(), &out, &fakeIssueClient{issued: issued}, tossclient.OpenAPIReissue, credFile, tokenFile, official.WithBaseURL(srv.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() == 0 || savedFirst.Load() != requests.Load() {
+		t.Fatalf("the pair must be saved before any verification request: %d of %d saw it", savedFirst.Load(), requests.Load())
+	}
+	if bytes.Contains(out.Bytes(), []byte("DUMMYSECRET")) {
+		t.Fatal("the secret must never be printed")
+	}
+}
+
+// Issuing (and revoking the old key) must not start when the result could not
+// be saved.
+func TestIssueOpenAPIKeyStopsWhenCredentialsCannotBeSaved(t *testing.T) {
+	dir := t.TempDir()
+	notADir := filepath.Join(dir, "file")
+	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	isADir := filepath.Join(dir, "openapi-credentials.json")
+	if err := os.Mkdir(isADir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, credFile := range []string{filepath.Join(notADir, "openapi-credentials.json"), isADir} {
+		c := &fakeIssueClient{statuses: []string{"COMPLETED"}}
+		var out bytes.Buffer
+		err := issueOpenAPIKey(context.Background(), &out, c, tossclient.OpenAPIReissue, "old", credFile, filepath.Join(dir, "token.json"))
+		if err == nil || c.started != 0 {
+			t.Fatalf("%s: want an error before the request, got err=%v started=%d", credFile, err, c.started)
+		}
+		if out.Len() != 0 {
+			t.Fatalf("%s: must stop before showing the terms, got %q", credFile, out.String())
+		}
+	}
+}
+
+// The writability check leaves an existing credentials file alone and cleans up.
+func TestCheckCredentialsWritableLeavesFilesAlone(t *testing.T) {
+	dir := t.TempDir()
+	credFile := filepath.Join(dir, "openapi-credentials.json")
+	if err := os.WriteFile(credFile, []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkCredentialsWritable(credFile); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(credFile); err != nil || string(data) != "existing" {
+		t.Fatalf("existing credentials changed: %q, %v", data, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("the check must leave nothing behind: %v, %v", entries, err)
 	}
 }
 

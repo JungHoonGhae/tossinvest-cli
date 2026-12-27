@@ -135,6 +135,7 @@ func writeOperations() []Operation {
 				{Name: "order_id", Type: "string", Required: true},
 				{Name: "quantity", Type: "number", Desc: "new quantity (optional)"},
 				{Name: "price", Type: "number", Desc: "new limit price (required: omitting it is rejected — the official API would convert the order to MARKET)"},
+				{Name: "currency_mode", Type: "string", Desc: `currency of price: "USD" is required for US orders; omit or "KRW" for KR orders. Must match the order's currency`},
 			}, executeParams...),
 			handler: modifyHandler,
 		},
@@ -444,8 +445,15 @@ func modifyHandler(ctx context.Context, d *Deps, args map[string]any) (any, erro
 	if err != nil {
 		return nil, err
 	}
+	currencyMode, err := argString(args, "currency_mode")
+	if err != nil {
+		return nil, err
+	}
 	intent, err := orderintent.NormalizeAmend(orderID, quantity, price)
 	if err != nil {
+		return nil, err
+	}
+	if intent, err = intent.WithCurrencyMode(currencyMode); err != nil {
 		return nil, err
 	}
 	execute, confirm, err := executeArgs(args)

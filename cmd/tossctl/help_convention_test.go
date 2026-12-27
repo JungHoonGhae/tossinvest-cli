@@ -14,6 +14,7 @@ import (
 // tests so TestShortDescriptionsAreEnglish sees English Short strings
 // regardless of the host environment's TOSSCTL_LANG/LANG settings.
 func TestMain(m *testing.M) {
+	runAsCLIWithFakeBackend()
 	i18n.SetLang("en")
 	os.Exit(m.Run())
 }

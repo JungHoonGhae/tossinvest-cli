@@ -262,6 +262,7 @@ type Catalog struct {
 	ops                []Operation
 	byID               map[string]Operation
 	enabledExperiments map[string]bool
+	readOnly           bool
 }
 
 // NewCatalog builds the operation catalog (official reads, WTS reads, gated
@@ -291,7 +292,21 @@ func NewCatalog(enabledExperiments ...string) *Catalog {
 	return &Catalog{ops: ops, byID: byID, enabledExperiments: enabled}
 }
 
+// ReadOnly returns a view of the catalog without state-changing operations:
+// they are absent from discovery and Call refuses them, previews included,
+// whatever the local trading config allows.
+func (c *Catalog) ReadOnly() *Catalog {
+	view := *c
+	view.readOnly = true
+	return &view
+}
+
+func (o Operation) changesState() bool { return o.Write || o.Mutation != nil }
+
 func (c *Catalog) visible(o Operation) bool {
+	if c.readOnly && o.changesState() {
+		return false
+	}
 	return o.Experimental == "" || c.enabledExperiments[o.Experimental]
 }
 
@@ -382,6 +397,22 @@ func (c *Catalog) Probes() []ProbeSpec {
 	return out
 }
 
+// notedResult is a payload plus a remark its JSON shape has no room for. It
+// marshals as the payload alone.
+type notedResult struct {
+	payload any
+	notice  string
+}
+
+func (r notedResult) MarshalJSON() ([]byte, error) { return json.Marshal(r.payload) }
+
+// Notice returns the remark a Call result carries, or "". Callers must deliver
+// it beside the payload; read it before projecting the result.
+func Notice(result any) string {
+	r, _ := result.(notedResult)
+	return r.notice
+}
+
 // Call validates and normalizes arguments from the operation's declared Param
 // contract before dispatching to its handler. It returns the operation's result
 // payload.
@@ -389,6 +420,9 @@ func (c *Catalog) Call(ctx context.Context, deps *Deps, id string, args map[stri
 	op, ok := c.byID[id]
 	if !ok {
 		return nil, fmt.Errorf("unknown operation %q (use list_operations to discover valid ids)", id)
+	}
+	if c.readOnly && op.changesState() {
+		return nil, fmt.Errorf("operation %q changes state and is not available on this read-only server", id)
 	}
 	if !c.visible(op) {
 		return nil, fmt.Errorf("operation %q is experimental; opt in to %q before using it", id, op.Experimental)

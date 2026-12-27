@@ -371,6 +371,25 @@ func readTokenExpiry(tokenFile string) *time.Time {
 	return &tok.ExpiresAt
 }
 
+// readSecretFromStdin reads one secret from piped or redirected input. A
+// terminal is refused: typing there would echo the secret on screen.
+func readSecretFromStdin(in io.Reader) (string, error) {
+	if f, ok := in.(*os.File); ok {
+		if fi, err := f.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+			return "", errors.New("--secret-stdin needs piped or redirected input; to type the secret, run `tossctl init`")
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(in, 64<<10))
+	if err != nil {
+		return "", fmt.Errorf("read secret from stdin: %w", err)
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) != 1 {
+		return "", errors.New("--secret-stdin needs exactly one secret on standard input")
+	}
+	return fields[0], nil
+}
+
 func newOpenAPICmd(opts *rootOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "openapi",
@@ -379,16 +398,26 @@ func newOpenAPICmd(opts *rootOptions) *cobra.Command {
 
 	// ── login ──────────────────────────────────────────────────────────────
 	var (
-		loginKey    string
-		loginSecret string
+		loginKey         string
+		loginSecret      string
+		loginSecretStdin bool
 	)
 	loginCmd := &cobra.Command{
 		Use:         "login",
 		Short:       i18n.T("openapi.login.short"),
 		Annotations: map[string]string{"source": "official"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if loginKey == "" || loginSecret == "" {
-				return fmt.Errorf("--key and --secret are both required; or run `tossctl init` wizard")
+			if loginKey == "" || (loginSecret == "" && !loginSecretStdin) {
+				return fmt.Errorf("--key and --secret-stdin are both required; or run `tossctl init` wizard")
+			}
+			if loginSecretStdin {
+				secret, err := readSecretFromStdin(cmd.InOrStdin())
+				if err != nil {
+					return err
+				}
+				loginSecret = secret
+			} else {
+				fmt.Fprint(cmd.ErrOrStderr(), i18n.T("openapi.login.msg.secretFlagWarning"))
 			}
 			credFile, tokenFile, err := resolveOpenAPIPaths(opts)
 			if err != nil {
@@ -406,7 +435,9 @@ func newOpenAPICmd(opts *rootOptions) *cobra.Command {
 		},
 	}
 	loginCmd.Flags().StringVar(&loginKey, "key", "", "Toss Open API key")
-	loginCmd.Flags().StringVar(&loginSecret, "secret", "", "Toss Open API secret (never printed)")
+	loginCmd.Flags().StringVar(&loginSecret, "secret", "", "Toss Open API secret (visible in shell history and process lists; prefer --secret-stdin)")
+	loginCmd.Flags().BoolVar(&loginSecretStdin, "secret-stdin", false, "Read the Toss Open API secret from standard input")
+	loginCmd.MarkFlagsMutuallyExclusive("secret", "secret-stdin")
 
 	// ── test ───────────────────────────────────────────────────────────────
 	testCmd := &cobra.Command{
@@ -430,7 +461,7 @@ func newOpenAPICmd(opts *rootOptions) *cobra.Command {
 				return writeProbeResult(cmd.OutOrStdout(), format, probeResult{
 					OK:        false,
 					ErrorKind: "no_credentials",
-					Message:   "No saved credentials. Run `tossctl openapi login --key K --secret S` first.",
+					Message:   "No saved credentials. Run `tossctl openapi login --key K --secret-stdin < SECRET_FILE` first.",
 				})
 			}
 			result, err := validateOpenAPICredentials(cmd.Context(), *creds, tokenFile)
