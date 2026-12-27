@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 )
 
 // Sentinel errors returned by the official API client.
@@ -31,6 +32,12 @@ type APIError struct {
 func (e *APIError) Error() string {
 	return fmt.Sprintf("official: API error %d: %s", e.Code, e.Body)
 }
+
+// rateLimitError is ErrRateLimited plus the server's Retry-After (0 = absent).
+type rateLimitError struct{ retryAfter time.Duration }
+
+func (e *rateLimitError) Error() string { return ErrRateLimited.Error() }
+func (e *rateLimitError) Unwrap() error { return ErrRateLimited }
 
 // reIPWord matches the standalone word "ip" (case-insensitive after lowercasing).
 // Compiled once to avoid repeated allocation on every error path.

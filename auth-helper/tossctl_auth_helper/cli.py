@@ -305,12 +305,12 @@ class QRState:
         # defer the decode to the main loop.
         if not self.pending_decode:
             return
-        self.pending_decode = False
         decoded = decode_qr_url(page)
-        if not decoded:
+        # Right after a refresh the image can be unreadable or still be the
+        # previous one. Stay pending so the next loop tick tries again.
+        if not decoded or decoded == self.url:
             return
-        if decoded == self.url:
-            return
+        self.pending_decode = False
         self.url = decoded
         log(f"QR URL: {decoded}")
         log("Open this URL on your phone to launch Toss without scanning the QR.")
