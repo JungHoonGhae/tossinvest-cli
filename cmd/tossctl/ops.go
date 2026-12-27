@@ -190,7 +190,13 @@ func newOpsCallCmd(opts *rootOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return output.WriteJSON(cmd.OutOrStdout(), result)
+			if err := output.WriteJSON(cmd.OutOrStdout(), result); err != nil {
+				return err
+			}
+			if notice := ops.Notice(result); notice != "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), notice)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&params, "params", "", "Operation parameters as a JSON object")

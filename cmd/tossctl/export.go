@@ -1,8 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
@@ -45,11 +48,19 @@ func newExportCmd(opts *rootOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			orders, err := app.client.ListCompletedOrders(cmd.Context(), ordersMarket)
+			now := time.Now().In(tossclient.KoreaLocation)
+			from := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+			page, err := app.client.ListCompletedOrdersRange(cmd.Context(), ordersMarket, from, now, 50, 1)
 			if err != nil {
 				return userFacingCommandError(err)
 			}
-			return output.WriteCompletedOrders(cmd.OutOrStdout(), output.FormatCSV, orders)
+			if err := output.WriteCompletedOrders(cmd.OutOrStdout(), output.FormatCSV, page.Orders); err != nil {
+				return err
+			}
+			if page.HasNext {
+				fmt.Fprint(cmd.ErrOrStderr(), i18n.T("export.orders.next"))
+			}
+			return nil
 		},
 	}
 	ordersCmd.Flags().StringVar(&ordersMarket, "market", "all", "Filter by market: all, us, kr")

@@ -16,6 +16,7 @@ import (
 	"github.com/JungHoonGhae/tossinvest-cli/internal/jsoninput"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/openapiip"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/papertrading"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/pricealert"
@@ -691,11 +692,13 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (a
 		if err != nil {
 			return toolError("%s", err.Error())
 		}
+		notice := ops.Notice(result)
 		result, err = output.Project(result, call.Arguments.Fields)
 		if err != nil {
 			return toolError("%s", err)
 		}
 		res, rerr := toolResult(result, false)
+		res = withNotice(res, notice)
 		if rerr == nil && s.updateNotice != nil {
 			res = withNotice(res, s.updateNotice(ctx))
 		}

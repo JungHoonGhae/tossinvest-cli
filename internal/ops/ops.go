@@ -397,6 +397,22 @@ func (c *Catalog) Probes() []ProbeSpec {
 	return out
 }
 
+// notedResult is a payload plus a remark its JSON shape has no room for. It
+// marshals as the payload alone.
+type notedResult struct {
+	payload any
+	notice  string
+}
+
+func (r notedResult) MarshalJSON() ([]byte, error) { return json.Marshal(r.payload) }
+
+// Notice returns the remark a Call result carries, or "". Callers must deliver
+// it beside the payload; read it before projecting the result.
+func Notice(result any) string {
+	r, _ := result.(notedResult)
+	return r.notice
+}
+
 // Call validates and normalizes arguments from the operation's declared Param
 // contract before dispatching to its handler. It returns the operation's result
 // payload.
