@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 
@@ -501,6 +502,24 @@ func newOrderAutoTradeCmd(opts *rootOptions) *cobra.Command {
 	}
 }
 
+// writeConditionalPreview renders a preview the way regular orders do, except
+// for the table format, which keeps the conditional commands' own layout.
+func writeConditionalPreview(w io.Writer, format output.Format, preview trading.Preview, table func() error) error {
+	if format == output.FormatTable {
+		return table()
+	}
+	return output.WriteTradingPreview(w, format, preview)
+}
+
+// writeConditionalResult is the same split for an accepted mutation.
+func writeConditionalResult(w io.Writer, format output.Format, result trading.MutationResult, tableLine string) error {
+	if format == output.FormatTable {
+		_, err := fmt.Fprintln(w, tableLine)
+		return err
+	}
+	return output.WriteMutationResult(w, format, result)
+}
+
 func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "conditional",
@@ -567,17 +586,20 @@ func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 			}
 			preview := app.tradingService.PreviewConditionalCancel(intent)
 			if !cancelExec {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s\n%s: %s\n",
-					i18n.T("order.conditional.cancel.previewLine"),
-					i18n.T("order.conditional.confirmToken"),
-					preview.ConfirmToken)
-				return nil
+				return writeConditionalPreview(cmd.OutOrStdout(), app.format, preview, func() error {
+					_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\n%s: %s\n",
+						i18n.T("order.conditional.cancel.previewLine"),
+						i18n.T("order.conditional.confirmToken"),
+						preview.ConfirmToken)
+					return err
+				})
 			}
 			if err := app.tradingService.CancelConditional(cmd.Context(), intent, trading.ExecuteOptions{Execute: true, Confirm: cancelConfirm}); err != nil {
 				return userFacingCommandError(err)
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), i18n.T("order.conditional.cancel.done"))
-			return nil
+			return writeConditionalResult(cmd.OutOrStdout(), app.format,
+				trading.MutationResult{Kind: preview.Kind, Status: "accepted", OrderID: intent.ID},
+				i18n.T("order.conditional.cancel.done"))
 		},
 	}
 	cancelCmd.Flags().BoolVar(&cancelExec, "execute", false, "actually cancel (omit for preview + confirm token)")
@@ -620,14 +642,17 @@ func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 			}
 			preview := app.tradingService.PreviewConditionalPlace(intent)
 			if !plExec {
-				return output.WriteConditionalPlacePreview(cmd.OutOrStdout(), intent, preview.ConfirmToken)
+				return writeConditionalPreview(cmd.OutOrStdout(), app.format, preview, func() error {
+					return output.WriteConditionalPlacePreview(cmd.OutOrStdout(), intent, preview.ConfirmToken)
+				})
 			}
 			ref, err := app.tradingService.PlaceConditional(cmd.Context(), intent, trading.ExecuteOptions{Execute: true, Confirm: plConfirm})
 			if err != nil {
 				return userFacingCommandError(err)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", i18n.T("order.conditional.place.done"), ref.ID)
-			return nil
+			return writeConditionalResult(cmd.OutOrStdout(), app.format,
+				trading.MutationResult{Kind: preview.Kind, Status: "accepted", OrderID: ref.ID, Symbol: intent.Symbol, Quantity: intent.Quantity},
+				fmt.Sprintf("%s: %s", i18n.T("order.conditional.place.done"), ref.ID))
 		},
 	}
 	placeCmd.Flags().StringVar(&plSymbol, "symbol", "", "symbol (required)")
@@ -682,17 +707,20 @@ func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 			}
 			preview := app.tradingService.PreviewConditionalModify(intent)
 			if !mdExec {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s x%s\n%s: %s\n",
-					intent.ID, intent.Type, strconv.FormatFloat(intent.Quantity, 'f', -1, 64),
-					i18n.T("order.conditional.confirmToken"), preview.ConfirmToken)
-				return nil
+				return writeConditionalPreview(cmd.OutOrStdout(), app.format, preview, func() error {
+					_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s %s x%s\n%s: %s\n",
+						intent.ID, intent.Type, strconv.FormatFloat(intent.Quantity, 'f', -1, 64),
+						i18n.T("order.conditional.confirmToken"), preview.ConfirmToken)
+					return err
+				})
 			}
 			ref, err := app.tradingService.ModifyConditional(cmd.Context(), intent, trading.ExecuteOptions{Execute: true, Confirm: mdConfirm})
 			if err != nil {
 				return userFacingCommandError(err)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", i18n.T("order.conditional.modify.done"), ref.ID)
-			return nil
+			return writeConditionalResult(cmd.OutOrStdout(), app.format,
+				trading.MutationResult{Kind: preview.Kind, Status: "accepted", OriginalOrderID: intent.ID, CurrentOrderID: ref.ID, Quantity: intent.Quantity},
+				fmt.Sprintf("%s: %s", i18n.T("order.conditional.modify.done"), ref.ID))
 		},
 	}
 	modifyCmd.Flags().StringVar(&mdType, "type", "SINGLE", "SINGLE|OCO|OTO")
