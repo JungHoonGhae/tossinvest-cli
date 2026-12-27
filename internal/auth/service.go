@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/client"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/filelock"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
 )
 
@@ -241,11 +243,39 @@ func NewService(store session.Store, sessionFile string, opts Options) *Service 
 	}
 }
 
-// refreshAndSave reloads the session and applies update before persisting, so
-// a concurrent login/logout between our read and our write neither clobbers
-// fresh cookies nor resurrects a cleared session. A missing session (e.g. a
-// concurrent logout) is an error here: callers must not recreate it.
+// sessionLockWait bounds how long a session write waits for another process.
+// Holders only read and rewrite a small file, so a longer wait means a stuck
+// process.
+const sessionLockWait = 5 * time.Second
+
+// lockSession serializes session writes across tossctl processes. Never hold
+// it across a network call or a login.
+func (s *Service) lockSession(ctx context.Context) (unlock func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, sessionLockWait)
+	defer cancel()
+	return filelock.Lock(ctx, s.sessionFile)
+}
+
+func (s *Service) saveSession(ctx context.Context, sess *session.Session) error {
+	unlock, err := s.lockSession(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return s.store.Save(ctx, sess)
+}
+
+// refreshAndSave reloads the session and applies update before persisting,
+// under the session lock, so a concurrent login/logout neither gets its fresh
+// cookies clobbered nor its cleared session resurrected. A missing session
+// (e.g. a concurrent logout) is an error here: callers must not recreate it.
 func (s *Service) refreshAndSave(ctx context.Context, update func(*session.Session)) error {
+	unlock, err := s.lockSession(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	fresh, err := s.store.Load(ctx)
 	if err != nil {
 		return err
@@ -264,7 +294,14 @@ func (s *Service) LoginWith(ctx context.Context, cfg LoginConfig) (*session.Sess
 		return nil, err
 	}
 
-	sess, err := s.ImportPlaywrightState(ctx, result.StorageStatePath)
+	// The helper-managed storage-state file holds a redundant copy of the full
+	// cookie set (SESSION/UTK/LTK/FTK/XSRF-TOKEN). Remove it whether or not the
+	// import below succeeds, so no live credentials stay in the cache directory.
+	// User-invoked `import-playwright-state <path>` does NOT pass through here,
+	// so externally-supplied files are never deleted.
+	defer os.Remove(result.StorageStatePath)
+
+	sess, err := readPlaywrightState(result.StorageStatePath)
 	if err != nil {
 		return nil, err
 	}
@@ -275,18 +312,11 @@ func (s *Service) LoginWith(ctx context.Context, cfg LoginConfig) (*session.Sess
 	// applySession lets a session header override the default UA.
 	if result.UserAgent != "" {
 		sess.Headers["User-Agent"] = result.UserAgent
-		if err := s.store.Save(ctx, sess); err != nil {
-			return nil, err
-		}
 	}
 
-	// The helper-managed storage-state file holds a redundant copy of the full
-	// cookie set (SESSION/UTK/LTK/FTK/XSRF-TOKEN) that we have just persisted
-	// into session.json. Remove it so `auth logout` (which only clears
-	// session.json) doesn't leave live credentials in the cache directory.
-	// User-invoked `import-playwright-state <path>` does NOT pass through here,
-	// so externally-supplied files are never deleted.
-	_ = os.Remove(result.StorageStatePath)
+	if err := s.saveSession(ctx, sess); err != nil {
+		return nil, err
+	}
 
 	return sess, nil
 }
@@ -342,18 +372,39 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	return status, nil
 }
 
+// Logout clears the stored session and any storage-state file an interrupted
+// login left behind. The bool reports only whether a session was cleared; a
+// leftover that cannot be removed is an error but does not keep the session.
 func (s *Service) Logout(ctx context.Context) (bool, error) {
+	leftoverErr := s.removeLeftoverLoginState()
+
 	if _, err := s.store.Load(ctx); err != nil {
 		if errors.Is(err, session.ErrNoSession) {
-			return false, nil
+			return false, leftoverErr
 		}
 
 		return false, err
 	}
 
+	unlock, err := s.lockSession(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	if err := s.store.Clear(ctx); err != nil {
 		return false, err
 	}
 
-	return true, nil
+	return true, leftoverErr
+}
+
+func (s *Service) removeLeftoverLoginState() error {
+	path := s.loginConfig.StorageStatePath
+	if path == "" {
+		return nil
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove leftover login state: %w", err)
+	}
+	return nil
 }
