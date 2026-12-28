@@ -28,6 +28,7 @@ FILES = [
 # Longest keys are matched first so e.g. "market ranking" never matches a
 # "community rankings" row. Date = CHANGELOG version date of first appearance.
 FEATURE_DATES = {
+    "orders official": "2026-12-28",
     "transactions ledger": "2026-11-09",
     "market investor-rankings": "2026-11-03",
     "sector list": "2026-10-11",
@@ -118,7 +119,6 @@ UNRELEASED_FEATURES = {
     "portfolio performance",
     "portfolio folders",
     "watchlist group create",
-    "orders official",
 }
 
 _KEYS = sorted(set(FEATURE_DATES) | UNRELEASED_FEATURES, key=len, reverse=True)
