@@ -9,10 +9,10 @@
     "analysis": "docs/reverse-engineering/change-analysis/2026-09-02-android-static.md"
   },
   "latest_candidate": {
-    "version_name": "5.290.0",
+    "version_name": "5.290.1",
     "source": "APKPure metadata (untrusted candidate signal)",
-    "first_seen": "2026-12-21",
-    "metadata_sha256": "23e5687efe158e9b41db2cd9be2510501b53fc7c764c712aacc86b42a9f75235"
+    "first_seen": "2026-12-28",
+    "metadata_sha256": "e32a705eea3ff59f7ecb8d6028f0e9a2aebcc4af12e024579786fca0e04ae8df"
   },
   "audit_status": "stale",
   "trust_model": "A newer third-party metadata version only marks this audit stale. It must be downloaded and checked for package/signature continuity before static-analysis findings are promoted."
