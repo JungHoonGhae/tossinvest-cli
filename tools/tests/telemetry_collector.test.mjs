@@ -285,7 +285,8 @@ test('a real tossctl binary reaches the counters', async (t) => {
     site.server.close();
     rmSync(home, { recursive: true, force: true });
   });
-  const binary = path.join(home, 'tossctl');
+  // Not "tossctl": on Linux that is the config folder's name inside XDG_CONFIG_HOME.
+  const binary = path.join(home, 'tossctl-bin');
   const pkg = 'github.com/JungHoonGhae/tossinvest-cli/internal';
   execFileSync('go', ['build', '-o', binary, '-ldflags',
     `-X ${pkg}/telemetry.Endpoint=${site.url}/api/telemetry -X ${pkg}/version.Version=0.59.0`, './cmd/tossctl'], { cwd: repo });
