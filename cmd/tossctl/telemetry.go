@@ -45,17 +45,27 @@ func executeWithTelemetry(root *cobra.Command) error {
 	return err
 }
 
+// reportedName is the only source of command names in CLI events. The names it
+// can return are listed in website-fumadocs/lib/telemetry-contract.json.
+func reportedName(cmd *cobra.Command) (name, group string, ok bool) {
+	name = strings.TrimPrefix(strings.TrimPrefix(cmd.CommandPath(), "tossctl"), " ")
+	group, _, _ = strings.Cut(name, " ")
+	if group == "telemetry" || group == "completion" || strings.HasPrefix(group, "__") {
+		return "", "", false
+	}
+	if name == "" {
+		name = "unknown" // nothing matched; what was typed stays local
+	}
+	return name, group, true
+}
+
 func reportCommand(cmd *cobra.Command, err error, started bool, elapsed time.Duration) {
 	if !started && err == nil {
 		return // help output
 	}
-	name := strings.TrimPrefix(strings.TrimPrefix(cmd.CommandPath(), "tossctl"), " ")
-	group, _, _ := strings.Cut(name, " ")
-	if group == "telemetry" || group == "completion" || strings.HasPrefix(group, "__") {
+	name, group, ok := reportedName(cmd)
+	if !ok {
 		return
-	}
-	if name == "" {
-		name = "unknown" // nothing matched; what was typed stays local
 	}
 	configDir, ok := telemetryConfigDir(cmd.Root())
 	if !ok {

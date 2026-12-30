@@ -71,10 +71,20 @@ account config or confirm tokens, and `paper order live-preview` never submits a
 
 ## Anonymous usage reports
 
-Off by default and only ever on with your consent. **Current releases have no collector, so they
-neither ask nor send anything.** Even when enabled, only fixed fields such as the command name,
-success, and a predefined error category are sent — never arguments, symbols, amounts, account
-numbers, or error text.
+Off by default and only ever on with your consent. **Releases up to v0.59.0 have no collector, so
+they neither ask nor send anything.** In a release that has one, this is what consent covers:
+
+- **Purpose**: finding and fixing the commands that fail, and how they fail
+- **Fields**: version, OS and architecture, command name, surface (CLI or MCP), backend, success, a
+  predefined error category, HTTP status code, and a duration range. Never arguments, symbols,
+  amounts, account numbers, error text, or a user or device ID.
+- **Where and how long**: this website (on Vercel) receives the reports and keeps only daily totals in
+  Upstash Redis for up to 180 days. They may be processed outside Korea.
+- **IP address**: the collector does not store it, but Vercel, the hosting provider, sees it while you
+  connect.
+- **Saying no**: every feature keeps working if you decline or turn it off later.
+- **Questions**: [GitHub issues](https://github.com/JungHoonGhae/tossinvest-cli/issues). They are
+  public, so leave out account details and tokens.
 
 ```bash
 tossctl telemetry status    # state and reason
