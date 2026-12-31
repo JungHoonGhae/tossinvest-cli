@@ -130,19 +130,20 @@ func TestWriteMarketIndicesCSV(t *testing.T) {
 
 func TestWriteIndexQuoteIncludesVerifiedSessionMetadata(t *testing.T) {
 	t.Parallel()
+	start, end, open := "2026-09-03T22:30:00+09:00", "2026-09-04T05:00:00+09:00", true
 	quote := domain.IndexQuote{
 		Code: "COMP.NAI", Name: "Nasdaq", Open: 100, High: 105, Low: 99, Close: 104, Base: 101,
 		PriceFeed:      domain.IndexPriceFeed{Code: "REAL_TIME", Description: "realtime"},
-		TradingStartAt: "2026-09-03T22:30:00+09:00",
-		TradingEndAt:   "2026-09-04T05:00:00+09:00",
-		MarketOpen:     true,
+		TradingStartAt: &start,
+		TradingEndAt:   &end,
+		MarketOpen:     &open,
 	}
 
 	var table bytes.Buffer
 	if err := WriteIndexQuote(&table, FormatTable, quote); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"REAL_TIME", "realtime", quote.TradingStartAt, quote.TradingEndAt, "true"} {
+	for _, want := range []string{"REAL_TIME", "realtime", start + " - " + end, "true"} {
 		if !strings.Contains(table.String(), want) {
 			t.Errorf("table missing %q: %s", want, table.String())
 		}
@@ -153,7 +154,7 @@ func TestWriteIndexQuoteIncludesVerifiedSessionMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(csvOut.String(), "code,name,open,high,low,close,change,change_rate,high_52w,low_52w,nation,base,volume,price_feed_code,price_feed_description,trading_start_at,trading_end_at,market_open\n") ||
-		!strings.Contains(csvOut.String(), "REAL_TIME,realtime,"+quote.TradingStartAt+","+quote.TradingEndAt+",true") {
+		!strings.Contains(csvOut.String(), "REAL_TIME,realtime,"+start+","+end+",true") {
 		t.Errorf("CSV reordered its released prefix or omitted session metadata: %s", csvOut.String())
 	}
 
@@ -427,6 +428,36 @@ func TestWriteInvestorTradingRankings(t *testing.T) {
 	for _, want := range []string{ranked, "035720", i18n.T("output.investorTrading.noData"), i18n.T("output.investorTrading.foreigner")} {
 		if !strings.Contains(table.String(), want) {
 			t.Errorf("table lacks %q:\n%s", want, table.String())
+		}
+	}
+}
+
+func TestWriteIndexQuoteDoesNotShowUnknownSessionAsClosed(t *testing.T) {
+	t.Parallel()
+	quote := domain.IndexQuote{Code: "KGG01P", Close: 104, PriceFeed: domain.IndexPriceFeed{Code: "REAL_TIME", Description: "realtime"}}
+	for format, want := range map[Format]string{
+		FormatTable: "104.00",
+		FormatCSV:   "REAL_TIME,realtime,,,\n",
+		FormatJSON:  `"market_open": null`,
+	} {
+		var out bytes.Buffer
+		if err := WriteIndexQuote(&out, format, quote); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "false") {
+			t.Errorf("%s: want %q and no false:\n%s", format, want, out.String())
+		}
+		if format != FormatTable {
+			continue
+		}
+		dashes := 0
+		for _, line := range strings.Split(out.String(), "\n") {
+			if strings.HasSuffix(line, " -") {
+				dashes++
+			}
+		}
+		if dashes != 2 {
+			t.Errorf("want dashes for session and open state:\n%s", out.String())
 		}
 	}
 }

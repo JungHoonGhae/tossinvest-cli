@@ -196,7 +196,7 @@ func TestGetIndexDetail(t *testing.T) {
 		t.Errorf("expected computed change, got %+v", q)
 	}
 	if q.PriceFeed.Code != "REAL_TIME" || q.PriceFeed.Description != "실시간" ||
-		q.TradingStartAt != "2026-09-03T22:30:00+09:00" || q.TradingEndAt != "2026-09-04T05:00:00+09:00" || !q.MarketOpen {
+		*q.TradingStartAt != "2026-09-03T22:30:00+09:00" || *q.TradingEndAt != "2026-09-04T05:00:00+09:00" || !*q.MarketOpen {
 		t.Errorf("verified index session metadata was not merged: %+v", q)
 	}
 
@@ -275,8 +275,10 @@ func TestGetIndexDetailHandlesZeroBaseAndLabelsDependencyFailure(t *testing.T) {
 		info    string
 		wantErr string
 	}{
-		"closed market has no session times": {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":false}}`, ""},
-		"open market needs session times":    {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":true}}`, "tradingStartAt, tradingEndAt"},
+		"holiday response has no session info": {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""}}}`, ""},
+		"closed market needs session times":    {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":false}}`, "tradingStartAt, tradingEndAt"},
+		"price feed is required":               {`{"result":{"isMarketOpen":true}}`, "priceFeedType.code"},
+		"open market needs session times":      {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":true}}`, "tradingStartAt, tradingEndAt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -302,8 +304,8 @@ func TestGetIndexDetailHandlesZeroBaseAndLabelsDependencyFailure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Close != 100 || got.TradingStartAt != "" || got.TradingEndAt != "" || got.MarketOpen {
-				t.Fatalf("closed-market quote=%#v", got)
+			if got.Close != 100 || got.TradingStartAt != nil || got.TradingEndAt != nil || got.MarketOpen != nil {
+				t.Fatalf("holiday quote=%#v", got)
 			}
 		})
 	}

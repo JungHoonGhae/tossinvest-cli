@@ -392,6 +392,10 @@ func WriteMarketIndices(w io.Writer, format Format, mi domain.MarketIndices) err
 // WriteIndexQuote renders a single index's detailed quote.
 func WriteIndexQuote(w io.Writer, format Format, q domain.IndexQuote) error {
 	q = ForTable(format, q)
+	marketOpen := ""
+	if q.MarketOpen != nil {
+		marketOpen = strconv.FormatBool(*q.MarketOpen)
+	}
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, q)
@@ -402,7 +406,7 @@ func WriteIndexQuote(w io.Writer, format Format, q domain.IndexQuote) error {
 			[][]string{{
 				q.Code, q.Name, formatFloat(q.Open), formatFloat(q.High), formatFloat(q.Low), formatFloat(q.Close),
 				formatFloat(q.Change), formatFloat(q.ChangeRate), formatFloat(q.High52w), formatFloat(q.Low52w), q.Nation, formatFloat(q.Base), formatFloat(q.Volume),
-				q.PriceFeed.Code, q.PriceFeed.Description, q.TradingStartAt, q.TradingEndAt, strconv.FormatBool(q.MarketOpen),
+				q.PriceFeed.Code, q.PriceFeed.Description, optionalText(q.TradingStartAt), optionalText(q.TradingEndAt), marketOpen,
 			}},
 		)
 	case FormatTable:
@@ -419,10 +423,15 @@ func WriteIndexQuote(w io.Writer, format Format, q domain.IndexQuote) error {
 		if q.Volume != 0 {
 			fmt.Fprintf(w, "  %-8s %s\n", i18n.T("output.indexQuote.volume"), formatFloat(q.Volume))
 		}
-		if q.TradingStartAt != "" || q.TradingEndAt != "" {
-			fmt.Fprintf(w, "  %-8s %s - %s\n", i18n.T("output.indexQuote.session"), q.TradingStartAt, q.TradingEndAt)
+		session := "-"
+		if start, end := optionalText(q.TradingStartAt), optionalText(q.TradingEndAt); start != "" || end != "" {
+			session = start + " - " + end
 		}
-		fmt.Fprintf(w, "  %-8s %t\n", i18n.T("output.indexQuote.marketOpen"), q.MarketOpen)
+		if marketOpen == "" {
+			marketOpen = "-"
+		}
+		fmt.Fprintf(w, "  %-8s %s\n", i18n.T("output.indexQuote.session"), session)
+		fmt.Fprintf(w, "  %-8s %s\n", i18n.T("output.indexQuote.marketOpen"), marketOpen)
 		if q.PriceFeed.Code != "" || q.PriceFeed.Description != "" {
 			fmt.Fprintf(w, "  %-8s %s (%s)\n", i18n.T("output.indexQuote.priceFeed"), q.PriceFeed.Code, q.PriceFeed.Description)
 		}

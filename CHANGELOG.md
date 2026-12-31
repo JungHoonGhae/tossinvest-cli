@@ -15,7 +15,7 @@ tossctl 사용자 관점의 변경 이력입니다. 각 버전에서 "무엇을 
 - `monitor api` 는 허용 목록에 있는 읽기 요청만 보내고 나머지는 보내기 전에 막습니다. 실패 문구에 요청 주소와 관심종목 폴더 번호를 더는 넣지 않습니다.
 
 ### 버그 수정
-- 장이 닫혀 토스가 거래 시각을 보내지 않을 때 `market index <지수>` 와 MCP `index_detail` 이 실패하던 문제를 고쳤습니다. 이때 거래 시각은 빈 문자열이고, `monitor api` 도 정상으로 봅니다. 장이 열려 있는데 거래 시각이 없으면 지금처럼 실패합니다.
+- 휴장일처럼 토스가 지수의 개장 여부와 거래 시각을 보내지 않을 때 `market index <지수>` 와 MCP `index_detail` 이 실패하던 문제를 고쳤습니다. 가격은 그대로 보여 주고, 모르는 값은 닫힘으로 바꾸지 않고 JSON 은 `null`, 표는 `-`, CSV 는 빈칸으로 내보냅니다. `monitor api` 도 정상으로 봅니다.
 - 토스가 수수료 반영 금액의 달러 값을 `null` 로 보내면 `portfolio folders` 와 MCP `portfolio_folders` 가 실패하던 문제를 고쳤습니다. `monitor api` 도 정상으로 봅니다.
 - `portfolio folders`·`performance`·`snapshots`·`snapshot` 에서 달러 값이 없는 항목이 0달러로 보이던 문제를 고쳤습니다.
 

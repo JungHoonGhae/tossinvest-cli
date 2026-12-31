@@ -236,37 +236,38 @@ func statusAndPaths(expected ...[2]string) func(int, []byte) error {
 	}
 }
 
-// checkIndexInfo requires session times only while the market is open: a
-// response for a closed market can come without them.
+// checkIndexInfo accepts a response without session info, as seen on a holiday.
+// When the open state is present, the session times must be too.
 func checkIndexInfo(status int, body []byte) error {
 	if err := statusAndPaths(
 		[2]string{"result.priceFeedType.code", "string"},
 		[2]string{"result.priceFeedType.description", "string"},
-		[2]string{"result.isMarketOpen", "bool"},
 	)(status, body); err != nil {
 		return err
 	}
 	var env struct {
 		Result struct {
-			TradingStartAt any  `json:"tradingStartAt"`
-			TradingEndAt   any  `json:"tradingEndAt"`
-			MarketOpen     bool `json:"isMarketOpen"`
+			TradingStartAt any `json:"tradingStartAt"`
+			TradingEndAt   any `json:"tradingEndAt"`
+			MarketOpen     any `json:"isMarketOpen"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(body, &env); err != nil {
 		return fmt.Errorf("decode index info: %v", err)
 	}
+	info := env.Result
 	for _, field := range []struct {
-		path  string
-		value any
+		path, kind string
+		value      any
 	}{
-		{"result.tradingStartAt", env.Result.TradingStartAt},
-		{"result.tradingEndAt", env.Result.TradingEndAt},
+		{"result.isMarketOpen", "bool", info.MarketOpen},
+		{"result.tradingStartAt", "string", info.TradingStartAt},
+		{"result.tradingEndAt", "string", info.TradingEndAt},
 	} {
-		if field.value == nil && !env.Result.MarketOpen {
+		if field.value == nil && info.MarketOpen == nil {
 			continue
 		}
-		if err := ExpectPath(body, field.path, "string"); err != nil {
+		if err := ExpectPath(body, field.path, field.kind); err != nil {
 			return err
 		}
 	}

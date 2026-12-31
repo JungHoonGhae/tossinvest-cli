@@ -552,10 +552,9 @@ func (c *Client) GetIndexDetail(ctx context.Context, query string) (domain.Index
 	if info.PriceFeed == nil || info.PriceFeed.Description == nil {
 		missing = append(missing, "priceFeedType.description")
 	}
-	if info.MarketOpen == nil {
-		missing = append(missing, "isMarketOpen")
-	} else if *info.MarketOpen {
-		// A response for a closed market can come without session times.
+	// Toss can leave the session info out, as seen on a holiday. The open state
+	// is then unknown; when it is present, the session times must be too.
+	if info.MarketOpen != nil {
 		if info.TradingStartAt == nil {
 			missing = append(missing, "tradingStartAt")
 		}
@@ -572,9 +571,9 @@ func (c *Client) GetIndexDetail(ctx context.Context, query string) (domain.Index
 		Open: *r.Open, High: *r.High, Low: *r.Low, Close: *r.Close, Base: *r.Base,
 		Volume: r.Volume, High52w: r.High52w, Low52w: r.Low52w,
 		PriceFeed:      domain.IndexPriceFeed{Code: *info.PriceFeed.Code, Description: *info.PriceFeed.Description},
-		TradingStartAt: optionalStringValue(info.TradingStartAt),
-		TradingEndAt:   optionalStringValue(info.TradingEndAt),
-		MarketOpen:     *info.MarketOpen,
+		TradingStartAt: info.TradingStartAt,
+		TradingEndAt:   info.TradingEndAt,
+		MarketOpen:     info.MarketOpen,
 		FetchedAt:      time.Now().UTC(),
 	}
 	out.Change = out.Close - out.Base
