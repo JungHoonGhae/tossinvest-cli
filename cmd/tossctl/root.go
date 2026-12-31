@@ -216,6 +216,7 @@ func newRootCmd() *cobra.Command {
 		newSkillCmd(opts),
 		newTelemetryCmd(opts),
 	)
+	rejectExtraArgs(cmd)
 
 	// Experimental commands remain addressable so an opted-out invocation can
 	// explain how to enable them, but do not appear in help discovery until the
@@ -236,6 +237,19 @@ func newRootCmd() *cobra.Command {
 	})
 
 	return cmd
+}
+
+// rejectExtraArgs makes every command that does not declare its arguments refuse
+// them. cobra's default is to ignore them, so `order place --execute false` or a
+// misplaced symbol would run as if it had been understood. Groups are left to
+// unknownSubcommand, which can suggest a name.
+func rejectExtraArgs(cmd *cobra.Command) {
+	for _, child := range cmd.Commands() {
+		rejectExtraArgs(child)
+	}
+	if cmd.Runnable() && !cmd.HasSubCommands() && cmd.Args == nil {
+		cmd.Args = cobra.NoArgs
+	}
 }
 
 func commandExperiment(cmd *cobra.Command) string {
