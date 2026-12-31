@@ -628,11 +628,132 @@ func TestToolResultPreservesLargeIntegerWhenTrimming(t *testing.T) {
 		t.Fatalf("toolResult: %v", rerr)
 	}
 	got := res.(map[string]any)["content"].([]map[string]any)[0]["text"].(string)
-	if !strings.Contains(got, `"id": 9007199254740993`) {
+	if !strings.Contains(got, `"id":9007199254740993`) {
 		t.Fatalf("large integer changed while trimming: %s", got[:min(len(got), 300)])
 	}
 	if !strings.Contains(got, omittedKey) {
 		t.Fatalf("test payload did not exercise trimming: %s", got[:min(len(got), 300)])
+	}
+}
+
+// orderRows builds dummy rows shaped like the order and stock lists that hit
+// the cap in practice.
+func orderRows(n int) []any {
+	rows := make([]any, n)
+	for i := range rows {
+		rows[i] = map[string]any{
+			"symbol": fmt.Sprintf("%06d", i), "name": "더미종목", "market": "KOSPI",
+			"price": 12345, "change_rate": 0.0123, "volume": 987654,
+		}
+	}
+	return rows
+}
+
+func resultText(t *testing.T, payload any) string {
+	t.Helper()
+	res, rerr := toolResult(payload, false)
+	if rerr != nil {
+		t.Fatalf("toolResult: %v", rerr)
+	}
+	text := res.(map[string]any)["content"].([]map[string]any)[0]["text"].(string)
+	if len(text) > maxResultBytes {
+		t.Fatalf("result is %d bytes, want <= %d", len(text), maxResultBytes)
+	}
+	return text
+}
+
+// A capped list must be as long as the cap allows, and a bigger input must not
+// return fewer rows than a smaller one (2,500 rows used to come back empty).
+func TestToolResultKeepsAsManyRowsAsFit(t *testing.T) {
+	rowBytes, err := json.Marshal(orderRows(1)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{100, 200, 300, 500, 1000, 2500, 10000} {
+		text := resultText(t, map[string]any{"count": n, "stocks": orderRows(n)})
+		var got struct {
+			Stocks []map[string]any `json:"stocks"`
+		}
+		if err := json.Unmarshal([]byte(text), &got); err != nil {
+			t.Fatal(err)
+		}
+		kept := len(got.Stocks)
+		if marker := got.Stocks[kept-1]; marker[omittedKey] != nil {
+			kept--
+			if want := float64(n - kept); marker[omittedKey] != want {
+				t.Errorf("%d rows: omitted count = %v, want %v", n, marker[omittedKey], want)
+			}
+			if spare := maxResultBytes - len(text); spare > len(rowBytes) {
+				t.Errorf("%d rows: kept %d with %d bytes to spare, enough for another %d-byte row", n, kept, spare, len(rowBytes))
+			}
+		} else if kept != n {
+			t.Errorf("%d rows: %d returned without an omission marker", n, kept)
+		}
+		t.Logf("%d rows: kept %d in %d bytes", n, kept, len(text))
+	}
+}
+
+// One oversized row must lose its own nested rows, not disappear with them, and
+// several big lists must all keep something.
+func TestToolResultTrimsNestedAndParallelLists(t *testing.T) {
+	var nested struct {
+		Items []struct {
+			Name string `json:"name"`
+			Rows []any  `json:"rows"`
+		} `json:"items"`
+	}
+	text := resultText(t, map[string]any{"items": []any{map[string]any{"name": "one", "rows": orderRows(2500)}}})
+	if err := json.Unmarshal([]byte(text), &nested); err != nil {
+		t.Fatal(err)
+	}
+	if len(nested.Items) != 1 || nested.Items[0].Name != "one" || len(nested.Items[0].Rows) < 100 {
+		t.Errorf("nested rows were not kept: %.300s", text)
+	}
+
+	var parallel map[string][]any
+	text = resultText(t, map[string]any{"a": orderRows(800), "b": orderRows(800), "c": orderRows(800)})
+	if err := json.Unmarshal([]byte(text), &parallel); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"a", "b", "c"} {
+		if len(parallel[key]) < 20 {
+			t.Errorf("list %q kept only %d rows", key, len(parallel[key]))
+		}
+	}
+}
+
+// Following next_cursor after a trimmed page skips the omitted rows, so the
+// result has to say so and how to avoid it, and only when rows were omitted.
+func TestTrimmedResultWarnsAboutNextCursor(t *testing.T) {
+	blocks := func(rows int) []map[string]any {
+		res, rerr := toolResult(map[string]any{"orders": orderRows(rows), "next_cursor": "dummy", "has_next": true}, false)
+		if rerr != nil {
+			t.Fatalf("toolResult: %v", rerr)
+		}
+		return res.(map[string]any)["content"].([]map[string]any)
+	}
+	if got := blocks(200); len(got) != 1 {
+		t.Errorf("complete result carries advice: %v", got[1:])
+	}
+	got := blocks(1000)
+	if len(got) != 2 {
+		t.Fatalf("trimmed result has %d content blocks, want data and advice", len(got))
+	}
+	for _, want := range []string{"next_cursor", "skip", "smaller limit", "fields"} {
+		if !strings.Contains(got[1]["text"].(string), want) {
+			t.Errorf("advice does not mention %q: %s", want, got[1]["text"])
+		}
+	}
+}
+
+// Many small lists: markers must not eat the budget and blank the whole result.
+func TestToolResultKeepsManySmallLists(t *testing.T) {
+	payload := map[string]any{}
+	for i := range 100 {
+		payload[fmt.Sprintf("list%03d", i)] = orderRows(4)
+	}
+	if text := resultText(t, payload); strings.Contains(text, omittedResultKey) || !strings.Contains(text, `"symbol"`) {
+		t.Fatalf("nothing survived: %.300s", text)
 	}
 }
 
@@ -751,12 +872,12 @@ func TestOversizedFrameIsRejected(t *testing.T) {
 func TestTrimKeepsNewestForAscendingCandles(t *testing.T) {
 	row := func(ts string) map[string]any { return map[string]any{"time": ts, "close": 1.0} }
 	ascending := []any{row("2026-03-11T09:00:00+09:00"), row("2026-03-11T09:01:00+09:00"), row("2026-03-11T09:02:00+09:00")}
-	got := trim(ascending, 1000, 100, true)
+	got := trim(ascending, 2, true)
 	lastReal := got[len(got)-2].(map[string]any)
 	if lastReal["time"] != "2026-03-11T09:02:00+09:00" {
 		t.Fatalf("front trim must keep the newest tail, got %v", got)
 	}
-	got = trim(ascending, 1000, 100, false)
+	got = trim(ascending, 2, false)
 	if got[0].(map[string]any)["time"] != "2026-03-11T09:00:00+09:00" {
 		t.Fatalf("tail trim must keep the head, got %v", got)
 	}
