@@ -425,10 +425,10 @@ func (c *Catalog) Call(ctx context.Context, deps *Deps, id string, args map[stri
 		return nil, callErrorf(ErrInvalidInput, "unknown operation %q (use list_operations to discover valid ids)", id)
 	}
 	if c.readOnly && op.changesState() {
-		return nil, fmt.Errorf("operation %q changes state and is not available on this read-only server", id)
+		return nil, callErrorf(ErrInvalidInput, "operation %q changes state and is not available on this read-only server", id)
 	}
 	if !c.visible(op) {
-		return nil, fmt.Errorf("operation %q is experimental; opt in to %q before using it", id, op.Experimental)
+		return nil, callErrorf(ErrInvalidInput, "operation %q is experimental; opt in to %q before using it", id, op.Experimental)
 	}
 	validated, err := validateArguments(op, args)
 	if err != nil {
@@ -478,6 +478,12 @@ type callError struct {
 
 func (e *callError) Error() string { return e.message }
 func (e *callError) Unwrap() error { return e.kind }
+
+// InvalidInputf is an error of kind ErrInvalidInput for a protocol adapter that
+// refuses a call before it reaches Call.
+func InvalidInputf(format string, args ...any) error {
+	return callErrorf(ErrInvalidInput, format, args...)
+}
 
 func callErrorf(kind error, format string, args ...any) error {
 	return &callError{fmt.Sprintf(format, args...), kind}

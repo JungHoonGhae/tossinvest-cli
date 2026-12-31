@@ -101,12 +101,15 @@ deliberately hard to do by accident:
 Paper trading (`simulation_execute`) is isolated and needs `execute: true`
 without a live confirm token — use it to demonstrate order flows safely.
 
-### When a CLI call fails
+### When a call fails
 
 Run the CLI with `TOSSCTL_ERROR_FORMAT=json` in the environment. On a non-zero
 exit the last stderr line is then
 `{"error":{"code","message","http_status"?,"retryable","next"}}`. Branch on
-`code` and follow `next`; do not parse `message`. (MCP errors stay plain text.)
+`code` and follow `next`; do not parse `message`.
+
+A failed MCP call carries the same object in `structuredContent` (and as JSON in
+its second text block). The first text block stays the plain message.
 
 - `retryable: true` — a read failed in passing (`rate_limited`, `timeout`,
   `network`, `http_5xx`). Wait, then retry a few times at most.
@@ -116,7 +119,8 @@ exit the last stderr line is then
   `broker_rejected` — the user has to act or decide. Do not retry.
 - `order_unconfirmed` — the order **may have been accepted**. Never resend it.
   Check `tossctl orders list` and `tossctl orders completed` (`tossctl orders
-  official` when only an Open API key is connected), then tell the user.
+  official` when only an Open API key is connected), or `pending_orders` and
+  `completed_orders` over MCP, then tell the user.
   Treat an order that exits 0 with `status=unknown` the same way.
 - `http_4xx`, `http_other`, `decode`, `canceled`, `other` — do not repeat the
   same command unchanged.
