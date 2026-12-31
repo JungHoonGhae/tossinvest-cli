@@ -25,6 +25,18 @@ const sitemap = await fetchText('/sitemap.xml');
 await fetchText('/llms.txt');
 for (const path of ['/', '/en']) checkGithubIcon(await fetchText(path), path);
 
+// tossctl does not follow redirects, so its telemetry address must answer directly.
+// An unusable body is refused (400), or ignored (204) while collection is off.
+const collector = await fetch(new URL('/api/telemetry', origin), {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: '{}',
+  redirect: 'manual',
+  signal: AbortSignal.timeout(30_000),
+});
+assert.ok([204, 400].includes(collector.status), `/api/telemetry: HTTP ${collector.status}`);
+assert.equal(await collector.text(), '', '/api/telemetry: empty response');
+
 for (const file of pages) {
   const english = file.endsWith('.en.mdx');
   const locale = english ? 'en' : 'ko';

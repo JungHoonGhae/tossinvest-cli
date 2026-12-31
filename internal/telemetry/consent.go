@@ -13,6 +13,10 @@ import (
 // ConsentVersion is what the user agreed to. Raising it turns telemetry off for
 // everyone who accepted an older version until they are asked again; a refusal
 // stays a refusal.
+//
+// It is still 1 after the purpose, retention, and processors were added to the
+// question: no release before that had a collector, so nobody could have accepted
+// the shorter text.
 const ConsentVersion = 1
 
 // The choice lives in its own file so that answering the question never

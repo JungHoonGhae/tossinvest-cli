@@ -54,6 +54,9 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          # Repository variable, not a secret. Unset means a build that never
+          # asks about telemetry and never sends any (docs/telemetry.md).
+          TELEMETRY_ENDPOINT: ${{ vars.TELEMETRY_ENDPOINT }}
         run: |
           mkdir -p dist/${{ matrix.asset }}
           VERSION="${GITHUB_REF_NAME#v}"
@@ -66,9 +69,17 @@ jobs:
           # The module path is fixed (forks keep it per go.mod); expanding
           # github.repository here points -X at a nonexistent symbol on
           # forks, which Go silently ignores — shipping a "dev" binary.
+          LDFLAGS="-X github.com/JungHoonGhae/tossinvest-cli/internal/version.Version=${VERSION} -X github.com/JungHoonGhae/tossinvest-cli/internal/version.Commit=${COMMIT} -X github.com/JungHoonGhae/tossinvest-cli/internal/version.Date=${DATE}"
+          if [ -n "${TELEMETRY_ENDPOINT}" ]; then
+            if ! [[ "${TELEMETRY_ENDPOINT}" =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9/_-]+$ ]]; then
+              echo "TELEMETRY_ENDPOINT must be an https URL without credentials, port, or query" >&2
+              exit 1
+            fi
+            LDFLAGS="${LDFLAGS} -X github.com/JungHoonGhae/tossinvest-cli/internal/telemetry.Endpoint=${TELEMETRY_ENDPOINT}"
+          fi
           go build \
             -trimpath \
-            -ldflags "-X github.com/JungHoonGhae/tossinvest-cli/internal/version.Version=${VERSION} -X github.com/JungHoonGhae/tossinvest-cli/internal/version.Commit=${COMMIT} -X github.com/JungHoonGhae/tossinvest-cli/internal/version.Date=${DATE}" \
+            -ldflags "${LDFLAGS}" \
             -o "dist/${{ matrix.asset }}/${BINARY}" \
             ./cmd/tossctl
 
