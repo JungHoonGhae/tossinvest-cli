@@ -47,7 +47,7 @@ v0.60.0 이상에서 동의한 경우에 적용됩니다.
 
 | 분류 | 뜻 |
 |---|---|
-| `usage` | 없는 명령, 잘못된 플래그·인자 개수, 필수 플래그 누락 |
+| `usage` | 없는 명령, 잘못된 플래그·인자 개수·값, 필수 플래그 누락 |
 | `canceled` · `timeout` · `network` | 취소, 시간 초과, 연결 실패 |
 | `no_session` · `auth_rejected` · `official_required` | 세션 없음, 인증 거절, 공식 키 필요 |
 | `ip_not_allowed` · `account_ambiguous` · `rate_limited` | 허용되지 않은 IP, 계좌 미지정, 호출 제한 |

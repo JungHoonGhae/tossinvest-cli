@@ -9,8 +9,8 @@
   "chunk_count": 2569,
   "total": 2405,
   "counts": {
-    "implemented": 198,
-    "candidate": 1050,
+    "implemented": 201,
+    "candidate": 1047,
     "excluded": 1157,
     "candidate_next": 3,
     "meaningful": 1248
@@ -505,6 +505,27 @@
       "status": "candidate",
       "priority": "deferred",
       "note": "웹 번들에 descriptor 만 있고 소비 호출부가 없다(2026-10-12 빌드 pbub84LX46OeSYEcuW6BP). 종목별 실현손익으로 보이며 기존 profit summary·daily 와 겹치는지 파라미터·응답을 못 봐 보류. 웹 화면에 쓰이기 시작하면 재검토 (2026-10-13)."
+    },
+    "/api/v2/news/companies/{companyCode}": {
+      "status": "implemented",
+      "method": "GET",
+      "host": "wts-info-api",
+      "evidence": "verified",
+      "note": "Authenticated GET with number,size,orderBy=latest verified once 2026-12-31 on wts-info-api for a KR company; the bundle declares both wts-api and wts-info-api, and Toss's own client routes /api/v?/news to wts-info-api. Response .result.{body[],pagingParam{number,size,key},lastPage}; no publisher URL. US companies and page 2+ not observed. Exposed through quote news."
+    },
+    "/api/v1/stock-detail/companies/{companyCode}/filings": {
+      "status": "implemented",
+      "method": "GET",
+      "host": "wts-info-api",
+      "evidence": "verified",
+      "note": "Authenticated GET with number,size verified once 2026-12-31 for a KR company. Response .result.{body[],pagingParam{number,size,key},lastPage}; DART ids end in the 14-digit receipt number, KIND ids do not. No linkUrl in the list. US companies and page 2+ not observed. Exposed through quote filings."
+    },
+    "/api/v2/stock-infos/consensus/{stockCode}": {
+      "status": "implemented",
+      "method": "GET",
+      "host": "wts-info-api",
+      "evidence": "verified",
+      "note": "Authenticated path-only GET verified once 2026-12-31 for a KR stock. Response .result.{targetPrice{mean,high,low,currency,...},pointDate,pastClosePrices[]}: target prices only, no earnings estimates. US stocks not observed. Exposed through quote target-price."
     }
   },
   "endpoints": {
@@ -19858,16 +19879,29 @@
       "first_seen": "2026-12-27"
     },
     "/api/v1/stock-detail/companies/{companyCode}/filings": {
-      "status": "candidate",
+      "status": "implemented",
+      "note": "Authenticated GET with number,size verified once 2026-12-31 for a KR company. Response .result.{body[],pagingParam{number,size,key},lastPage}; DART ids end in the 14-digit receipt number, KIND ids do not. No linkUrl in the list. US companies and page 2+ not observed. Exposed through quote filings.",
       "method": "GET",
       "host": "wts-info-api",
+      "evidence": "verified",
       "bundle_present": true,
       "sources": [
         "mts",
+        "probe",
         "service"
       ],
       "extraction": "triple",
-      "first_seen": "2026-08-03"
+      "first_seen": "2026-08-03",
+      "observed": {
+        "method": "GET",
+        "host": "wts-info-api",
+        "query": [
+          "number",
+          "size"
+        ],
+        "body": [],
+        "at": "2026-12-31"
+      }
     },
     "/api/v1/stock-detail/ui/price/{stockCode}/detail": {
       "status": "candidate",
@@ -26888,17 +26922,31 @@
       "first_seen": "2026-12-27"
     },
     "/api/v2/news/companies/{companyCode}": {
-      "status": "candidate",
+      "status": "implemented",
+      "note": "Authenticated GET with number,size,orderBy=latest verified once 2026-12-31 on wts-info-api for a KR company; the bundle declares both wts-api and wts-info-api, and Toss's own client routes /api/v?/news to wts-info-api. Response .result.{body[],pagingParam{number,size,key},lastPage}; no publisher URL. US companies and page 2+ not observed. Exposed through quote news.",
       "method": "GET",
       "host": "wts-api",
+      "evidence": "verified",
       "bundle_present": true,
       "sources": [
         "mts",
+        "probe",
         "service",
         "www"
       ],
       "extraction": "triple",
-      "first_seen": "2026-08-03"
+      "first_seen": "2026-08-03",
+      "observed": {
+        "method": "GET",
+        "host": "wts-info-api",
+        "query": [
+          "number",
+          "orderBy",
+          "size"
+        ],
+        "body": [],
+        "at": "2026-12-31"
+      }
     },
     "/api/v2/news/companies/{companyCode}/cursor": {
       "status": "candidate",
@@ -28697,15 +28745,25 @@
       "first_seen": "2026-12-27"
     },
     "/api/v2/stock-infos/consensus/{stockCode}": {
-      "status": "candidate",
+      "status": "implemented",
+      "note": "Authenticated path-only GET verified once 2026-12-31 for a KR stock. Response .result.{targetPrice{mean,high,low,currency,...},pointDate,pastClosePrices[]}: target prices only, no earnings estimates. US stocks not observed. Exposed through quote target-price.",
       "method": "GET",
       "host": "wts-info-api",
+      "evidence": "verified",
       "bundle_present": true,
       "sources": [
+        "probe",
         "service"
       ],
       "extraction": "triple",
-      "first_seen": "2026-06-19"
+      "first_seen": "2026-06-19",
+      "observed": {
+        "method": "GET",
+        "host": "wts-info-api",
+        "query": [],
+        "body": [],
+        "at": "2026-12-31"
+      }
     },
     "/api/v2/stock-infos/earnings-consensus/{stockCode}/{period}": {
       "status": "candidate",

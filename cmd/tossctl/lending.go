@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
 	"github.com/spf13/cobra"
@@ -41,7 +39,7 @@ func newLendingCmd(opts *rootOptions) *cobra.Command {
 		Annotations: map[string]string{"source": "wts", "domain": "securities"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if topSize < 0 {
-				return fmt.Errorf("--size must be zero or greater")
+				return invalidInputf("--size must be zero or greater")
 			}
 			app, err := newAppContext(opts)
 			if err != nil {

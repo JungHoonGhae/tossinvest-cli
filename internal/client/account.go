@@ -298,7 +298,7 @@ func (c *Client) getJSON(ctx context.Context, endpoint string, target any) error
 		return err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return newStatusError(resp.StatusCode, endpoint, data)
+		return newResponseError(resp, endpoint, data)
 	}
 
 	return json.Unmarshal(data, target)
@@ -319,6 +319,19 @@ func (c *Client) requireSession() error {
 	}
 
 	return nil
+}
+
+// HasLiveSession reports whether a stored session exists and is not known to be
+// expired. The expiry Toss reported wins over the cookie's own.
+func (c *Client) HasLiveSession(now time.Time) bool {
+	if c.requireSession() != nil {
+		return false
+	}
+	expires := c.session.ExpiresAt
+	if c.session.ServerExpiresAt != nil {
+		expires = c.session.ServerExpiresAt
+	}
+	return expires == nil || now.Before(*expires)
 }
 
 func (c *Client) applySession(req *http.Request) {

@@ -14,6 +14,7 @@ import (
 // language-invariant; the table view shows price, move, and the premium gap
 // against the global market.
 func WriteCryptoPrices(w io.Writer, format Format, p domain.CryptoPrices) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)

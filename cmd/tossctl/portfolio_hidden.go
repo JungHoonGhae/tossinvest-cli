@@ -68,6 +68,7 @@ func newHiddenHoldingChangeCmd(opts *rootOptions, action hiddenholding.Action) *
 }
 
 func renderHiddenHoldingPlan(w io.Writer, format output.Format, plan hiddenholding.Plan) error {
+	plan = output.ForTable(format, plan)
 	if format == output.FormatJSON {
 		return output.WriteJSON(w, plan)
 	}

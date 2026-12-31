@@ -18,6 +18,7 @@ func historyRows(w io.Writer, format Format, header []string, rows [][]string) e
 }
 
 func WriteHistorySync(w io.Writer, format Format, r history.SyncResult) error {
+	r = ForTable(format, r)
 	if format == FormatJSON {
 		return writeJSON(w, r)
 	}
@@ -31,6 +32,7 @@ func WriteHistorySync(w io.Writer, format Format, r history.SyncResult) error {
 }
 
 func WriteHistoryList(w io.Writer, format Format, items []history.Snapshot) error {
+	items = ForTable(format, items)
 	if format == FormatJSON {
 		return writeJSON(w, items)
 	}
@@ -42,6 +44,7 @@ func WriteHistoryList(w io.Writer, format Format, items []history.Snapshot) erro
 }
 
 func WriteHistoryPositions(w io.Writer, format Format, data history.Holdings) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -59,6 +62,7 @@ func WriteHistoryPositions(w io.Writer, format Format, data history.Holdings) er
 }
 
 func WriteHistoryTransactions(w io.Writer, format Format, data history.Transactions) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -75,6 +79,7 @@ func WriteHistoryTransactions(w io.Writer, format Format, data history.Transacti
 }
 
 func WriteHistoryComparison(w io.Writer, format Format, data history.Comparison) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -91,6 +96,7 @@ func WriteHistoryComparison(w io.Writer, format Format, data history.Comparison)
 }
 
 func WritePortfolioBriefing(w io.Writer, format Format, data briefing.Result) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}

@@ -105,7 +105,14 @@ Each command declares a `source=official|wts|both|local` policy. A `both` read n
 
 Eligible read fallback errors are transport errors, auth/IP errors, 429, and 5xx. Other domain 4xx errors pass through. **Orders and settings writes never cross-fallback.** `--backend openapi` preserves the read fallback setting; set `openapi.fallback=false` as well to restrict supported reads to the official path.
 
-An exception is `market fx`: it starts with WTS to preserve the broader FX feed and attempts official USD/KRW on failure. Check command help, the catalog, and [Support Scope](/en/docs/reference/support-scope) for each route.
+`quote get` and `quote batch` are exceptions, because the official price API returns only the last price and currency:
+
+- `auto`: with a live web session, WTS is tried first and only the symbols that failed go to the official API. With no session or an expired one, the official API is used right away. A notice on stderr tells you when official values stand in.
+- `openapi`: official API only. It never falls back to WTS, whatever the fallback setting, and cannot look up stocks by name.
+- `source` in the JSON output says where the values came from (`wts` or `official`). Values that were not provided are blank in table and CSV output and omitted from JSON; a real 0 is shown as `0` in all three.
+- When some symbols in `quote batch` fail, the rest are printed in input order, the failed symbols are named on stderr, and the exit code is non-zero.
+
+Another exception is `market fx`: it starts with WTS to preserve the broader FX feed and attempts official USD/KRW on failure. Check command help, the catalog, and [Support Scope](/en/docs/reference/support-scope) for each route.
 
 ## Which auth do you need?
 
@@ -235,7 +242,7 @@ tossctl account summary --backend auto       # default: auto-routing
 | Key | Description |
 |---|---|
 | `openapi.enabled` | Use the official route (default `true`; only active when a key is present) |
-| `openapi.prefer` | `"auto"` \| `"openapi"` \| `"wts"` — starting route for officially-supported features (`auto`/`openapi` prefer official; `wts` disables it) |
+| `openapi.prefer` | `"auto"` \| `"openapi"` \| `"wts"` — starting route for officially-supported features (`auto`/`openapi` prefer official; `wts` disables it. `quote get`/`quote batch` prefer WTS under `auto` and use only official under `openapi`) |
 | `openapi.fallback` | Allow WTS fallback for eligible errors on supported reads (default `true`; does not apply to writes) |
 
 ## Response scope and ordering
@@ -243,7 +250,7 @@ tossctl account summary --backend auto       # default: auto-routing
 - `quote chart` and ops/MCP `candles` return **oldest first**, consistently across table, JSON and CSV. Official newest-first responses are normalized to the WTS chart convention; the last candle is the latest.
 - `market indicator-candles` preserves the official **newest-first** page. `next_before` addresses an older page.
 - Official order reads (CLI `orders official`, ops/MCP `orders` and `order`) only expose supported order types, including limit, market and limit-on-close. Unsupported types such as pre/post-market closing-price orders are excluded from both lists and detail. Reading every page or receiving an empty list **does not establish the full order history**. WTS queries have a different scope; these omissions are not HTTP errors and do not trigger automatic fallback.
-- `stream` infers numeric-leading six-character alphanumeric codes (`005930`, `0101N0`) as KR. This is client classification, not a guarantee that the server supports subscriptions for each symbol.
+- `stream` infers numeric-leading six-character alphanumeric codes (`005930`, `0101N0`) as KR, and drops the leading `A` from KR codes such as `A005930`. This is client classification, not a guarantee that the server supports subscriptions for each symbol.
 
 For `market business-days KR`, **`after_market` spans the KRX/NXT after-market union**.
 The server's earliest start and latest end are preserved. The session is omitted only when

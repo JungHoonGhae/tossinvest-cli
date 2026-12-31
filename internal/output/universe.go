@@ -15,6 +15,7 @@ import (
 // and silently truncating it would make the count lie. Callers who want a
 // slice use --output csv/json with head.
 func WriteStockUniverse(w io.Writer, format Format, u domain.StockUniverse) error {
+	u = ForTable(format, u)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, u)

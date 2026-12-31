@@ -10,6 +10,7 @@ import (
 
 // WriteScreenerFilterRanges renders each filter's usable value span.
 func WriteScreenerFilterRanges(w io.Writer, format Format, r domain.ScreenerFilterRanges) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)

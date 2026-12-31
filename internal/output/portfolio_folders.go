@@ -11,6 +11,7 @@ import (
 // WritePortfolioFolders renders the grouped, fee-aware portfolio view without
 // exposing the session-bound folder or item identifiers used by mutations.
 func WritePortfolioFolders(w io.Writer, format Format, view domain.PortfolioFolders) error {
+	view = ForTable(format, view)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, view)

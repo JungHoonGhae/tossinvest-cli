@@ -13,6 +13,7 @@ import (
 
 // WriteConditionalOrders renders a list of conditional orders.
 func WriteConditionalOrders(w io.Writer, format Format, l domain.ConditionalOrderList) error {
+	l = ForTable(format, l)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, l)
@@ -45,6 +46,7 @@ func WriteConditionalOrders(w io.Writer, format Format, l domain.ConditionalOrde
 // WriteConditionalOrder renders one conditional order: a summary line then a
 // leg table (first, and second when present).
 func WriteConditionalOrder(w io.Writer, format Format, o domain.ConditionalOrder) error {
+	o = ForTable(format, o)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, o)
@@ -98,6 +100,7 @@ func WriteConditionalOrder(w io.Writer, format Format, o domain.ConditionalOrder
 
 // WriteConditionalPlacePreview renders a create preview: summary + confirm token.
 func WriteConditionalPlacePreview(w io.Writer, intent orderintent.ConditionalPlaceIntent, token string) error {
+	intent, token = ForTable(FormatTable, intent), ForTable(FormatTable, token)
 	fmt.Fprintf(w, "%s  %s x%s  %s  %s\n",
 		intent.Symbol, intent.Type, strconv.FormatFloat(intent.Quantity, 'f', -1, 64), intent.OrderType, intent.ExpireDate)
 	leg := func(name string, l orderintent.ConditionLeg) {

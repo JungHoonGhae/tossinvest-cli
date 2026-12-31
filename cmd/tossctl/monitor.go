@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"os"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/monitor"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
 	"github.com/spf13/cobra"
 )
 
@@ -30,13 +32,16 @@ func newMonitorCmd(opts *rootOptions) *cobra.Command {
 				return err
 			}
 			if app.session == nil {
-				return errors.New("no active session; run `tossctl auth login` first")
+				return explain(errors.New("no active session; run `tossctl auth login` first"), session.ErrNoSession)
 			}
 
 			results := monitor.Run(cmd.Context(), app.session, enabledExperiments(app.config)...)
 			printResults(cmd.OutOrStdout(), cmd.OutOrStderr(), results, quiet)
 			for _, r := range results {
 				if !r.OK && !r.Skipped {
+					if jsonErrorsRequested(os.Getenv) {
+						writeJSONError(cmd.ErrOrStderr(), describeFailure(cmd, probeFailure(results), true))
+					}
 					os.Exit(1)
 				}
 			}
@@ -47,6 +52,27 @@ func newMonitorCmd(opts *rootOptions) *cobra.Command {
 
 	cmd.AddCommand(apiCmd)
 	return cmd
+}
+
+// probeFailure sums up failed probes as one error. A rejected session is named
+// because it fails every account-scoped probe at once.
+func probeFailure(results []monitor.Result) error {
+	failed := 0
+	var cause error
+	for _, r := range results {
+		if r.OK || r.Skipped {
+			continue
+		}
+		failed++
+		if cause == nil && (r.Status == http.StatusUnauthorized || r.Status == http.StatusForbidden) {
+			cause = &tossclient.AuthError{StatusCode: r.Status}
+		}
+	}
+	err := fmt.Errorf("%d of %d API probes failed", failed, len(results))
+	if cause == nil {
+		return err
+	}
+	return explain(err, cause)
 }
 
 func printResults(stdout, stderr io.Writer, results []monitor.Result, quiet bool) {

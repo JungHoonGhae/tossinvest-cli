@@ -199,6 +199,9 @@ KNOWN_HOST_ALIASES = {
     "/api/v1/community/top-rankings/INFLUENCER": {"wts-cert-api", "wts-info-api"},
     "/api/v1/lens/issues": {"wts-cert-api", "wts-info-api"},
     "/api/v4/calendar/monthly": {"wts-cert-api", "wts-info-api"},
+    # 2026-12-31: declared on both; Toss's client routes news to INFO, which
+    # answered. The wts-api side was not called.
+    "/api/v2/news/companies/{id}": {"wts-api", "wts-info-api"},
 }
 
 # ── classification rules ──────────────────────────────────────────────────
@@ -321,6 +324,9 @@ IMPLEMENTED = [
     r"^/api/v2/company-events/[^/]+/report$",
     r"^/api/v1/reasoning/indices/[^/]+/detail$",
     r"^/api/v1/new-watchlists/recommend/news$",
+    r"^/api/v2/news/companies/[^/]+$",                          # quote news
+    r"^/api/v1/stock-detail/companies/[^/]+/filings$",          # quote filings
+    r"^/api/v2/stock-infos/consensus/[^/]+$",                   # quote target-price
     r"^/api/v1/community/top-rankings(?:/[^/]+)?$",              # community rankings
     r"^/api/v1/dashboard/wts/overview/ai-signals/personalized$", # market briefing
     r"^/api/v1/dashboard/wts/overview/ai-signals/latest$",       # market briefing --scope kr|us
@@ -1686,6 +1692,12 @@ def _probe_inventory_path(path):
             path,
             count=1,
         )
+    path = re.sub(r"(^/api/v2/stock-infos/consensus/)[A-Z][A-Z0-9]{5,}$", r"\1{stockCode}", path)
+    path = re.sub(
+        r"(^/api/v2/news/companies/|^/api/v1/stock-detail/companies/)(?:[0-9]{6}|\{id\})(?=$|/filings$)",
+        r"\1{companyCode}",
+        path,
+    )
     path = re.sub(
         r"(^/api/v1/user-price-alimy/)[A-Z][A-Z0-9]{5,}$",
         r"\1{stockCode}",

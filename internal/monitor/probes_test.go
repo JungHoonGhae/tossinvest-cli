@@ -39,6 +39,9 @@ func TestProbesRegistryStableNames(t *testing.T) {
 		"quote-trades":                        true,
 		"quote-orderbook":                     true,
 		"quote-price-limits":                  true,
+		"quote-stock-news":                    true,
+		"quote-stock-filings":                 true,
+		"quote-target-price":                  true,
 		"quote-crypto":                        true,
 		"quote-stock-signals":                 true,
 		"account-receivable":                  true,
@@ -374,6 +377,23 @@ func TestDiscoveryProbeChecksRejectBrokenSchemas(t *testing.T) {
 		}
 		if err := probe.Check(200, []byte(tc.bad)); err == nil {
 			t.Errorf("%s accepted broken schema", name)
+		}
+	}
+}
+
+func TestStockListProbesRejectEmptyOrChangedPages(t *testing.T) {
+	t.Parallel()
+	valid := `{"result":{"pagingParam":{"number":2},"lastPage":false,"body":[{"id":"d","title":"t","createdAt":"2026-01-02T00:00:00"}]}}`
+	if err := stockListCheck(200, []byte(valid)); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		strings.Replace(valid, `"title":"t",`, "", 1),
+		strings.Replace(valid, `"lastPage":false,`, "", 1),
+		`{"result":{"pagingParam":{"number":2},"lastPage":true,"body":[]}}`,
+	} {
+		if stockListCheck(200, []byte(body)) == nil {
+			t.Errorf("accepted %s", body)
 		}
 	}
 }

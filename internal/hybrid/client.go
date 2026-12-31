@@ -11,6 +11,9 @@
 //     on a fallback-eligible failure (official.ShouldFallback && Fallback) emit a
 //     one-line stderr notice and retry via WTS; on a domain error (e.g. 404)
 //     return it as-is with NO fallback.
+//
+// Reads where the official answer is a subset of the WTS one lead with WTS
+// instead: GetExchangeRates, and quotes (quotes.go).
 package hybrid
 
 import (
@@ -144,9 +147,9 @@ func (c *Client) ListPositions(ctx context.Context) ([]domain.Position, error) {
 		func() ([]domain.Position, error) { return c.Client.ListPositions(ctx) })
 }
 
-// GetExchangeRates is the one override that prefers WTS.
+// GetExchangeRates prefers WTS, as quotes do under auto (see quotes.go).
 //
-// Every other route tries official first. Here that would be a downgrade: WTS
+// The other routes try official first. Here that would be a downgrade: WTS
 // returns the whole feed (USD/KRW, DXY, …) while the official endpoint answers
 // one base/quote pair at a time. Routing official-first would silently drop
 // rows for users who hold both credentials.
@@ -172,23 +175,6 @@ func (c *Client) GetExchangeRates(ctx context.Context) (domain.ExchangeRates, er
 	}
 	fmt.Fprintf(c.stderr, "tossctl: web session unavailable, showing USD/KRW from the official API only (%v)\n", err)
 	return domain.ExchangeRates{Rates: []domain.ExchangeRate{one}, FetchedAt: time.Now().UTC()}, nil
-}
-
-// GetQuote routes to off.Prices for a single symbol. An empty official result
-// is a definitive "not found" — official answered, so we do NOT fall back.
-func (c *Client) GetQuote(ctx context.Context, symbol string) (domain.Quote, error) {
-	return routeSymbol(c, symbol,
-		func() (domain.Quote, error) {
-			qs, err := c.off.Prices(ctx, []string{symbol})
-			if err != nil {
-				return domain.Quote{}, err
-			}
-			if len(qs) == 0 {
-				return domain.Quote{}, fmt.Errorf("hybrid: no quote found for %s", symbol)
-			}
-			return qs[0], nil
-		},
-		func() (domain.Quote, error) { return c.Client.GetQuote(ctx, symbol) })
 }
 
 // GetOrderBook routes to off.Orderbook.

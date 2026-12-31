@@ -100,7 +100,7 @@ func newOrderShowCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Early non-TTY guard — before expensive app context creation.
 			if len(args) == 0 && !tui.IsInteractive(os.Stdin, os.Stdout) {
-				return fmt.Errorf("specify an order-id argument, or run in an interactive terminal")
+				return invalidInputf("specify an order-id argument, or run in an interactive terminal")
 			}
 
 			app, err := newAppContext(opts)
@@ -193,7 +193,7 @@ func newOrderPreviewCmd(opts *rootOptions) *cobra.Command {
 				ClientOrderID: flags.clientID,
 			})
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 
 			return output.WriteTradingPreview(cmd.OutOrStdout(), app.format, app.tradingService.PreviewPlace(intent))
@@ -232,7 +232,7 @@ func newOrderPlaceCmd(opts *rootOptions) *cobra.Command {
 				ClientOrderID: place.clientID,
 			})
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 
 			result, err := app.tradingService.Place(cmd.Context(), intent, trading.ExecuteOptions{
@@ -264,7 +264,7 @@ func newOrderCancelCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Early non-TTY guard — before expensive app context creation.
 			if orderID == "" && !tui.IsInteractive(os.Stdin, os.Stdout) {
-				return fmt.Errorf("specify --order-id, or run in an interactive terminal")
+				return invalidInputf("specify --order-id, or run in an interactive terminal")
 			}
 
 			app, err := newAppContext(opts)
@@ -293,7 +293,7 @@ func newOrderCancelCmd(opts *rootOptions) *cobra.Command {
 
 			intent, err := orderintent.NormalizeCancel(orderID, symbol)
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 
 			preview := app.tradingService.PreviewCancel(intent)
@@ -330,7 +330,7 @@ func newOrderAmendCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Early non-TTY guard — before expensive app context creation.
 			if flags.orderID == "" && !tui.IsInteractive(os.Stdin, os.Stdout) {
-				return fmt.Errorf("specify --order-id, or run in an interactive terminal")
+				return invalidInputf("specify --order-id, or run in an interactive terminal")
 			}
 
 			app, err := newAppContext(opts)
@@ -353,10 +353,10 @@ func newOrderAmendCmd(opts *rootOptions) *cobra.Command {
 
 			intent, err := orderintent.NormalizeAmend(flags.orderID, optionalFloat64(cmd, "quantity", flags.quantity), optionalFloat64(cmd, "price", flags.price))
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 			if intent, err = intent.WithCurrencyMode(flags.currencyMode); err != nil {
-				return err
+				return invalidInput(err)
 			}
 
 			preview := app.tradingService.PreviewAmend(intent)
@@ -519,7 +519,7 @@ func writeConditionalPreview(w io.Writer, format output.Format, preview trading.
 // writeConditionalResult is the same split for an accepted mutation.
 func writeConditionalResult(w io.Writer, format output.Format, result trading.MutationResult, tableLine string) error {
 	if format == output.FormatTable {
-		_, err := fmt.Fprintln(w, tableLine)
+		_, err := fmt.Fprintln(w, output.ForTable(format, tableLine))
 		return err
 	}
 	return output.WriteMutationResult(w, format, result)
@@ -587,7 +587,7 @@ func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 			}
 			intent, err := orderintent.NormalizeConditionalCancel(orderintent.ConditionalCancelIntent{ID: args[0]})
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 			preview := app.tradingService.PreviewConditionalCancel(intent)
 			if !cancelExec {
@@ -643,7 +643,7 @@ func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 			}
 			intent, err = orderintent.NormalizeConditionalPlace(intent)
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 			preview := app.tradingService.PreviewConditionalPlace(intent)
 			if !plExec {
@@ -708,7 +708,7 @@ func newOrderConditionalCmd(opts *rootOptions) *cobra.Command {
 			}
 			intent, err = orderintent.NormalizeConditionalModify(intent)
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 			preview := app.tradingService.PreviewConditionalModify(intent)
 			if !mdExec {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -45,7 +44,7 @@ func newPortfolioSnapshotsCmd(opts *rootOptions) *cobra.Command {
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if limit < 0 {
-				return fmt.Errorf("--limit must be zero or greater")
+				return invalidInputf("--limit must be zero or greater")
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
@@ -75,7 +74,7 @@ func newPortfolioSnapshotCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			date := strings.TrimSpace(args[0])
 			if _, err := time.Parse("2006-01-02", date); err != nil {
-				return fmt.Errorf("date must be YYYY-MM-DD: %w", err)
+				return invalidInputf("date must be YYYY-MM-DD: %w", err)
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
