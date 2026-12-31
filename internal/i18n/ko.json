@@ -204,6 +204,7 @@
   "monitor.shape.level.review": "확인 필요",
   "monitor.shape.next": "토스가 응답을 바꿨을 수 있습니다. `tossctl update --check` 로 새 버전을 확인하고, 해당 명령의 결과를 토스증권 웹과 비교하세요. 보유 종목이 없거나 장이 닫힌 때처럼 정상이면 `tossctl monitor api --save-baseline` 으로 기준에 더하세요.",
   "monitor.shape.noBaseline": "\n응답 모양 기준이 아직 없습니다. 결과가 정상일 때 `tossctl monitor api --save-baseline` 을 실행하면 필드가 사라지거나 비거나 종류가 바뀐 것도 찾습니다.\n",
+  "monitor.shape.nothingSaved": "\n통과한 점검이 없어 저장하지 않았습니다.\n",
   "monitor.shape.saved": "\n응답 모양 %d개를 %s 에 저장했습니다(필드 이름과 종류만).\n",
   "monitor.shape.summary": "\n응답 모양 %d개를 비교했습니다. 바뀜 %d, 확인 필요 %d\n",
   "monitor.short": "토스 조회 전용 엔드포인트 대상 주기적 헬스 체크",

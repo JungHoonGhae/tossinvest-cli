@@ -49,6 +49,14 @@ func TestMonitorShapeEndToEnd(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, monitor.BaselineFile)); !os.IsNotExist(err) {
 		t.Fatalf("a plain run wrote a baseline: %v", err)
 	}
+	good := body.Swap(`{"error":"down"}`)
+	if out, _ := run("--save-baseline"); !strings.Contains(out, "Nothing was saved") {
+		t.Fatalf("a save with no passing probe is not reported:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, monitor.BaselineFile)); !os.IsNotExist(err) {
+		t.Fatalf("a failed run wrote a baseline: %v", err)
+	}
+	body.Store(good)
 	if out, errOut := run("--save-baseline"); !strings.Contains(out, "1 response shape") {
 		t.Fatalf("save not reported:\n%s\n%s", out, errOut)
 	}

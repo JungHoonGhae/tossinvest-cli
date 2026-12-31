@@ -68,6 +68,8 @@ func newMonitorCmd(opts *rootOptions) *cobra.Command {
 				printResults(cmd.OutOrStdout(), cmd.OutOrStderr(), results, quiet)
 				printShapeSummary(cmd.OutOrStdout(), results, compared)
 				switch {
+				case saveBaseline && saved == 0:
+					fmt.Fprint(cmd.OutOrStdout(), i18n.T("monitor.shape.nothingSaved"))
 				case saveBaseline:
 					fmt.Fprintf(cmd.OutOrStdout(), i18n.T("monitor.shape.saved"), saved, baselinePath)
 				case baseline == nil && !quiet:
