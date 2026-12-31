@@ -31,6 +31,8 @@ type Client struct {
 	tm         *tokenManager
 	mu         sync.Mutex // guards accountSeq lazy resolution
 	accountSeq int        // used for X-Tossinvest-Account header (0 = unset, resolved lazily)
+	pinned     bool       // accountSeq came from the user (WithAccountSeq), so it is never looked up
+	firstSeq   int        // first sequence this process used; orders refuse any other (see orderAccountSeq)
 	streamURL  string     // websocket endpoint override (tests); empty = defaultStreamURL
 }
 
@@ -56,6 +58,7 @@ func WithHTTPClient(hc *http.Client) Option {
 func WithAccountSeq(seq int) Option {
 	return func(c *Client) {
 		c.accountSeq = seq
+		c.pinned = seq != 0
 	}
 }
 
@@ -141,19 +144,36 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 // openapi.account_seq explicitly. The resolved value is cached; the mu field
 // serialises concurrent first-call resolution so /accounts is called at most
 // once. Callers that set WithAccountSeq at construction time skip the fetch
-// entirely.
+// entirely. It never reads the disk cache. Order writes need more than this,
+// since a long-running process keeps the resolved value: see orderAccountSeq.
 func (c *Client) ensureAccountSeq(ctx context.Context) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.resolveAccountSeqLocked(ctx)
+}
+
+// resolveAccountSeqLocked is ensureAccountSeq's body; c.mu must be held.
+func (c *Client) resolveAccountSeqLocked(ctx context.Context) (int, error) {
 	if c.accountSeq != 0 {
 		return c.accountSeq, nil
 	}
-	accts, err := c.accountsWaitingOutRateLimit(ctx)
+	seq, err := c.lookUpSoleAccount(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("lazy account-seq resolution: %w", err)
 	}
+	c.accountSeq = seq
+	c.noteFirstSeqLocked(seq)
+	return seq, nil
+}
+
+// lookUpSoleAccount asks the server for the one account this key can use.
+func (c *Client) lookUpSoleAccount(ctx context.Context) (int, error) {
+	accts, err := c.accountsWaitingOutRateLimit(ctx)
+	if err != nil {
+		return 0, err
+	}
 	if len(accts) == 0 {
-		return 0, fmt.Errorf("lazy account-seq resolution: no accounts found")
+		return 0, errors.New("no accounts found")
 	}
 	if len(accts) > 1 {
 		ids := make([]string, 0, len(accts))
@@ -164,15 +184,48 @@ func (c *Client) ensureAccountSeq(ctx context.Context) (int, error) {
 	}
 	seq, err := strconv.Atoi(accts[0].ID)
 	if err != nil {
-		return 0, fmt.Errorf("lazy account-seq resolution: parsing account ID %q: %w", accts[0].ID, err)
+		return 0, fmt.Errorf("parsing account ID %q: %w", accts[0].ID, err)
+	}
+	return seq, nil
+}
+
+// noteFirstSeqLocked records the account this process started with. It never
+// changes afterwards. c.mu must be held.
+func (c *Client) noteFirstSeqLocked(seq int) {
+	if c.firstSeq == 0 {
+		c.firstSeq = seq
+	}
+}
+
+// orderAccountSeq returns the account an order write goes to. A process such
+// as `tossctl mcp` runs for days, so the value it resolved earlier is not
+// trusted: the account is looked up again for every write, and the write is
+// refused when the lookup fails, when several accounts exist, or when the
+// account is not the one this process started with. That last refusal lasts
+// until restart, because the user may have previewed against the old account.
+//
+// A sequence set by the user (openapi.account_seq) is explicit and used as is.
+func (c *Client) orderAccountSeq(ctx context.Context) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.pinned {
+		return c.accountSeq, nil
+	}
+	seq, err := c.lookUpSoleAccount(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("the request was not sent: could not confirm the account: %w", err)
+	}
+	c.noteFirstSeqLocked(seq)
+	if seq != c.firstSeq {
+		return 0, fmt.Errorf("the request was not sent: %w (was %d, now %d); restart the running tossctl process, check the account and preview the order again", ErrAccountChanged, c.firstSeq, seq)
 	}
 	c.accountSeq = seq
 	return seq, nil
 }
 
 // accountsWaitingOutRateLimit is Accounts with one retry after a short 429.
-// Every CLI run is a new process that repeats this lookup, so back-to-back
-// commands exceed the 1 request/second ACCOUNT limit. Only this read is
+// Every order command repeats this lookup (reads can use the disk cache), so
+// back-to-back commands exceed the 1 request/second ACCOUNT limit. Only this read is
 // retried; the account-scoped request that follows is sent once as before.
 func (c *Client) accountsWaitingOutRateLimit(ctx context.Context) ([]domain.Account, error) {
 	accts, err := c.Accounts(ctx)
@@ -189,34 +242,27 @@ func (c *Client) accountsWaitingOutRateLimit(ctx context.Context) ([]domain.Acco
 }
 
 // ResolveAccountSeq reports the X-Tossinvest-Account sequence this client
-// sends: the configured value, or the lazily resolved single account. It
+// sends on reads: the configured value, or the single account (possibly from
+// the disk cache). It is for display only; orders resolve their own. It
 // exists so surfaces (e.g. `openapi status`) can show which account is in
 // use without duplicating the resolution logic.
 func (c *Client) ResolveAccountSeq(ctx context.Context) (int, error) {
-	return c.ensureAccountSeq(ctx)
+	seq, _, err := c.readAccountSeq(ctx)
+	return seq, err
 }
 
-// getAcct is like get but also resolves the account sequence (lazily if needed)
-// and sets the X-Tossinvest-Account header. Used by account-scoped endpoints
-// such as BuyingPower, Holdings, and Orders that require the header per the
-// official API spec.
-func (c *Client) getAcct(ctx context.Context, path string, q url.Values, out any) error {
-	seq, err := c.ensureAccountSeq(ctx)
-	if err != nil {
-		return err
-	}
-	extra := map[string]string{"X-Tossinvest-Account": strconv.Itoa(seq)}
-	return c.getWithHeaders(ctx, path, q, extra, out)
-}
-
-// postAcct is like post but injects the X-Tossinvest-Account header (lazy seq).
+// postAcct is an order write: like post, but it confirms the account first and
+// injects it as the X-Tossinvest-Account header.
 func (c *Client) postAcct(ctx context.Context, path string, body any, out any) error {
-	seq, err := c.ensureAccountSeq(ctx)
+	seq, err := c.orderAccountSeq(ctx)
 	if err != nil {
 		return err
 	}
-	extra := map[string]string{"X-Tossinvest-Account": strconv.Itoa(seq)}
-	return c.postWithHeaders(ctx, path, body, extra, out)
+	return c.postWithHeaders(ctx, path, body, accountHeader(seq), out)
+}
+
+func accountHeader(seq int) map[string]string {
+	return map[string]string{"X-Tossinvest-Account": strconv.Itoa(seq)}
 }
 
 // deleteAcct performs an authenticated DELETE with the account header, mirroring
@@ -267,7 +313,7 @@ func (c *Client) send(ctx context.Context, makeReq func(tok string) (*http.Reque
 
 // getWithHeaders' token/401-retry/unwrap flow.
 func (c *Client) deleteAcct(ctx context.Context, path string, out any) error {
-	seq, err := c.ensureAccountSeq(ctx)
+	seq, err := c.orderAccountSeq(ctx)
 	if err != nil {
 		return err
 	}

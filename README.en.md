@@ -128,7 +128,7 @@ tossctl account overview
 tossctl portfolio briefing
 
 # Stream trades and watch for API changes
-tossctl stream --trade A005930
+tossctl stream --trade 005930
 tossctl monitor api           # read-only checks; exit 0 pass, 1 fail
 ```
 
