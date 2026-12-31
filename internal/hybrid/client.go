@@ -110,13 +110,31 @@ func route[T any](c *Client, officialCall func() (T, error), wts func() (T, erro
 // keeps a request we know will fail from being made at all.
 var officialSymbolPattern = regexp.MustCompile(`^[A-Za-z0-9.,\-]+$`)
 
+// tossProductCode matches the product codes left once a Korean code has lost its
+// "A" (US20220809012, NAS20200101036, US.AAPL). The official API does not know
+// them, and turning one into a ticker would take a lookup. No ticker has this
+// shape: BRK.B and BF.B have no digits and do not start with "US.".
+var tossProductCode = regexp.MustCompile(`^(?:US\..+|[A-Z]{1,4}[0-9]{6,})$`)
+
+// officialSymbol spells symbol for the official API. ok is false when the API
+// cannot look it up: Korean names, option contracts, other product codes.
+func officialSymbol(symbol string) (string, bool) {
+	s := orderintent.OfficialSymbol(symbol)
+	if !officialSymbolPattern.MatchString(s) || tossProductCode.MatchString(s) {
+		return "", false
+	}
+	return s, true
+}
+
 // routeSymbol is route plus the knowledge that some symbols the official API
-// simply cannot express. Those go straight to WTS.
-func routeSymbol[T any](c *Client, symbol string, official func() (T, error), wts func() (T, error)) (T, error) {
-	if !officialSymbolPattern.MatchString(symbol) {
+// simply cannot express. Those go straight to WTS. The official call receives
+// the official spelling; the WTS one keeps using what the caller passed.
+func routeSymbol[T any](c *Client, symbol string, official func(symbol string) (T, error), wts func() (T, error)) (T, error) {
+	s, ok := officialSymbol(symbol)
+	if !ok {
 		return wts()
 	}
-	return route(c, official, wts)
+	return route(c, func() (T, error) { return official(s) }, wts)
 }
 
 // --- Overrides: official -> (fallback) WTS ---------------------------------
@@ -180,14 +198,14 @@ func (c *Client) GetExchangeRates(ctx context.Context) (domain.ExchangeRates, er
 // GetOrderBook routes to off.Orderbook.
 func (c *Client) GetOrderBook(ctx context.Context, symbol string) (domain.OrderBook, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.OrderBook, error) { return c.off.Orderbook(ctx, symbol) },
+		func(symbol string) (domain.OrderBook, error) { return c.off.Orderbook(ctx, symbol) },
 		func() (domain.OrderBook, error) { return c.Client.GetOrderBook(ctx, symbol) })
 }
 
 // GetTrades routes to off.Trades.
 func (c *Client) GetTrades(ctx context.Context, symbol string, count int) (domain.TradeList, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.TradeList, error) { return c.off.Trades(ctx, symbol, count) },
+		func(symbol string) (domain.TradeList, error) { return c.off.Trades(ctx, symbol, count) },
 		func() (domain.TradeList, error) { return c.Client.GetTrades(ctx, symbol, count) })
 }
 
@@ -210,35 +228,37 @@ func (c *Client) GetChart(ctx context.Context, symbol, interval string, count in
 		return c.Client.GetChart(ctx, symbol, interval, count)
 	}
 	return routeSymbol(c, symbol,
-		func() (domain.Chart, error) { return c.off.Candles(ctx, symbol, interval, count, "", true) },
+		func(symbol string) (domain.Chart, error) {
+			return c.off.Candles(ctx, symbol, interval, count, "", true)
+		},
 		func() (domain.Chart, error) { return c.Client.GetChart(ctx, symbol, interval, count) })
 }
 
 // GetPriceLimits routes to off.PriceLimits.
 func (c *Client) GetPriceLimits(ctx context.Context, symbol string) (domain.PriceLimits, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.PriceLimits, error) { return c.off.PriceLimits(ctx, symbol) },
+		func(symbol string) (domain.PriceLimits, error) { return c.off.PriceLimits(ctx, symbol) },
 		func() (domain.PriceLimits, error) { return c.Client.GetPriceLimits(ctx, symbol) })
 }
 
 // GetStockWarnings routes to off.Warnings.
 func (c *Client) GetStockWarnings(ctx context.Context, symbol string) (domain.StockWarnings, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.StockWarnings, error) { return c.off.Warnings(ctx, symbol) },
+		func(symbol string) (domain.StockWarnings, error) { return c.off.Warnings(ctx, symbol) },
 		func() (domain.StockWarnings, error) { return c.Client.GetStockWarnings(ctx, symbol) })
 }
 
 // GetSellableQuantity routes to off.SellableQuantity.
 func (c *Client) GetSellableQuantity(ctx context.Context, symbol string) (domain.SellableQuantity, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.SellableQuantity, error) { return c.off.SellableQuantity(ctx, symbol) },
+		func(symbol string) (domain.SellableQuantity, error) { return c.off.SellableQuantity(ctx, symbol) },
 		func() (domain.SellableQuantity, error) { return c.Client.GetSellableQuantity(ctx, symbol) })
 }
 
 // GetCommission routes to off.Commissions.
 func (c *Client) GetCommission(ctx context.Context, symbol string) (domain.Commission, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.Commission, error) { return c.off.Commissions(ctx, symbol) },
+		func(symbol string) (domain.Commission, error) { return c.off.Commissions(ctx, symbol) },
 		func() (domain.Commission, error) { return c.Client.GetCommission(ctx, symbol) })
 }
 
@@ -289,7 +309,7 @@ func (c *Client) MarketCalendar(ctx context.Context, country, date string) (doma
 // read must not fall back or silently substitute another dataset.
 func (c *Client) Stocks(ctx context.Context, symbols []string) ([]domain.StockMetadata, error) {
 	return officialOnly(c, func(off *official.Client) ([]domain.StockMetadata, error) {
-		return off.Stocks(ctx, symbols)
+		return off.Stocks(ctx, orderintent.OfficialSymbols(symbols))
 	})
 }
 
@@ -451,7 +471,7 @@ func officialLeg(l orderintent.ConditionLeg) official.ConditionLegBody {
 // official-only and reports the shared access error when unavailable.
 func (c *Client) Supply(ctx context.Context, symbol string, kind domain.SupplyKind, count int, until string) (domain.SupplySeries, error) {
 	return officialOnly(c, func(off *official.Client) (domain.SupplySeries, error) {
-		return off.Supply(ctx, symbol, kind, count, until)
+		return off.Supply(ctx, orderintent.OfficialSymbol(symbol), kind, count, until)
 	})
 }
 
@@ -462,7 +482,7 @@ func (c *Client) Supply(ctx context.Context, symbol string, kind domain.SupplyKi
 // WTS path stays as the no-key default it has always been.
 func (c *Client) GetTradingFlows(ctx context.Context, symbol string, size int) (domain.TradingFlows, error) {
 	return routeSymbol(c, symbol,
-		func() (domain.TradingFlows, error) {
+		func(symbol string) (domain.TradingFlows, error) {
 			s, err := c.off.Supply(ctx, symbol, domain.SupplyInvestor, size, "")
 			if err != nil {
 				return domain.TradingFlows{}, err

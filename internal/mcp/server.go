@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,6 +58,8 @@ type Server struct {
 	// callObserver, when set, sees the outcome of each known operation. It must
 	// not block.
 	callObserver func(ops.Operation, error, time.Duration)
+	// errorReporter, when set, classifies a failed tool call. See SetErrorReporter.
+	errorReporter func(op *ops.Operation, args map[string]any, err error) any
 }
 
 // Services are stateful workflows assembled by the process composition root.
@@ -203,6 +206,13 @@ func (s *Server) SetUpdateNotice(fn func(context.Context) string) {
 // operation in the catalog, without its arguments or result.
 func (s *Server) SetCallObserver(fn func(ops.Operation, error, time.Duration)) {
 	s.callObserver = fn
+}
+
+// SetErrorReporter installs the classification that accompanies the plain error
+// message of a failed tool call. It returns a JSON object; op is nil when the
+// call never reached an operation.
+func (s *Server) SetErrorReporter(fn func(op *ops.Operation, args map[string]any, err error) any) {
+	s.errorReporter = fn
 }
 
 // withNotice appends text as an extra content block of a tool result.
@@ -424,7 +434,7 @@ func (s *Server) handleToolsList() any {
 		},
 		{
 			Name:        "call_operation",
-			Description: "Call a Toss Securities operation by id with its parameters. WTS operations (backend \"wts\") need a web session (`tossctl auth login`); official operations need official credentials (`tossctl openapi login`). Every write previews by default. Live-order and preference writes require execute=true plus confirm=<token>; isolated paper writes declare simulation_execute and require execute=true without a confirmation token. A paper execution never authorizes a live order. Read the operation's mutation policy first: financial writes require config opt-in and irreversible writes may additionally require acknowledge_irreversible=true. Every write declares its verification or unknown-outcome policy: WTS preference and supported paper writes re-read state, while official order transport errors require state inspection before retrying.",
+			Description: "Call a Toss Securities operation by id with its parameters. WTS operations (backend \"wts\") need a web session (`tossctl auth login`); official operations need official credentials (`tossctl openapi login`). Every write previews by default. Live-order and preference writes require execute=true plus confirm=<token>; isolated paper writes declare simulation_execute and require execute=true without a confirmation token. A paper execution never authorizes a live order. Read the operation's mutation policy first: financial writes require config opt-in and irreversible writes may additionally require acknowledge_irreversible=true. Every write declares its verification or unknown-outcome policy: WTS preference and supported paper writes re-read state, while official order transport errors require state inspection before retrying. On failure structuredContent.error has code, retryable, and next: retry only when retryable is true, otherwise follow next.",
 			InputSchema: obj(map[string]any{
 				"operation": map[string]any{"type": "string", "description": "operation id"},
 				"params":    map[string]any{"type": "object", "description": "operation parameters (see describe_operation)"},
@@ -434,7 +444,7 @@ func (s *Server) handleToolsList() any {
 	}
 	if s.readOnly {
 		tools[0].Description = "List available read-only Toss Securities operations. Each compact item shows id, category, summary, backend, and required parameter names. Optionally filter with a query in Korean or English. Call this first to discover operation ids."
-		tools[2].Description = "Call a read-only Toss Securities operation by id with its parameters. State-changing operations are refused."
+		tools[2].Description = "Call a read-only Toss Securities operation by id with its parameters. State-changing operations are refused. On failure structuredContent.error has code, retryable, and next: retry only when retryable is true, otherwise follow next."
 	}
 	return map[string]any{"tools": tools}
 }
@@ -668,12 +678,24 @@ func walkSlices(v any, key string, set func(any), visit func([]any, string, func
 	}
 }
 
-// toolError builds an isError result with a plain message so the model sees it.
-func toolError(format string, a ...any) (any, *rpcError) {
-	return map[string]any{
-		"content": []map[string]any{{"type": "text", "text": fmt.Sprintf(format, a...)}},
-		"isError": true,
-	}, nil
+// toolError builds an isError result whose first text block is the plain
+// message. The classification follows as structuredContent and, as the MCP spec
+// asks for clients that do not read that field, as the same JSON in a second
+// text block.
+func (s *Server) toolError(op *ops.Operation, args map[string]any, err error) (any, *rpcError) {
+	res := textResult([]byte(err.Error()), true)
+	if s.errorReporter == nil {
+		return res, nil
+	}
+	report := map[string]any{"error": s.errorReporter(op, args, err)}
+	var text bytes.Buffer
+	enc := json.NewEncoder(&text)
+	enc.SetEscapeHTML(false) // messages contain <placeholders>
+	if enc.Encode(report) != nil {
+		return res, nil
+	}
+	res["structuredContent"] = report
+	return withNotice(res, strings.TrimSpace(text.String())), nil
 }
 
 func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (any, *rpcError) {
@@ -726,43 +748,47 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (a
 	case "describe_operation":
 		id := call.Arguments.Operation
 		if id == "" {
-			return toolError("describe_operation requires the 'operation' parameter")
+			return s.toolError(nil, nil, ops.InvalidInputf("describe_operation requires the 'operation' parameter"))
 		}
 		op, ok := s.catalog.Get(id)
 		if !ok {
-			return toolError("unknown operation %q (use list_operations)", id)
+			return s.toolError(nil, nil, ops.InvalidInputf("unknown operation %q (use list_operations)", id))
 		}
 		return toolResult(op, false)
 	case "call_operation":
 		if err := (output.JSONOptions{Fields: call.Arguments.Fields}).Validate(); err != nil {
-			return toolError("%s", err)
+			return s.toolError(nil, nil, ops.InvalidInputf("%s", err))
 		}
 		id := call.Arguments.Operation
 		if id == "" {
-			return toolError("call_operation requires the 'operation' parameter")
+			return s.toolError(nil, nil, ops.InvalidInputf("call_operation requires the 'operation' parameter"))
 		}
 		var opArgs map[string]any
 		if len(call.Arguments.Params) > 0 {
 			if err := jsoninput.Decode(call.Arguments.Params, &opArgs); err != nil {
-				return toolError("call_operation 'params' must be a JSON object: %s", err.Error())
+				return s.toolError(nil, nil, ops.InvalidInputf("call_operation 'params' must be a JSON object: %s", err.Error()))
 			}
 			if opArgs == nil {
-				return toolError("call_operation 'params' must be a JSON object: got null")
+				return s.toolError(nil, nil, ops.InvalidInputf("call_operation 'params' must be a JSON object: got null"))
 			}
 		}
 		deps := s.callDeps()
 		begin := time.Now()
 		result, err := s.catalog.Call(ctx, deps, id, opArgs)
-		if op, known := s.catalog.Get(id); known && s.callObserver != nil {
-			s.callObserver(op, err, time.Since(begin))
+		var op *ops.Operation
+		if known, ok := s.catalog.Get(id); ok {
+			op = &known
+			if s.callObserver != nil {
+				s.callObserver(known, err, time.Since(begin))
+			}
 		}
 		if err != nil {
-			return toolError("%s", err.Error())
+			return s.toolError(op, opArgs, err)
 		}
 		notice := ops.Notice(result)
 		result, err = output.Project(result, call.Arguments.Fields)
 		if err != nil {
-			return toolError("%s", err)
+			return s.toolError(op, opArgs, err)
 		}
 		res, rerr := toolResult(result, false)
 		res = withNotice(res, notice)

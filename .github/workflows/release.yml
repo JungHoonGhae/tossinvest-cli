@@ -88,27 +88,35 @@ jobs:
 
       - name: Package artifact
         # Checksum files store the bare filename (no dist/ prefix) so users
-        # can verify with `shasum -c` next to the downloaded assets.
+        # can verify with `shasum -c` next to the downloaded assets. The
+        # .build file says which version and commit made the archive; the
+        # release job checks it and does not publish it.
         run: |
           ASSET="${{ matrix.asset }}"
           if [ "${{ matrix.goos }}" = "windows" ]; then
             cd "dist/${ASSET}" && zip -r "../${ASSET}.zip" tossctl.exe auth-helper && cd ../..
-            (cd dist && shasum -a 256 "${ASSET}.zip" > "${ASSET}.zip.sha256")
+            ARCHIVE="${ASSET}.zip"
           else
             tar -C "dist/${ASSET}" -czf "dist/${ASSET}.tar.gz" tossctl auth-helper
-            (cd dist && shasum -a 256 "${ASSET}.tar.gz" > "${ASSET}.tar.gz.sha256")
+            ARCHIVE="${ASSET}.tar.gz"
           fi
+          cd dist
+          shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"
+          echo "${GITHUB_REF_NAME#v} ${GITHUB_SHA} $(cat "$ARCHIVE.sha256")" > "${ASSET}.build"
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           archive: true
-          name: ${{ matrix.asset }}
+          # One name per attempt: with a repeated name a download may return
+          # the older attempt's files.
+          name: ${{ matrix.asset }}-${{ github.run_attempt }}
           path: |
             dist/${{ matrix.asset }}.tar.gz
             dist/${{ matrix.asset }}.tar.gz.sha256
             dist/${{ matrix.asset }}.zip
             dist/${{ matrix.asset }}.zip.sha256
+            dist/${{ matrix.asset }}.build
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -145,8 +153,40 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: dist
-          merge-multiple: true
+          path: artifacts
+
+      # Re-running only the failed builds leaves the other builds under an
+      # earlier attempt, so take each asset from the last attempt that built
+      # it. Anything missing, corrupt, or from another version or commit stops
+      # the release here.
+      - name: Select release files
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for archive in tossctl-darwin-arm64.tar.gz tossctl-darwin-amd64.tar.gz tossctl-windows-amd64.zip tossctl-linux-amd64.tar.gz tossctl-linux-arm64.tar.gz; do
+            asset="${archive%.tar.gz}"
+            asset="${asset%.zip}"
+            latest=0
+            for dir in artifacts/"$asset"-*; do
+              attempt="${dir##*-}"
+              if [[ "$attempt" =~ ^[0-9]+$ ]] && [ "$attempt" -gt "$latest" ]; then
+                latest="$attempt"
+              fi
+            done
+            [ "$latest" -gt 0 ] || { echo "::error::no build of $asset in this run"; exit 1; }
+
+            src="artifacts/$asset-$latest"
+            for f in "$archive" "$archive.sha256" "$asset.build"; do
+              [ -f "$src/$f" ] || { echo "::error::attempt $latest of $asset has no $f"; exit 1; }
+            done
+            sum="$(cd "$src" && shasum -a 256 "$archive")"
+            [ "$(cat "$src/$archive.sha256")" = "$sum" ] || { echo "::error::$archive does not match its checksum"; exit 1; }
+            built="$(cat "$src/$asset.build")"
+            [ "$built" = "${GITHUB_REF_NAME#v} $GITHUB_SHA $sum" ] || { echo "::error::$archive is from another build: $built"; exit 1; }
+
+            cp "$src/$archive" "$src/$archive.sha256" dist/
+            echo "$archive from attempt $latest"
+          done
 
       - name: Extract changelog
         id: changelog
@@ -198,11 +238,14 @@ jobs:
             exit 1
           fi
 
-      - name: Download artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: dist
-          merge-multiple: true
+      # From the release, not this run's artifacts: an unfinished re-run can
+      # leave newer builds that were never published.
+      - name: Download published checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release download "$TAG" --repo "$GH_REPO" --pattern '*.tar.gz.sha256' --dir dist
 
       - name: Compute metadata
         id: meta
