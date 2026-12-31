@@ -485,8 +485,9 @@ func newOpenAPICmd(opts *rootOptions) *cobra.Command {
 			if err := official.DeleteCredentials(credFile); err != nil {
 				return err
 			}
-			// best-effort: remove token cache (may not exist)
+			// best-effort: remove token and account caches (may not exist)
 			_ = os.Remove(tokenFile)
+			_ = os.Remove(official.AccountSeqCacheFile(tokenFile))
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "credentials deleted\nfile: %s\n", credFile)
 			return err
 		},
