@@ -113,7 +113,7 @@ preview한 뒤 `--execute --confirm <token>`을 붙여 교체할 수 있습니�
 
 - `auto`: 웹 세션이 유효하면 WTS를 먼저 쓰고, 실패한 종목만 공식 API로 조회합니다. 세션이 없거나 만료됐으면 바로 공식 API를 씁니다. 공식 값으로 대신하면 stderr에 알립니다.
 - `openapi`: 공식 API만 씁니다. fallback 설정과 관계없이 WTS로 넘어가지 않으며, 종목명은 조회할 수 없습니다.
-- JSON의 `source`는 값이 온 곳(`wts` 또는 `official`)입니다. 표와 CSV는 제공되지 않은 값을 빈칸으로, 실제 0은 `0`으로 표시합니다.
+- JSON의 `source`는 값이 온 곳(`wts` 또는 `official`)입니다. 제공되지 않은 값은 표와 CSV에서 빈칸이고 JSON에서는 항목이 빠집니다. 실제 0은 모두 `0`으로 표시합니다.
 - `quote batch`에서 일부 종목이 실패하면 나머지를 입력 순서대로 출력하고, 실패한 종목을 stderr에 적은 뒤 0이 아닌 코드로 종료합니다.
 
 또 다른 예외인 `market fx`는 더 넓은 환율 피드를 보존하기 위해 WTS를 먼저 사용하고, 실패하면 공식 USD/KRW 조회를 시도합니다. 명령별 경로는 `--help`·카탈로그와 [지원 범위](/docs/reference/support-scope)를 확인하세요.

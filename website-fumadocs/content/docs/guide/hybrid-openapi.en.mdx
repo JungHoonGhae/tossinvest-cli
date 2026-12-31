@@ -109,7 +109,7 @@ Eligible read fallback errors are transport errors, auth/IP errors, 429, and 5xx
 
 - `auto`: with a live web session, WTS is tried first and only the symbols that failed go to the official API. With no session or an expired one, the official API is used right away. A notice on stderr tells you when official values stand in.
 - `openapi`: official API only. It never falls back to WTS, whatever the fallback setting, and cannot look up stocks by name.
-- `source` in the JSON output says where the values came from (`wts` or `official`). Table and CSV output leave values that were not provided blank; a real 0 stays `0`.
+- `source` in the JSON output says where the values came from (`wts` or `official`). Values that were not provided are blank in table and CSV output and omitted from JSON; a real 0 is shown as `0` in all three.
 - When some symbols in `quote batch` fail, the rest are printed in input order, the failed symbols are named on stderr, and the exit code is non-zero.
 
 Another exception is `market fx`: it starts with WTS to preserve the broader FX feed and attempts official USD/KRW on failure. Check command help, the catalog, and [Support Scope](/en/docs/reference/support-scope) for each route.

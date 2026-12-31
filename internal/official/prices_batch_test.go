@@ -2,6 +2,7 @@ package official
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -104,5 +105,26 @@ func TestPricesBatchRateLimit(t *testing.T) {
 		if !errors.Is(err, ErrRateLimited) {
 			t.Fatalf("[%d] err = %v, want ErrRateLimited", i, err)
 		}
+	}
+}
+
+// MCP and `ops call prices` print Prices as is: values the endpoint does not
+// carry must stay out of that JSON instead of becoming 0.
+func TestPricesJSONHasOnlyWhatTheEndpointSent(t *testing.T) {
+	c, _ := priceServer(t, func(int, []string, http.ResponseWriter) bool { return false })
+	quotes, err := c.Prices(context.Background(), []string{"AAPL"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(quotes[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 4 || got["symbol"] != "AAPL" || got["last"] != 1.0 || got["currency"] != "USD" || got["fetched_at"] == nil {
+		t.Errorf("prices JSON = %s, want symbol, currency, last, fetched_at", data)
 	}
 }

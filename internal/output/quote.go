@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
@@ -25,7 +26,7 @@ func WriteQuote(w io.Writer, format Format, quote domain.Quote) error {
 }
 
 func writeQuoteJSON(w io.Writer, quote domain.Quote) error {
-	return writeJSON(w, quote)
+	return writeJSON(w, newQuoteJSON(quote))
 }
 
 func writeQuoteCSV(w io.Writer, quote domain.Quote) error {
@@ -147,7 +148,11 @@ func WriteQuotes(w io.Writer, format Format, quotes []domain.Quote) error {
 func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, charts []domain.Chart) error {
 	switch format {
 	case FormatJSON:
-		return writeJSON(w, quotes)
+		views := make([]quoteJSON, len(quotes))
+		for i, q := range quotes {
+			views[i] = newQuoteJSON(q)
+		}
+		return writeJSON(w, views)
 	case FormatCSV:
 		var csvRows [][]string
 		for _, q := range quotes {
@@ -199,6 +204,79 @@ func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, ch
 	default:
 		return fmt.Errorf("unsupported output format: %s", format)
 	}
+}
+
+// quoteJSON is domain.Quote as `quote get` and `quote batch` print it: same
+// names, order and types, but a real 0 is printed and only unknown values are
+// omitted. domain.Quote keeps its plain omitempty because MCP and `ops call`
+// also emit it straight from the official API, where Unknown is not set.
+type quoteJSON struct {
+	ProductCode     string    `json:"product_code,omitempty"`
+	Symbol          string    `json:"symbol"`
+	Name            string    `json:"name,omitempty"`
+	MarketCode      string    `json:"market_code,omitempty"`
+	Market          string    `json:"market,omitempty"`
+	Currency        string    `json:"currency,omitempty"`
+	ReferencePrice  *float64  `json:"reference_price,omitempty"`
+	Last            *float64  `json:"last,omitempty"`
+	Change          *float64  `json:"change,omitempty"`
+	ChangeRate      *float64  `json:"change_rate,omitempty"`
+	Volume          *float64  `json:"volume,omitempty"`
+	Open            *float64  `json:"open,omitempty"`
+	High            *float64  `json:"high,omitempty"`
+	Low             *float64  `json:"low,omitempty"`
+	High52w         *float64  `json:"high_52w,omitempty"`
+	Low52w          *float64  `json:"low_52w,omitempty"`
+	MarketCap       *float64  `json:"market_cap,omitempty"`
+	TradingValue    *float64  `json:"trading_value,omitempty"`
+	TradingStrength *float64  `json:"trading_strength,omitempty"`
+	PrevVolume      *float64  `json:"prev_volume,omitempty"`
+	UpperLimit      *float64  `json:"upper_limit,omitempty"`
+	LowerLimit      *float64  `json:"lower_limit,omitempty"`
+	Status          string    `json:"status,omitempty"`
+	BadgeCount      *int      `json:"badge_count,omitempty"`
+	NoticeCount     *int      `json:"notice_count,omitempty"`
+	Source          string    `json:"source,omitempty"`
+	FetchedAt       time.Time `json:"fetched_at"`
+}
+
+func newQuoteJSON(q domain.Quote) quoteJSON {
+	return quoteJSON{
+		ProductCode:     q.ProductCode,
+		Symbol:          q.Symbol,
+		Name:            q.Name,
+		MarketCode:      q.MarketCode,
+		Market:          q.Market,
+		Currency:        q.Currency,
+		ReferencePrice:  knownValue(q, domain.QuoteReferencePrice, q.ReferencePrice),
+		Last:            knownValue(q, domain.QuoteLast, q.Last),
+		Change:          knownValue(q, domain.QuoteChange, q.Change),
+		ChangeRate:      knownValue(q, domain.QuoteChangeRate, q.ChangeRate),
+		Volume:          knownValue(q, domain.QuoteVolume, q.Volume),
+		Open:            knownValue(q, domain.QuoteOpen, q.Open),
+		High:            knownValue(q, domain.QuoteHigh, q.High),
+		Low:             knownValue(q, domain.QuoteLow, q.Low),
+		High52w:         knownValue(q, domain.QuoteHigh52w, q.High52w),
+		Low52w:          knownValue(q, domain.QuoteLow52w, q.Low52w),
+		MarketCap:       knownValue(q, domain.QuoteMarketCap, q.MarketCap),
+		TradingValue:    knownValue(q, domain.QuoteTradingValue, q.TradingValue),
+		TradingStrength: knownValue(q, domain.QuoteTradingStrength, q.TradingStrength),
+		PrevVolume:      knownValue(q, domain.QuotePrevVolume, q.PrevVolume),
+		UpperLimit:      knownValue(q, domain.QuoteUpperLimit, q.UpperLimit),
+		LowerLimit:      knownValue(q, domain.QuoteLowerLimit, q.LowerLimit),
+		Status:          q.Status,
+		BadgeCount:      knownValue(q, domain.QuoteBadgeCount, q.BadgeCount),
+		NoticeCount:     knownValue(q, domain.QuoteNoticeCount, q.NoticeCount),
+		Source:          q.Source,
+		FetchedAt:       q.FetchedAt,
+	}
+}
+
+func knownValue[T any](q domain.Quote, field domain.QuoteField, value T) *T {
+	if q.Unknown&field != 0 {
+		return nil
+	}
+	return &value
 }
 
 // known returns text, or "" when the backend did not provide field: a blank

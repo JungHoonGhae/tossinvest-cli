@@ -700,11 +700,15 @@ const (
 	QuoteLowerLimit
 	QuoteBadgeCount
 	QuoteNoticeCount
+	QuoteMarketCap
+	QuoteTradingValue
+	QuoteTradingStrength
+	QuotePrevVolume
 )
 
 type Quote struct {
 	// Unknown marks fields that hold 0 only because the backend did not say, so
-	// table and CSV output can leave them blank. A real 0 is not marked.
+	// quote output can leave them out. A real 0 is not marked.
 	Unknown QuoteField `json:"-"`
 
 	ProductCode     string    `json:"product_code,omitempty"`

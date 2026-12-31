@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ type quoteBackends struct {
 	latency   time.Duration
 	webStatus int                       // non-zero: every WTS request answers this
 	webFail   map[string]int            // status per product code
+	noDetails bool                      // the optional OHLC/market-cap lookup fails
 	chart     func(call int) (int, int) // status, Retry-After seconds
 	official  func(symbols []string) (int, string)
 
@@ -84,6 +86,8 @@ func (b *quoteBackends) webResponse(r *http.Request) (*http.Response, error) {
 		return jsonResponse(r, 200, fmt.Sprintf(`{"result":{"symbol":%q,"name":"더미종목","currency":"KRW","status":"N","market":{"code":"KSP","displayName":"코스피"}}}`, strings.TrimPrefix(code, "A"))), nil
 	case path == "/api/v1/product/stock-prices":
 		return jsonResponse(r, 200, fmt.Sprintf(`{"result":[{"productCode":%q,"currency":"KRW","base":1000,"close":1000,"volume":0}]}`, code)), nil
+	case path == "/api/v3/stock-prices/details" && b.noDetails:
+		return jsonResponse(r, 500, `{}`), nil
 	case path == "/api/v3/stock-prices/details":
 		return jsonResponse(r, 200, fmt.Sprintf(`{"result":[{"code":%q,"open":990,"high":1010,"low":980,"high52w":2000,"low52w":500,"marketCap":1,"value":1,"tradingStrength":1,"preDayVolume":1,"upperLimit":1300,"lowerLimit":700}]}`, code)), nil
 	case strings.HasPrefix(path, "/api/v1/stock-detail/ui/"):
@@ -183,14 +187,14 @@ func TestQuoteGetSourceByCredentials(t *testing.T) {
 		prices    int
 		notice    string
 	}{
-		{name: "web only", auth: quoteAuth{session: true}, source: "wts", items: 22, web: 4},
+		{name: "web only", auth: quoteAuth{session: true}, source: "wts", items: 27, web: 4},
 		{name: "official only", auth: quoteAuth{official: true}, source: "official", items: 5, prices: 1, notice: "no active web session"},
-		{name: "both", auth: quoteAuth{session: true, official: true}, source: "wts", items: 22, web: 4},
+		{name: "both", auth: quoteAuth{session: true, official: true}, source: "wts", items: 27, web: 4},
 		{name: "expired web", auth: quoteAuth{session: true, expired: true, official: true}, source: "official", items: 5, prices: 1, notice: "no active web session"},
 		{name: "web rejects session", auth: quoteAuth{session: true, official: true}, webStatus: 401, source: "official", items: 5, web: 4, prices: 1, notice: "web quote failed for 005930"},
 		{name: "web fails", auth: quoteAuth{session: true, official: true}, webStatus: 500, source: "official", items: 5, web: 4, prices: 1, notice: "web quote failed for 005930"},
 		{name: "backend openapi", auth: quoteAuth{session: true, official: true}, args: []string{"--backend", "openapi"}, source: "official", items: 5, prices: 1},
-		{name: "backend wts", auth: quoteAuth{session: true, official: true}, args: []string{"--backend", "wts"}, source: "wts", items: 22, web: 4},
+		{name: "backend wts", auth: quoteAuth{session: true, official: true}, args: []string{"--backend", "wts"}, source: "wts", items: 27, web: 4},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -319,6 +323,52 @@ func TestQuoteUnknownIsBlankAndZeroIsZero(t *testing.T) {
 		}
 		if out := run("batch", "005930"); strings.Contains(out, "0.00%") != (tc.chng != "") {
 			t.Errorf("batch table change rate, want %q:\n%s", tc.chng, out)
+		}
+	}
+}
+
+// JSON follows the same rule: a real 0 is printed, an unknown value is omitted.
+func TestQuoteJSONKeepsZeroAndOmitsUnknown(t *testing.T) {
+	numeric := []string{
+		"reference_price", "last", "change", "change_rate", "volume", "open", "high", "low",
+		"high_52w", "low_52w", "market_cap", "trading_value", "trading_strength", "prev_volume",
+		"upper_limit", "lower_limit", "badge_count", "notice_count",
+	}
+	zero := []string{"change", "change_rate", "volume", "badge_count", "notice_count"}
+	for _, tc := range []struct {
+		name      string
+		auth      quoteAuth
+		noDetails bool
+		have      []string
+		zero      []string
+	}{
+		{"web", quoteAuth{session: true}, false, numeric, zero},
+		{"web without details", quoteAuth{session: true}, true, append([]string{"reference_price", "last"}, zero...), zero},
+		{"official only", quoteAuth{official: true}, false, []string{"last"}, nil},
+	} {
+		for _, command := range []string{"get", "batch"} {
+			t.Run(tc.name+" "+command, func(t *testing.T) {
+				out, _, err := runQuote(t, &quoteBackends{noDetails: tc.noDetails}, tc.auth, command, "005930", "--output", "json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if command == "get" {
+					out = "[" + out + "]"
+				}
+				var rows []map[string]any
+				if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 {
+					t.Fatalf("rows = %v, err = %v", rows, err)
+				}
+				for _, field := range numeric {
+					value, present := rows[0][field]
+					if present != slices.Contains(tc.have, field) {
+						t.Errorf("%s present = %t, value %v", field, present, value)
+					}
+					if slices.Contains(tc.zero, field) && value != 0.0 {
+						t.Errorf("%s = %v, want 0", field, value)
+					}
+				}
+			})
 		}
 	}
 }

@@ -59,12 +59,12 @@ type stockPriceDetailResult struct {
 	High            *float64 `json:"high"`
 	Low             *float64 `json:"low"`
 	Close           float64  `json:"close"`
-	PreDayVolume    float64  `json:"preDayVolume"`
+	PreDayVolume    *float64 `json:"preDayVolume"`
 	High52w         *float64 `json:"high52w"`
 	Low52w          *float64 `json:"low52w"`
-	MarketCap       float64  `json:"marketCap"`
-	Value           float64  `json:"value"`           // 거래대금
-	TradingStrength float64  `json:"tradingStrength"` // 체결강도
+	MarketCap       *float64 `json:"marketCap"`
+	Value           *float64 `json:"value"`           // 거래대금
+	TradingStrength *float64 `json:"tradingStrength"` // 체결강도
 	UpperLimit      *float64 `json:"upperLimit"`
 	LowerLimit      *float64 `json:"lowerLimit"`
 }
@@ -162,19 +162,22 @@ func (c *Client) GetQuote(ctx context.Context, symbol string) (domain.Quote, err
 	}
 
 	// Enrich with richer v3 details (non-fatal — base quote stands on its own).
-	if d := details; d != nil {
-		set(domain.QuoteOpen, &quote.Open, d.Open)
-		set(domain.QuoteHigh, &quote.High, d.High)
-		set(domain.QuoteLow, &quote.Low, d.Low)
-		set(domain.QuoteHigh52w, &quote.High52w, d.High52w)
-		set(domain.QuoteLow52w, &quote.Low52w, d.Low52w)
-		quote.MarketCap = d.MarketCap
-		quote.TradingValue = d.Value
-		quote.TradingStrength = d.TradingStrength
-		quote.PrevVolume = d.PreDayVolume
-		set(domain.QuoteUpperLimit, &quote.UpperLimit, d.UpperLimit)
-		set(domain.QuoteLowerLimit, &quote.LowerLimit, d.LowerLimit)
+	// Without them every field below is unknown.
+	d := details
+	if d == nil {
+		d = &stockPriceDetailResult{}
 	}
+	set(domain.QuoteOpen, &quote.Open, d.Open)
+	set(domain.QuoteHigh, &quote.High, d.High)
+	set(domain.QuoteLow, &quote.Low, d.Low)
+	set(domain.QuoteHigh52w, &quote.High52w, d.High52w)
+	set(domain.QuoteLow52w, &quote.Low52w, d.Low52w)
+	set(domain.QuoteMarketCap, &quote.MarketCap, d.MarketCap)
+	set(domain.QuoteTradingValue, &quote.TradingValue, d.Value)
+	set(domain.QuoteTradingStrength, &quote.TradingStrength, d.TradingStrength)
+	set(domain.QuotePrevVolume, &quote.PrevVolume, d.PreDayVolume)
+	set(domain.QuoteUpperLimit, &quote.UpperLimit, d.UpperLimit)
+	set(domain.QuoteLowerLimit, &quote.LowerLimit, d.LowerLimit)
 
 	return quote, nil
 }
