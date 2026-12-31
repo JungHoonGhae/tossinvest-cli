@@ -101,6 +101,26 @@ deliberately hard to do by accident:
 Paper trading (`simulation_execute`) is isolated and needs `execute: true`
 without a live confirm token — use it to demonstrate order flows safely.
 
+### When a CLI call fails
+
+Run the CLI with `TOSSCTL_ERROR_FORMAT=json` in the environment. On a non-zero
+exit the last stderr line is then
+`{"error":{"code","message","http_status"?,"retryable","next"}}`. Branch on
+`code` and follow `next`; do not parse `message`. (MCP errors stay plain text.)
+
+- `retryable: true` — a read failed in passing (`rate_limited`, `timeout`,
+  `network`, `http_5xx`). Wait, then retry a few times at most.
+- `usage` — fix the command or its values.
+- `no_session`, `auth_rejected`, `official_required`, `ip_not_allowed`,
+  `account_ambiguous`, `trading_gate`, `broker_action_required`,
+  `broker_rejected` — the user has to act or decide. Do not retry.
+- `order_unconfirmed` — the order **may have been accepted**. Never resend it.
+  Check `tossctl orders list` and `tossctl orders completed` (`tossctl orders
+  official` when only an Open API key is connected), then tell the user.
+  Treat an order that exits 0 with `status=unknown` the same way.
+- `http_4xx`, `http_other`, `decode`, `canceled`, `other` — do not repeat the
+  same command unchanged.
+
 ## 4. Never expose real account data
 
 This is a hard rule, not a preference. Account numbers, holder names, balances,

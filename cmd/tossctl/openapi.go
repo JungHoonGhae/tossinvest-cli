@@ -274,6 +274,7 @@ func renderStatusReport(w io.Writer, format output.Format, r statusReport) error
 	}
 
 	// Table format — section-by-section.
+	r = output.ForTable(output.FormatTable, r)
 	writeLine := func(label, value string) {
 		fmt.Fprintf(w, "  %-22s %s\n", label, value)
 	}
@@ -485,8 +486,9 @@ func newOpenAPICmd(opts *rootOptions) *cobra.Command {
 			if err := official.DeleteCredentials(credFile); err != nil {
 				return err
 			}
-			// best-effort: remove token cache (may not exist)
+			// best-effort: remove token and account caches (may not exist)
 			_ = os.Remove(tokenFile)
+			_ = os.Remove(official.AccountSeqCacheFile(tokenFile))
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "credentials deleted\nfile: %s\n", credFile)
 			return err
 		},
@@ -605,6 +607,7 @@ func writeProbeResult(w io.Writer, format output.Format, result probeResult) err
 	case output.FormatJSON:
 		return output.WriteJSON(w, result)
 	default:
+		result = output.ForTable(output.FormatTable, result)
 		if result.OK {
 			_, err := fmt.Fprintf(w, "✓ %s\n", result.Message)
 			return err

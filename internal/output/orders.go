@@ -11,14 +11,17 @@ import (
 )
 
 func WriteOrders(w io.Writer, format Format, orders []domain.Order) error {
+	orders = ForTable(format, orders)
 	return writeOrderList(w, format, i18n.T("output.orders.pending.title"), i18n.T("output.orders.pending.empty"), orders)
 }
 
 func WriteCompletedOrders(w io.Writer, format Format, orders []domain.Order) error {
+	orders = ForTable(format, orders)
 	return writeOrderList(w, format, i18n.T("output.orders.completed.title"), i18n.T("output.orders.completed.empty"), orders)
 }
 
 func WriteOrder(w io.Writer, format Format, order domain.Order) error {
+	order = ForTable(format, order)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, order)
@@ -178,6 +181,7 @@ func writeOrderList(w io.Writer, format Format, title, emptyMessage string, orde
 // WriteOfficialOrders renders one page of the official order list. Statuses stay
 // verbatim: they have no verified mapping to the web session's labels.
 func WriteOfficialOrders(w io.Writer, format Format, page domain.OrderList) error {
+	page = ForTable(format, page)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, page)

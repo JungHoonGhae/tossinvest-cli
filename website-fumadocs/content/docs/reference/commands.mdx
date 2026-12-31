@@ -61,10 +61,18 @@ description: 주요 CLI 명령과 전체 기능 탐색 방법
 | `tossctl quote trades <symbol> --count N` | 체결 틱 |
 | `tossctl quote limits <symbol>` | 상/하한가 (국내) |
 | `tossctl quote warnings <symbol>` | 매수 유의사항 |
+| `tossctl quote news <symbol> [--page N] [--size N]` | 국내 종목 뉴스 제목·언론사·시각·토스증권 링크 (WTS) |
+| `tossctl quote filings <symbol> [--page N] [--size N]` | 국내 종목 DART·KIND 공시와 링크 (WTS) |
+| `tossctl quote target-price <symbol>` | 국내 종목 증권사 목표가 평균·최고·최저 (WTS) |
 | `tossctl quote sellable <symbol>` | 매도가능수량 |
 | `tossctl quote commission <symbol>` | 수수료율·거래세율 |
 | `tossctl quote alert list <symbol>` | 증권 목표가 알림 조회 |
 | `tossctl quote alert add\|remove <symbol> --price N --currency KRW\|USD [--execute --confirm <token>]` | 목표가 알림 변경 preview/confirm |
+
+`quote news`, `quote filings`, `quote target-price`는 국내 종목만 지원합니다. 해외 종목은 응답을 확인하지
+못해 오류로 막습니다. 뉴스는 기사 본문을 보여 주지 않으며 링크는 토스증권 화면으로 연결합니다. DART 공시는
+전자공시시스템 원문으로, KIND 공시는 원문 주소가 없어 토스증권의 공시 화면으로 연결합니다. 목표가는 증권사
+애널리스트의 1년 후 의견이며 투자 권유가 아닙니다.
 
 ## 시장 (market)
 
@@ -209,6 +217,7 @@ MCP와 `ops call`의 `transactions`는 인자 없이 부르면 최근 30일의 �
 | 명령 | 설명 |
 |------|------|
 | `tossctl stream --trade <symbol>` | 공식 WebSocket 체결 구독(공식 키 필요; MCP에는 스트림 미노출) |
+| `tossctl stream --conditional-order` | 본인 조건주문의 발동·완료·취소·수정 이벤트 구독(조회 전용, 공식 키 필요). 기본은 JSON 라인, `--output table`을 지정하면 조건주문 이벤트를 표로 출력. 끊긴 동안의 이벤트는 다시 오지 않으므로 다시 연결되면 `order conditional list --status OPEN`과 `--status CLOSED`로 확인 |
 | `tossctl update --check` | 읽기 전용 업데이트 확인 |
 | `tossctl push listen` | 실시간 푸시(주문/체결/보유 변경) 스트림(SSE) |
 | `tossctl monitor api` | 기본 82개 조회 probe, paper 옵트인 시 4개 추가; 성공 exit 0, 실패 exit 1 |

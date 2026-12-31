@@ -12,6 +12,7 @@ import (
 // WriteLendingExpected renders projected share-lending income. JSON/CSV are
 // language-invariant; the table view uses plain labels.
 func WriteLendingExpected(w io.Writer, format Format, l domain.LendingExpected) error {
+	l = ForTable(format, l)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, l)
@@ -45,6 +46,7 @@ func WriteLendingExpected(w io.Writer, format Format, l domain.LendingExpected) 
 
 // WriteLendingRevenueRanking renders the anonymized share-lending leaderboard.
 func WriteLendingRevenueRanking(w io.Writer, format Format, ranking domain.LendingRevenueRanking) error {
+	ranking = ForTable(format, ranking)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, ranking)

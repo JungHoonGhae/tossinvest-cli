@@ -13,6 +13,7 @@ import (
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -99,7 +100,7 @@ func runOpenAPISetup(cmd *cobra.Command, opts *rootOptions) error {
 		}
 	}
 
-	masked := official.Credentials{APIKey: info.APIKey}.MaskedKey()
+	masked := output.ForTable(output.FormatTable, official.Credentials{APIKey: info.APIKey}.MaskedKey())
 	switch classifyKeySetup(info.APIKey, local, probe) {
 	case keyConnected:
 		_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.connected"), masked, formatKeyDate(info.ExpiresAt))
@@ -108,7 +109,7 @@ func runOpenAPISetup(cmd *cobra.Command, opts *rootOptions) error {
 		_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.connectedIP"), masked)
 		return err
 	case keyServerOnly:
-		fmt.Fprintf(out, i18n.T("openapi.setup.msg.serverKey"), masked, info.Status, formatKeyDate(info.ExpiresAt))
+		fmt.Fprintf(out, i18n.T("openapi.setup.msg.serverKey"), masked, output.ForTable(output.FormatTable, info.Status), formatKeyDate(info.ExpiresAt))
 		choice, err := tui.Select(i18n.T("openapi.setup.prompt.choose"), []string{
 			i18n.T("openapi.setup.choice.enterSecret"),
 			i18n.T("openapi.setup.choice.reissue"),
@@ -157,7 +158,7 @@ func saveExistingKeySecret(ctx context.Context, out io.Writer, apiKey, credFile,
 			_, err := fmt.Fprint(out, i18n.T("openapi.setup.msg.secretRejected"))
 			return err
 		}
-		_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.verifyFailed"), res.Message)
+		_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.verifyFailed"), output.ForTable(output.FormatTable, res.Message))
 		return err
 	}
 	return saveIssuedCredentials(out, creds, credFile, tokenFile, res)
@@ -174,7 +175,7 @@ func issueOpenAPIKey(ctx context.Context, out io.Writer, c keySetupClient, kind 
 	}
 	fmt.Fprint(out, i18n.T("openapi.setup.msg.terms"))
 	if terms, err := c.OpenAPIKeyTerms(ctx); err == nil && len(terms) > 0 {
-		for _, term := range terms {
+		for _, term := range output.ForTable(output.FormatTable, terms) {
 			fmt.Fprintf(out, "  • %s\n    %s\n", term.Title, term.URL)
 		}
 	} else {
@@ -338,7 +339,7 @@ func reportKeyCheck(out io.Writer, res probeResult) error {
 		_, err := fmt.Fprint(out, i18n.T("openapi.setup.msg.ipNotAllowed"))
 		return err
 	default:
-		_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.verifyFailed"), res.Message)
+		_, err := fmt.Fprintf(out, i18n.T("openapi.setup.msg.verifyFailed"), output.ForTable(output.FormatTable, res.Message))
 		return err
 	}
 }

@@ -29,6 +29,7 @@ func dashDate(s string) string {
 // CSV is not offered: the payload is three scalars, so a table reads better and
 // JSON already covers machine use.
 func WritePeriodProfit(w io.Writer, format Format, p domain.PeriodProfit) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)
@@ -70,6 +71,7 @@ func WritePeriodProfit(w io.Writer, format Format, p domain.PeriodProfit) error 
 // does offer CSV — it is a flat row set, which is exactly what people paste
 // into a spreadsheet for tax season.
 func WriteDailyProfit(w io.Writer, format Format, p domain.DailyProfit) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)

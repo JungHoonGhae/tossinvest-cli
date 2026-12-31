@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
@@ -12,7 +11,7 @@ import (
 func positiveResearchID(raw, kind string) (int64, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id <= 0 {
-		return 0, fmt.Errorf("%s id must be a positive integer", kind)
+		return 0, invalidInputf("%s id must be a positive integer", kind)
 	}
 	return id, nil
 }
@@ -28,7 +27,7 @@ func newEarningContentCmd(opts *rootOptions, report bool) *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("major") {
-			return fmt.Errorf("--major cannot be used with earnings content")
+			return invalidInputf("--major cannot be used with earnings content")
 		}
 		app, err := newAppContext(opts)
 		if err != nil {

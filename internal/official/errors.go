@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 )
 
 // Sentinel errors returned by the official API client.
@@ -20,17 +22,24 @@ var (
 	// raised before any request, so reads may fall back to the web session
 	// (which uses its own primary account); orders never cross-fallback.
 	ErrAccountAmbiguous = errors.New("official: account ambiguous")
+	// ErrAccountChanged: the key's only account is not the one this process
+	// started with. Raised for order writes only, before anything is sent.
+	ErrAccountChanged = errors.New("official: account changed while tossctl was running")
 )
 
 // APIError represents a non-retryable 4xx error from the official API.
 // It is a passthrough and does NOT trigger fallback to the unofficial client.
 type APIError struct {
 	Code int
-	Body string
+	Body string // raw; for deciding what happened, never for printing
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("official: API error %d: %s", e.Code, e.Body)
+	text := fmt.Sprintf("official: API error %d", e.Code)
+	if reason := privacy.ServerError(e.Body); reason != "" {
+		text += ": " + reason
+	}
+	return text
 }
 
 // rateLimitError is ErrRateLimited plus the server's Retry-After (0 = absent).

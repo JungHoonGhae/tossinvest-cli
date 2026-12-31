@@ -60,7 +60,7 @@ func newOrdersCmd(opts *rootOptions) *cobra.Command {
 				page, err = app.client.ListCompletedOrdersAllDates(cmd.Context(), completedMarket, completedSize, completedPage)
 			} else {
 				if completedSize < 1 || completedPage < 1 {
-					return fmt.Errorf("size and page must be positive")
+					return invalidInputf("size and page must be positive")
 				}
 				page, err = app.client.ListCompletedOrdersRange(cmd.Context(), completedMarket, from, now, completedSize, completedPage)
 			}
@@ -104,10 +104,10 @@ func newOrdersOfficialCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			filter.Status = strings.ToUpper(strings.TrimSpace(filter.Status))
 			if filter.Status != "OPEN" && filter.Status != "CLOSED" {
-				return fmt.Errorf("status must be OPEN or CLOSED")
+				return invalidInputf("status must be OPEN or CLOSED")
 			}
 			if filter.Limit < 0 || filter.Limit > 100 {
-				return fmt.Errorf("limit must be between 1 and 100, got %d", filter.Limit)
+				return invalidInputf("limit must be between 1 and 100, got %d", filter.Limit)
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
@@ -122,7 +122,7 @@ func newOrdersOfficialCmd(opts *rootOptions) *cobra.Command {
 			}
 			// CSV rows cannot carry the cursor, so say on stderr that more follow.
 			if app.format == output.FormatCSV && page.HasNext {
-				fmt.Fprint(cmd.ErrOrStderr(), i18n.Tf("output.ledger.next", page.NextCursor))
+				fmt.Fprint(cmd.ErrOrStderr(), i18n.Tf("output.ledger.next", output.ForTable(output.FormatTable, page.NextCursor)))
 			}
 			return nil
 		},

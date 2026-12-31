@@ -29,6 +29,7 @@ func optFloat(v *float64) string {
 
 // WriteSectorCatalog renders the whole taxonomy, indented by depth in table form.
 func WriteSectorCatalog(w io.Writer, format Format, c domain.SectorCatalog) error {
+	c = ForTable(format, c)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, c)
@@ -56,6 +57,7 @@ func WriteSectorCatalog(w io.Writer, format Format, c domain.SectorCatalog) erro
 
 // WriteSectorProfile renders one sector with its six-period returns.
 func WriteSectorProfile(w io.Writer, format Format, p domain.SectorProfile) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)
@@ -83,6 +85,7 @@ func WriteSectorProfile(w io.Writer, format Format, p domain.SectorProfile) erro
 
 // WriteSectorRankings renders a ranking; blank cells mean the server had no figure.
 func WriteSectorRankings(w io.Writer, format Format, r domain.SectorRankings) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -111,6 +114,7 @@ func WriteSectorRankings(w io.Writer, format Format, r domain.SectorRankings) er
 
 // WriteSectorConstituents renders a sector's stocks (server order: market cap desc).
 func WriteSectorConstituents(w io.Writer, format Format, s domain.SectorConstituents) error {
+	s = ForTable(format, s)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, s)
@@ -138,6 +142,7 @@ func WriteSectorConstituents(w io.Writer, format Format, s domain.SectorConstitu
 
 // WriteSectorETFs renders a sector's ETFs.
 func WriteSectorETFs(w io.Writer, format Format, e domain.SectorETFs) error {
+	e = ForTable(format, e)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, e)

@@ -5,6 +5,8 @@ import (
 	"os"
 
 	"github.com/charmbracelet/huh"
+
+	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
 )
 
 // Item represents a single selectable entry: ID is the return value, Label is
@@ -31,16 +33,22 @@ func PickFromListWith(in, out *os.File, title string, items []Item) (string, err
 	if !IsInteractive(in, out) {
 		return "", ErrNotInteractive
 	}
-	opts := make([]huh.Option[string], 0, len(items))
-	for _, it := range items {
-		opts = append(opts, huh.NewOption(it.Label, it.ID))
-	}
 	var selected string
 	form := huh.NewForm(huh.NewGroup(
-		huh.NewSelect[string]().Title(title).Options(opts...).Value(&selected),
+		huh.NewSelect[string]().Title(title).Options(pickOptions(items)...).Value(&selected),
 	)).WithInput(in).WithOutput(out)
 	if err := form.Run(); err != nil {
 		return "", err
 	}
 	return selected, nil
+}
+
+// pickOptions cleans the labels, which carry server text such as folder and
+// stock names. IDs are returned to the caller and stay as they are.
+func pickOptions(items []Item) []huh.Option[string] {
+	opts := make([]huh.Option[string], 0, len(items))
+	for _, it := range items {
+		opts = append(opts, huh.NewOption(output.ForTable(output.FormatTable, it.Label), it.ID))
+	}
+	return opts
 }
