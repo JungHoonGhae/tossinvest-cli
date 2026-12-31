@@ -10,6 +10,7 @@ import (
 
 // WriteAssetPerformance renders the one-month daily portfolio valuation trend.
 func WriteAssetPerformance(w io.Writer, format Format, performance domain.AssetPerformance) error {
+	performance = ForTable(format, performance)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, performance)
@@ -72,6 +73,7 @@ func writeAssetPerformanceTable(w io.Writer, performance domain.AssetPerformance
 
 // WriteAssetSnapshots renders one cursor page of dated portfolio valuations.
 func WriteAssetSnapshots(w io.Writer, format Format, page domain.AssetSnapshotPage) error {
+	page = ForTable(format, page)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, page)
@@ -139,6 +141,7 @@ func writeAssetSnapshotsTable(w io.Writer, page domain.AssetSnapshotPage) error 
 
 // WriteAssetSnapshot renders one dated all-market valuation.
 func WriteAssetSnapshot(w io.Writer, format Format, detail domain.AssetSnapshotDetail) error {
+	detail = ForTable(format, detail)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, detail)

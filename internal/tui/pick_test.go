@@ -21,3 +21,10 @@ func TestPickFromListEmpty(t *testing.T) {
 		t.Fatal("empty list must error")
 	}
 }
+
+func TestPickOptionsCleansLabelsOnly(t *testing.T) {
+	got := pickOptions([]Item{{ID: "id\n1", Label: "가짜\x1b[2J\n폴더"}})[0]
+	if got.Key != "가짜 [2J 폴더" || got.Value != "id\n1" {
+		t.Fatalf("option = %q, %q", got.Key, got.Value)
+	}
+}

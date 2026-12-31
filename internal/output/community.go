@@ -12,6 +12,7 @@ import (
 // WriteCommunityBoards renders the community lounges ranked by followers.
 // The server's order is preserved — it is the ranking.
 func WriteCommunityBoards(w io.Writer, format Format, b domain.CommunityBoards) error {
+	b = ForTable(format, b)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, b)

@@ -4,10 +4,50 @@
 package privacy
 
 import (
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 )
+
+var (
+	// Emails, account-number-like digit runs, and token-like strings.
+	sensitiveText = regexp.MustCompile(`\S*@\S*|\d[\d-]{6,}\d|[A-Za-z0-9_+/=-]{24,}`)
+	// Values that a label marks as secret, however short they are.
+	labelledSecret = regexp.MustCompile(`(?i)((?:set-)?cookie:\s*)[^\r\n]+|(bearer\s+)[^\s"',]+|([\w-]*(?:token|secret|session|password|utk|cookie|api_?key|account)[\w-]*["']?=["']?)[^\s"'&;,]+|([\w-]*(?:token|secret|session|password|utk|cookie|api_?key|account)[\w-]*"\s*:\s*)(?:"[^"]*|\d+)`)
+	// ServerError has already checked the id it shows.
+	shownRequestID = regexp.MustCompile(`\[requestId: [A-Za-z0-9_-]{1,64}\]`)
+	// Config keys and API paths are long enough to look like tokens but hold only
+	// lower-case words. An agent needs them to act on the message.
+	plainWords = regexp.MustCompile(`^(?:[a-z_=/-]|/v\d/)+$`)
+)
+
+// Text masks identifier-like values in free text.
+func Text(value string) string { return maskText(value, nil) }
+
+// ErrorText masks an error message before it is handed to a machine. On top of
+// Text it hides labelled secrets of any length and keeps config keys and API
+// paths readable.
+func ErrorText(value string) string {
+	id := shownRequestID.FindStringIndex(value)
+	if id != nil {
+		return ErrorText(value[:id[0]]) + value[id[0]:id[1]] + ErrorText(value[id[1]:])
+	}
+	return maskText(labelledSecret.ReplaceAllString(value, "$1$2$3$4***"), plainWords.MatchString)
+}
+
+func maskText(value string, keep func(string) bool) string {
+	return sensitiveText.ReplaceAllStringFunc(value, func(match string) string {
+		if _, err := time.Parse(time.DateOnly, match); err == nil {
+			return match
+		}
+		if keep != nil && keep(match) {
+			return match
+		}
+		return "***"
+	})
+}
 
 // AccountNumber keeps only the last three identifying characters. Short or
 // malformed values remain fully private; hyphen separators remain visible.

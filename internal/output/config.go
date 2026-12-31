@@ -12,6 +12,7 @@ import (
 )
 
 func WriteConfigStatus(w io.Writer, format Format, status config.Status) error {
+	status = ForTable(format, status)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, status)

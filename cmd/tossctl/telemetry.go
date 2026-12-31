@@ -30,19 +30,61 @@ import (
 
 const telemetryDocsURL = "https://github.com/" + version.Repo + "/blob/main/docs/telemetry.md"
 
-// executeWithTelemetry runs the command tree and, once the command's own work
-// and output are finished, reports the outcome if the user opted in.
-func executeWithTelemetry(root *cobra.Command) error {
+// execute runs the command tree and, once the command's own work and output are
+// finished, reports the outcome if the user opted in. cobra prints the error
+// itself unless the caller asked for the machine-readable form.
+func execute(root *cobra.Command) error {
 	started := false
 	preRun := root.PersistentPreRunE
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		started = true
 		return preRun(cmd, args)
 	}
+	jsonErrors := jsonErrorsRequested(os.Getenv)
+	if jsonErrors {
+		root.SilenceErrors = true
+	}
 	begin := time.Now()
-	cmd, err := root.ExecuteC()
+	cmd, err := unknownSubcommand(root, os.Args[1:])
+	if err == nil {
+		cmd, err = root.ExecuteC()
+	} else if !jsonErrors {
+		cmd.PrintErrln(cmd.ErrPrefix(), err.Error())
+		cmd.PrintErrf("Run '%v --help' for usage.\n", cmd.CommandPath())
+	}
 	reportCommand(cmd, err, started, time.Since(begin))
+	if err != nil && jsonErrors {
+		writeJSONError(os.Stderr, describeFailure(cmd, err, started))
+	}
 	return err
+}
+
+// unknownSubcommand catches a mistyped subcommand such as `tossctl quote gte`.
+// cobra rejects unknown names only at the root; below it, a group prints its
+// help and succeeds, which a script takes for a result. A group on its own and
+// --help are left to cobra.
+func unknownSubcommand(root *cobra.Command, args []string) (*cobra.Command, error) {
+	root.InitDefaultCompletionCmd(args...) // a group too, added by cobra on execution
+	cmd, rest, err := root.Find(args)
+	if err != nil || !cmd.HasParent() || !cmd.HasSubCommands() || cmd.Runnable() && cmd.Args != nil {
+		return nil, nil
+	}
+	cmd.InitDefaultHelpFlag()
+	// On a flag error the words before it are still collected. Flags of the
+	// intended subcommand are unknown here, so the wrong name is what to report.
+	_ = cmd.ParseFlags(rest)
+	words := cmd.Flags().Args()
+	if help, _ := cmd.Flags().GetBool("help"); help || len(words) == 0 {
+		return nil, nil
+	}
+	if cmd.SuggestionsMinimumDistance <= 0 {
+		cmd.SuggestionsMinimumDistance = 2 // cobra's own default for the root
+	}
+	message := fmt.Sprintf("unknown command %q for %q", words[0], cmd.CommandPath())
+	if similar := cmd.SuggestionsFor(words[0]); len(similar) > 0 {
+		message += "\n\nDid you mean this?\n\t" + strings.Join(similar, "\n\t") + "\n"
+	}
+	return cmd, errors.New(message)
 }
 
 // reportedName is the only source of command names in CLI events. The names it
@@ -74,10 +116,7 @@ func reportCommand(cmd *cobra.Command, err error, started bool, elapsed time.Dur
 
 	failure, status := telemetry.Error(""), 0
 	if err != nil {
-		failure, status = classifyFailure(err)
-		if !started || cmd.ValidateRequiredFlags() != nil {
-			failure, status = telemetry.ErrUsage, 0
-		}
+		failure, status = classifyCommandFailure(cmd, err, started)
 	}
 	event := telemetry.New(version.Version, telemetry.CLI, name, commandBackend(cmd, configDir, err), failure, status, elapsed)
 
@@ -274,6 +313,15 @@ func failedBackend(err error) (telemetry.Backend, bool) {
 	return "", false
 }
 
+// classifyCommandFailure is classifyFailure for a CLI command: whatever stopped
+// it before it started is a usage error.
+func classifyCommandFailure(cmd *cobra.Command, err error, started bool) (telemetry.Error, int) {
+	if !started || cmd.ValidateRequiredFlags() != nil {
+		return telemetry.ErrUsage, 0
+	}
+	return classifyFailure(err)
+}
+
 // classifyFailure maps an error to a predefined category by type only. Error
 // text is never read, let alone sent.
 func classifyFailure(err error) (telemetry.Error, int) {
@@ -328,8 +376,10 @@ func classifyFailure(err error) (telemetry.Error, int) {
 		return telemetry.ErrRateLimited, 429
 	case is(official.ErrServer):
 		return telemetry.ErrServerStatus, 0
-	case is(official.ErrAccountAmbiguous):
+	case is(official.ErrAccountAmbiguous, official.ErrAccountChanged):
 		return telemetry.ErrAccountAmbiguous, 0
+	case is(ops.ErrInvalidInput):
+		return telemetry.ErrUsage, 0
 	case is(hybrid.ErrOfficialAccessRequired):
 		return telemetry.ErrOfficialRequired, 0
 	case is(session.ErrNoSession, tossclient.ErrNoSession):

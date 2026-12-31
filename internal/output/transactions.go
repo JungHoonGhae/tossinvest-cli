@@ -12,6 +12,7 @@ import (
 )
 
 func WriteTransactions(w io.Writer, format Format, items []domain.Transaction) error {
+	items = ForTable(format, items)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, items)
@@ -111,6 +112,7 @@ func WriteTransactions(w io.Writer, format Format, items []domain.Transaction) e
 }
 
 func WriteTransactionsOverview(w io.Writer, format Format, overview domain.TransactionOverview) error {
+	overview = ForTable(format, overview)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, overview)

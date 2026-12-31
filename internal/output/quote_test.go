@@ -3,6 +3,7 @@ package output
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +123,24 @@ func TestQuotesPlainWhenNotTTY(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "\x1b[") {
 		t.Fatal("non-TTY WriteQuotes table output must contain no ANSI escape sequences")
+	}
+}
+
+// The printed view must keep every domain.Quote item: name, order and type.
+func TestQuoteJSONMatchesDomainQuote(t *testing.T) {
+	quote := reflect.TypeFor[domain.Quote]()
+	view := reflect.TypeFor[quoteJSON]()
+	if view.NumField() != quote.NumField()-1 { // Unknown is not printed
+		t.Fatalf("view has %d fields, domain.Quote %d", view.NumField(), quote.NumField())
+	}
+	for i := range view.NumField() {
+		got, want := view.Field(i), quote.Field(i+1)
+		typ := got.Type
+		if typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		if got.Name != want.Name || got.Tag != want.Tag || typ != want.Type {
+			t.Errorf("field %d = %s %s %s, want %s %s %s", i, got.Name, typ, got.Tag, want.Name, want.Type, want.Tag)
+		}
 	}
 }

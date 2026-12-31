@@ -10,6 +10,7 @@ import (
 
 // WriteAccountAccessStatus renders verified account access and risk signals.
 func WriteAccountAccessStatus(w io.Writer, format Format, status domain.AccountAccessStatus) error {
+	status = ForTable(format, status)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, status)

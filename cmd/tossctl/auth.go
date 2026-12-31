@@ -200,6 +200,7 @@ func newAuthCmd(opts *rootOptions) *cobra.Command {
 }
 
 func writeAuthStatus(w io.Writer, format output.Format, status auth.Status) error {
+	status = output.ForTable(format, status)
 	switch format {
 	case output.FormatJSON:
 		return output.WriteJSON(w, status)

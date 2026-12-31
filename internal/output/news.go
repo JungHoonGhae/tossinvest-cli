@@ -18,6 +18,7 @@ import (
 // opt-in. Related stocks and their moves are always shown: they are what this
 // feed has that a plain headline list does not.
 func WriteMarketNews(w io.Writer, format Format, n domain.MarketNews, full bool) error {
+	n = ForTable(format, n)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, n)

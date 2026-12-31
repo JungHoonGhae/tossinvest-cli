@@ -12,6 +12,7 @@ import (
 // WriteAISignalDetail renders the full structured response as JSON and a
 // compact, loss-aware projection for human/CSV output.
 func WriteAISignalDetail(w io.Writer, format Format, detail domain.AISignalDetail) error {
+	detail = ForTable(format, detail)
 	if format == FormatJSON {
 		return writeJSON(w, detail)
 	}
