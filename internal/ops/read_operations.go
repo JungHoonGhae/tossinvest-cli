@@ -245,7 +245,7 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "sellable_quantity", Method: "GET", Path: "/api/v1/sellable-quantity", Backend: "auto",
-			Category: "order", Summary: "Sellable quantity for a symbol. Served by either backend (official first, web-session fallback).",
+			Category: "order", Summary: "Sellable quantity for a symbol.",
 			Params: []Param{{Name: "symbol", Type: "string", Required: true}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				symbol, err := argString(args, "symbol")
@@ -280,8 +280,82 @@ func readOperations() []Operation {
 			},
 		},
 		{
+			ID: "quote", Method: "GET", Path: "/api/v1/prices", Backend: "auto",
+			Category: "market", Summary: "One stock's quote. Web-session answers add change, volume, 52-week range, market cap.",
+			Params: []Param{{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, or a Korean name; not a product code"}},
+			Probe: &ProbeSpec{Name: "quote-product-prices", Method: "GET",
+				URL: probeInfo + "/api/v1/product/stock-prices?meta=true&productCodes=A005930",
+				Check: func(status int, body []byte) error {
+					if err := ExpectStatus(status, 200); err != nil {
+						return err
+					}
+					for _, field := range []struct{ path, typ string }{
+						{"result", "array"},
+						{"result.0.productCode", "string"},
+						{"result.0.close", "number"},
+						{"result.0.currency", "string"},
+					} {
+						if err := ExpectPath(body, field.path, field.typ); err != nil {
+							return err
+						}
+					}
+					return nil
+				}},
+			ExtraProbes: []ProbeSpec{{Name: "quote-stock-infos", Method: "GET",
+				URL: probeInfo + "/api/v2/stock-infos/A005930",
+				Check: func(status int, body []byte) error {
+					if err := ExpectStatus(status, 200); err != nil {
+						return err
+					}
+					if err := ExpectPath(body, "result.symbol", "string"); err != nil {
+						return err
+					}
+					return ExpectPath(body, "result.currency", "string")
+				}}},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				symbol, err := argString(args, "symbol")
+				if err != nil {
+					return nil, err
+				}
+				return d.WTS.GetQuote(ctx, symbol)
+			},
+		},
+		{
+			ID: "quote_chart", Method: "GET", Path: "/api/v1/candles", Backend: "auto",
+			Category: "market", Summary: "One stock's intraday candles (1m to 60m), oldest first. For daily bars or paging use candles.",
+			Params: []Param{
+				{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, or a Korean name; not a product code"},
+				{Name: "interval", Type: "string", Desc: "1m, 3m (default), 5m, 10m, 15m, 30m, or 60m"},
+				{Name: "count", Type: "integer", Desc: "number of candles (default 30)"},
+			},
+			Probe: &ProbeSpec{Name: "quote-chart", Method: "GET",
+				URL:   probeInfo + "/api/v1/c-chart/kr-s/A005930/min:3?count=1&session=main&useAdjustedRate=true",
+				Check: statusAndPath("result.candles", "array")},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				symbol, err := argString(args, "symbol")
+				if err != nil {
+					return nil, err
+				}
+				interval, err := argString(args, "interval")
+				if err != nil {
+					return nil, err
+				}
+				if interval == "" {
+					interval = "3m"
+				}
+				count, err := argInt(args, "count")
+				if err != nil {
+					return nil, err
+				}
+				if count <= 0 {
+					count = 30
+				}
+				return d.WTS.GetChart(ctx, symbol, interval, count)
+			},
+		},
+		{
 			ID: "orderbook", Method: "GET", Path: "/api/v1/orderbook", Backend: "auto",
-			Category: "market", Summary: "Order book (bids/asks) for a symbol. Served by either backend (official first, web-session fallback).",
+			Category: "market", Summary: "Order book (bids/asks) for a symbol.",
 			Params: []Param{{Name: "symbol", Type: "string", Required: true}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				symbol, err := argString(args, "symbol")
@@ -293,7 +367,7 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "trades", Method: "GET", Path: "/api/v1/trades", Backend: "auto",
-			Category: "market", Summary: "Recent trades for a symbol. Served by either backend (official first, web-session fallback).",
+			Category: "market", Summary: "Recent trades for a symbol.",
 			Params: []Param{
 				{Name: "symbol", Type: "string", Required: true},
 				{Name: "count", Type: "integer", Desc: "number of trades (0 = API default)"},
@@ -346,7 +420,7 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "price_limits", Method: "GET", Path: "/api/v1/price-limits", Backend: "auto",
-			Category: "market", Summary: "Upper/lower price limits for a symbol. Served by either backend (official first, web-session fallback).",
+			Category: "market", Summary: "Upper/lower price limits for a symbol.",
 			Params: []Param{{Name: "symbol", Type: "string", Required: true}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				symbol, err := argString(args, "symbol")
@@ -358,7 +432,7 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "warnings", Method: "GET", Path: "/api/v1/stocks/{symbol}/warnings", Backend: "auto",
-			Category: "market", Summary: "Trading warnings/designations for a symbol. Served by either backend (official first, web-session fallback).",
+			Category: "market", Summary: "Trading warnings/designations for a symbol.",
 			Params: []Param{{Name: "symbol", Type: "string", Required: true}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				symbol, err := argString(args, "symbol")
@@ -389,7 +463,7 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "commissions", Method: "GET", Path: "/api/v1/commissions", Backend: "auto",
-			Category: "market", Summary: "Commission/fee schedule for a symbol. Served by either backend (official first, web-session fallback).",
+			Category: "market", Summary: "Commission/fee schedule for a symbol.",
 			Params: []Param{{Name: "symbol", Type: "string", Required: true}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				symbol, err := argString(args, "symbol")
@@ -527,6 +601,96 @@ func readOperations() []Operation {
 				interval, _ := args["interval"].(string)
 				until, _ := args["until"].(string)
 				return d.Client.MarketInvestorTrading(ctx, symbol, interval, count, until)
+			},
+		},
+		{
+			ID: "market_rankings", Method: "GET", Path: "/api/v1/rankings",
+			Category: "market", Summary: "Stock rankings by trading amount, volume, gain, or loss, market-wide or within Toss.",
+			Params: []Param{
+				{Name: "type", Type: "string", Desc: "MARKET_TRADING_AMOUNT (default) | MARKET_TRADING_VOLUME | TOP_GAINERS | TOP_LOSERS | TOSS_SECURITIES_TRADING_AMOUNT | TOSS_SECURITIES_TRADING_VOLUME"},
+				{Name: "market", Type: "string", Desc: `"KR" (default) or "US"`},
+				{Name: "duration", Type: "string", Desc: "realtime | 1d (default) | 1w | 1mo | 3mo | 6mo | 1y"},
+				{Name: "exclude_caution", Type: "boolean", Desc: "leave out investment-caution stocks"},
+				{Name: "count", Type: "integer", Desc: "rows, up to 100 (0 = API default 100)"},
+			},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				typ, err := argString(args, "type")
+				if err != nil {
+					return nil, err
+				}
+				if typ == "" {
+					typ = "MARKET_TRADING_AMOUNT"
+				}
+				market, err := argString(args, "market")
+				if err != nil {
+					return nil, err
+				}
+				if market == "" {
+					market = "KR"
+				}
+				duration, err := argString(args, "duration")
+				if err != nil {
+					return nil, err
+				}
+				if duration == "" {
+					duration = "1d"
+				}
+				excludeCaution, err := argBool(args, "exclude_caution")
+				if err != nil {
+					return nil, err
+				}
+				count, err := argInt(args, "count")
+				if err != nil {
+					return nil, err
+				}
+				return d.Client.Rankings(ctx, typ, market, duration, excludeCaution, count)
+			},
+		},
+		{
+			ID: "market_indicator_prices", Method: "GET", Path: "/api/v1/market-indicators/prices",
+			Category: "market", Summary: "Latest KOSPI, KOSDAQ, and Korean treasury yield (KR_BOND_*) values.",
+			Params: []Param{{Name: "symbols", Type: "string[]", Desc: "default KOSPI and KOSDAQ; up to 200, e.g. KR_BOND_10Y"}},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				symbols, err := argStringSlice(args, "symbols")
+				if err != nil {
+					return nil, err
+				}
+				if len(symbols) == 0 {
+					symbols = []string{"KOSPI", "KOSDAQ"}
+				}
+				return d.Client.MarketIndicatorPrices(ctx, symbols)
+			},
+		},
+		{
+			ID: "market_indicator_candles", Method: "GET", Path: "/api/v1/market-indicators/{symbol}/candles",
+			Category: "market", Summary: "Candles for one market_indicator_prices symbol, newest first. Page with next_before.",
+			Params: []Param{
+				{Name: "symbol", Type: "string", Required: true, Desc: "KOSPI, KOSDAQ, or KR_BOND_*"},
+				{Name: "interval", Type: "string", Desc: "1d (default) or 1m; bonds have 1d only"},
+				{Name: "count", Type: "integer", Desc: "number of candles, up to 200 (0 = API default 100)"},
+				{Name: "before", Type: "string", Desc: "next_before from the previous page"},
+			},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				symbol, err := argString(args, "symbol")
+				if err != nil {
+					return nil, err
+				}
+				interval, err := argString(args, "interval")
+				if err != nil {
+					return nil, err
+				}
+				if interval == "" {
+					interval = "1d"
+				}
+				count, err := argInt(args, "count")
+				if err != nil {
+					return nil, err
+				}
+				before, err := argString(args, "before")
+				if err != nil {
+					return nil, err
+				}
+				return d.Client.MarketIndicatorCandles(ctx, symbol, interval, count, before)
 			},
 		},
 		{

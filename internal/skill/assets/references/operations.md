@@ -2,7 +2,7 @@
 
 # tossctl operations
 
-127 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
+134 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
 
 Columns: **backend** = credential channel (`wts` web session · `official` Open API · `auto` either · `none` local); **write** = mutates state (preview-then-confirm, gated); **required** = params you must pass.
 
@@ -11,9 +11,9 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | id | backend | write | required | summary |
 | --- | --- | --- | --- | --- |
 | `account_access_status` | wts |  |  | User-global last Toss Securities login context plus account-specific margin-freeze and accident-account signals. Read-only; does not unlock or modify the account. |
-| `account_commission` | wts |  |  | Commission schedule this account is charged, per market (KR equities, US equities, US options). Distinct from quote_commission, which is per-symbol. |
+| `account_commission` | wts |  |  | Commission schedule this account is charged, per market (KR equities, US equities, US options). Per-symbol rates: commissions. |
 | `account_detail` | wts |  |  | Account identity, withdrawal capacity and credit-trading status (read-only half of 계좌관리): number, name, status, dates; withdrawable cash by settlement day (D+0/1/2) with caps and usage; 미수거래 per market. Full account number and holder name are returned — do not echo them into shared output. |
-| `account_interest` | wts |  |  | Deposit-interest (예탁금 이용료) payments for a year: date, pre-tax, tax, net, accrual period, estimate flag. profit_summary type=account-interest is the period total. |
+| `account_interest` | wts |  |  | Deposit-interest (예탁금 이용료) payments for a year: date, pre-tax, tax, net, accrual period, estimate flag. profit_period type=account-interest is the period total. |
 | `account_overview` | wts |  |  | All-account asset rollup, including minor accounts and pending-order counts. Account numbers are masked unless full=true. |
 | `account_receivable` | wts |  |  | Receivable (미수금) and forced-liquidation warning state for one currency: amount owed, payment deadline, liquidation time, and any trading-suspension window. All timestamps are null on a healthy account. |
 | `account_summary` | wts |  |  | Account summary (balance, holdings valuation, P&L). |
@@ -61,7 +61,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `ai_signal_detail` | wts |  | symbol | Current AI reasoning for a stock, equity ETF or index, including evidence and source news. |
 | `ai_signals` | wts |  |  | Toss AI trading signals. |
 | `candles` | official |  | symbol, interval | OHLC candles for a symbol, normalized to oldest-first chronological order (latest close last), unlike the newest-first official response. |
-| `commissions` | auto |  | symbol | Commission/fee schedule for a symbol. Served by either backend (official first, web-session fallback). |
+| `commissions` | auto |  | symbol | Commission/fee schedule for a symbol. |
 | `community_boards` | wts |  |  | Toss community lounges ranked by follower count, with comment counts and whether this account has joined. Server order is the ranking. |
 | `community_rankings` | wts |  | type | Toss community rankings (influencer / profit / followers). |
 | `earning_call_detail` | wts |  | event_id | Earnings-call report metadata and published audio, transcript, and slide links. |
@@ -77,6 +77,8 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `market_calendar` | official |  | country | KR/US previous/today/next business-day sessions and holiday flag. KR after_market is the KRX/NXT union (absent only if both close); its single_price_auction_end is NXT-based and omitted if NXT closes. KR pre/post closing-price sessions excluded; US includes day_market. |
 | `market_events` | wts |  |  | One month of market events: economic releases (forecast, actual, prior), KR/US earnings with symbol and call time, holidays. month is YYYY-MM (default: current). Weekly AI summary only for the present month. |
 | `market_halt` | wts |  |  | Whether a circuit breaker (서킷브레이커) or sidecar (사이드카) is currently firing on KOSPI/KOSDAQ. Returns all four switches with an activated flag, so a normal market is distinguishable from a failed call. |
+| `market_indicator_candles` | official |  | symbol | Candles for one market_indicator_prices symbol, newest first. Page with next_before. |
+| `market_indicator_prices` | official |  |  | Latest KOSPI, KOSDAQ, and Korean treasury yield (KR_BOND_*) values. |
 | `market_indices` | wts |  |  | Major market indices (KOSPI/KOSDAQ/NASDAQ/S&P500/VIX etc). |
 | `market_investor_trading` | official |  | symbol | Market-wide investor trading for an index (KOSPI/KOSDAQ) over time — individual, foreigner, institution, other. For a single stock's supply use stock_supply instead. |
 | `market_issues` | wts |  |  | Ranked market topics, rank movement (UP/DOWN), article counts and articles. Unlike market_news headlines or news_briefing AI groups, this returns topic rankings. No parameters. |
@@ -84,17 +86,22 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `market_news` | wts |  |  | Market news and related-stock moves. Scopes: all (no stock linkage), watchlist, holdings, soaring, recommended, latest. Maximum 50 items; no pagination or keyword search. |
 | `market_news_briefing` | wts |  | market | Latest non-personalized AI briefing for the Korean or US market. |
 | `market_option_hours` | wts |  |  | US options session windows for the previous, current, and next business day. Equity hours are market_trading_hours; the two can diverge around holidays. |
+| `market_rankings` | official |  |  | Stock rankings by trading amount, volume, gain, or loss, market-wide or within Toss. |
+| `market_screener` | wts |  |  | Stocks matching one screener_presets condition set, or your own filters. |
 | `market_stocks` | official |  | market | Every tradable stock on one market, sorted by symbol — thousands of rows, no pagination, refreshed daily: cache it. Symbols feed the per-symbol operations. |
+| `market_trading_hours` | wts |  |  | KR and US equity session times, today and next. For holidays use market_calendar. |
 | `news_briefing` | wts |  |  | Personalized AI briefing enriched with the related holding/watchlist asset, return, signal direction, reasoning title, and source headlines. |
-| `orderbook` | auto |  | symbol | Order book (bids/asks) for a symbol. Served by either backend (official first, web-session fallback). |
-| `price_limits` | auto |  | symbol | Upper/lower price limits for a symbol. Served by either backend (official first, web-session fallback). |
+| `orderbook` | auto |  | symbol | Order book (bids/asks) for a symbol. |
+| `price_limits` | auto |  | symbol | Upper/lower price limits for a symbol. |
 | `prices` | official |  | symbols | Latest prices for one or more symbols. |
+| `quote` | auto |  | symbol | One stock's quote. Web-session answers add change, volume, 52-week range, market cap. |
+| `quote_chart` | auto |  | symbol | One stock's intraday candles (1m to 60m), oldest first. For daily bars or paging use candles. |
 | `quote_crypto` | wts |  | symbols | KRW crypto prices (BTC/ETH/SOL/XRP) — OHLC, 52-week range, and the premium gap against the global market at the current USD/KRW rate. A volume-weighted average across aggregated exchanges, not one venue. |
 | `quote_option_chain` | wts |  | symbol, expiry | Call/put option chain for one expiration: every strike with the contract identifiers and open interest on each side. Carries no prices. Get valid expiry values from quote_option_expiries. |
 | `quote_option_expiries` | wts |  | symbol | Listed expiration dates for a US underlying's options, with each one's liquidation time. Pick one and pass it to quote_option_chain. |
 | `quote_reasoning` | wts |  | symbol | Toss's AI explanation of why a stock moved today, plus the stocks it cites as connected. Narrative, unlike quote_signals which is short signal cards. |
 | `quote_signals` | wts |  | symbol | Per-stock signal cards (호재/악재 labels with a one-line reason), for one symbol. The market-wide personalized signal feed is a separate operation. |
-| `screener_filter_ranges` | wts |  | filter_ids | Min/max span and base date for screener filters so thresholds come from the live universe. Filter ids from market_screener presets. |
+| `screener_filter_ranges` | wts |  | filter_ids | Min/max span and base date for screener filters so thresholds come from the live universe. Filter ids from screener_presets. |
 | `screener_presets` | wts |  |  | Screener presets (value/dividend/growth condition searches). |
 | `search_stocks` | wts |  | query | Unified search over Toss's catalog by name or ticker, returning product codes usable by every other operation. |
 | `sector_catalog` | official |  |  | Official sector taxonomy: all sectors with depth (0–2) and parent id; ids feed the other sector_* ops. Not the WTS TICS tree. |
@@ -108,9 +115,9 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `stock_supply` | official |  | symbol | KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades; cursor pagination. Unavailable fields are omitted, distinct from zero. Short rates are decimal ratios of daily totals including pre/post-market closing-price sessions and after-market. |
 | `stocks` | official |  | symbols | Stock metadata/quotes for one or more symbols. |
 | `theme_rankings` | wts |  |  | Theme movement ranking (top-moving Toss themes today). |
-| `trades` | auto |  | symbol | Recent trades for a symbol. Served by either backend (official first, web-session fallback). |
+| `trades` | auto |  | symbol | Recent trades for a symbol. |
 | `trading_flows` | wts |  | symbol | Per-stock investor net-buy flows (individual/foreign/institution, KRX only). |
-| `warnings` | auto |  | symbol | Trading warnings/designations for a symbol. Served by either backend (official first, web-session fallback). |
+| `warnings` | auto |  | symbol | Trading warnings/designations for a symbol. |
 
 ## order
 
@@ -130,7 +137,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `pending_orders` | wts |  |  | Open (unfilled) pending orders (works without an official key). |
 | `place_conditional_order` | official | yes | symbol, quantity, expire_date, first_side, first_trigger | Place a conditional order. Gated; preview unless execute=true. |
 | `place_order` | official | yes | symbol, side | Place a new order (US/KR, limit or US fractional market). Gated; preview unless execute=true. |
-| `sellable_quantity` | auto |  | symbol | Sellable quantity for a symbol. Served by either backend (official first, web-session fallback). |
+| `sellable_quantity` | auto |  | symbol | Sellable quantity for a symbol. |
 
 ## portfolio
 
@@ -181,9 +188,9 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | id | backend | write | required | summary |
 | --- | --- | --- | --- | --- |
 | `watchlist` | wts |  |  | Watchlist items. Pass group_id for one folder (see watchlist_groups); with no arguments it returns every folder's items, flat. |
-| `watchlist_group_create` | wts | yes | name | Preview or apply watchlist group_create. Execution requires execute=true and a fresh confirm_token. |
-| `watchlist_group_delete` | wts | yes | group_id | Preview or apply watchlist group_delete. Execution requires execute=true and a fresh confirm_token. Deletion is irreversible and additionally requires acknowledge_irreversible=true. |
-| `watchlist_group_rename` | wts | yes | group_id, name | Preview or apply watchlist group_rename. Execution requires execute=true and a fresh confirm_token. |
+| `watchlist_group_create` | wts | yes | name | Preview or apply watchlist group create. Execution requires execute=true and a fresh confirm_token. |
+| `watchlist_group_delete` | wts | yes | group_id | Preview or apply watchlist group delete. Execution requires execute=true and a fresh confirm_token. Deletion is irreversible and additionally requires acknowledge_irreversible=true. |
+| `watchlist_group_rename` | wts | yes | group_id, name | Preview or apply watchlist group rename. Execution requires execute=true and a fresh confirm_token. |
 | `watchlist_groups` | wts |  |  | Watchlist folders/groups. |
-| `watchlist_item_add` | wts | yes | group_id, symbol | Preview or apply watchlist item_add. Execution requires execute=true and a fresh confirm_token. |
-| `watchlist_item_remove` | wts | yes | group_id, symbol | Preview or apply watchlist item_remove. Execution requires execute=true and a fresh confirm_token. |
+| `watchlist_item_add` | wts | yes | group_id, symbol | Preview or apply watchlist item add. Execution requires execute=true and a fresh confirm_token. |
+| `watchlist_item_remove` | wts | yes | group_id, symbol | Preview or apply watchlist item remove. Execution requires execute=true and a fresh confirm_token. |

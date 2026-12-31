@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/hiddenholding"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/openapiip"
@@ -230,7 +231,7 @@ func watchlistGroupWriteOperation(id string, action watchlistservice.Action) Ope
 	}
 	return Operation{
 		ID: id, Method: method, Path: "wts:" + path, Domain: "securities", Category: "watchlist",
-		Summary: fmt.Sprintf("Preview or apply watchlist %s. Execution requires execute=true and a fresh confirm_token.%s", action, irreversibleSummary(action)),
+		Summary: fmt.Sprintf("Preview or apply watchlist %s. Execution requires execute=true and a fresh confirm_token.%s", strings.ReplaceAll(string(action), "_", " "), irreversibleSummary(action)),
 		Write:   true, Mutation: policy, Backend: "wts", Params: params,
 		ProbeRefs: []string{"watchlist-group"},
 		handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
@@ -266,7 +267,7 @@ func watchlistItemWriteOperation(id string, action watchlistservice.Action) Oper
 	}
 	return Operation{
 		ID: id, Method: "POST", Path: "wts:" + path, Domain: "securities", Category: "watchlist",
-		Summary: fmt.Sprintf("Preview or apply watchlist %s. Execution requires execute=true and a fresh confirm_token.", action),
+		Summary: fmt.Sprintf("Preview or apply watchlist %s. Execution requires execute=true and a fresh confirm_token.", strings.ReplaceAll(string(action), "_", " ")),
 		Write:   true, Mutation: reversiblePreferenceMutation("post-read the selected folder's exact product-code membership"), Backend: "wts",
 		ProbeRefs: []string{"stock-search", "watchlist-group"},
 		Params: []Param{

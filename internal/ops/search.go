@@ -36,6 +36,8 @@ var searchKeywords = map[string]string{
 	"cancel_conditional_order": "조건주문 예약주문 취소",
 	"modify_conditional_order": "조건주문 예약주문 정정 수정 amend",
 
+	"quote":         "현재가 시세 주가 가격 종목 시가총액 52주 stock price",
+	"quote_chart":   "차트 캔들 봉 분봉 chart price history",
 	"prices":        "현재가 시세 주가 가격 stock price quote",
 	"stocks":        "종목 정보 기본정보 stock info",
 	"orderbook":     "호가 호가창 매수호가 매도호가",
@@ -63,6 +65,10 @@ var searchKeywords = map[string]string{
 	"stock_supply":              "종목 수급 투자자별 외국인 기관 공매도 신용 대차 프로그램 매매",
 	"trading_flows":             "종목 수급 투자자별 순매수 외국인 기관 개인",
 	"market_calendar":           "휴장일 개장일 장 시간 거래시간 영업일 market hours trading hours open close",
+	"market_trading_hours":      "장 시간 거래시간 개장 마감 정규장 프리마켓 애프터마켓 market hours open close",
+	"market_rankings":           "거래대금 거래량 순위 급등주 급락주 상승률 하락률 top gainers losers",
+	"market_indicator_prices":   "코스피 코스닥 지수 국채 금리 bond yield",
+	"market_indicator_candles":  "코스피 코스닥 지수 국채 금리 차트 일봉 bond yield chart",
 	"market_option_hours":       "옵션 거래시간 장 시간 market hours trading hours",
 	"market_indices":            "지수 코스피 코스닥 나스닥 다우 주요 지수",
 	"index_detail":              "지수 상세 코스피 코스닥 나스닥",
@@ -86,6 +92,7 @@ var searchKeywords = map[string]string{
 	"quote_option_expiries": "옵션 만기일",
 	"quote_option_chain":    "옵션 체인 행사가 콜 풋",
 
+	"market_screener":        "종목 골라보기 스크리너 조건검색 실행 결과 screen stocks",
 	"screener_presets":       "종목 골라보기 스크리너 조건검색 조건식",
 	"screener_filter_ranges": "종목 골라보기 스크리너 조건검색 필터 범위",
 	"community_rankings":     "커뮤니티 순위 인플루언서 수익률 팔로워",

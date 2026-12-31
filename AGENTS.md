@@ -97,10 +97,10 @@ Rules for agents:
 
 ## Probe 목록
 
-현재 `monitor api` 는 94개 read-only endpoint 를 감시합니다. 단일 진실 소스는
+현재 `monitor api` 는 95개 read-only endpoint 를 감시합니다. 단일 진실 소스는
 `internal/monitor.Probes()` 런타임 결과입니다. 대부분은 `internal/ops`
 레지스트리의 오퍼레이션 옆 `ProbeSpec`과 공용 `ProbeRefs`에서 파생되고, 카탈로그
-오퍼레이션이 없는 CLI 전용 9개만 `internal/monitor/probes.go` 에 직접 선언됩니다.
+오퍼레이션이 없는 CLI 전용 6개만 `internal/monitor/probes.go` 에 직접 선언됩니다.
 `experimental.paper_trading=true`인 사용자는 여기에 paper 잔고·교육 요약·대기 주문·완료
 주문 4개 probe가 더해집니다. 실험 기능 실패가 옵트인하지 않은 사용자의 안정 표면 장애로
 보이지 않도록 기본 목록과 분리합니다.
@@ -147,6 +147,7 @@ Rules for agents:
 - `auto-trades` — `GET /api/v3/trading/auto-trading/histories`
 - `market-calendar` — `POST /api/v4/calendar/monthly/<YYYY-MM>`
 - `market-key-events` — `GET /api/v1/calendar/ai-summary/key-events`
+- `quote-chart` — `GET /api/v1/c-chart/kr-s/A005930/min:3?count=1`
 - `quote-charts` — `POST /api/v1/dashboard/common/stocks/mini-chart`
 - `quote-reasons` — `POST /api/v1/dashboard/wts/overview/ai-signals`
 - `market-halt` — `GET /api/v4/dashboard/wts/overview/indicator`
