@@ -51,6 +51,11 @@ QR_API_HOST = "wts-api.tossinvest.com"
 # selector works regardless of the Korean alt attribute ("큐알코드").
 QR_IMG_SELECTOR = 'img[src^="data:image/png;base64"]'
 
+# A QR that cannot be read is retried once per login-loop tick, within both
+# bounds, before the user is told what to do instead.
+LINK_READ_MAX_ATTEMPTS = 10
+LINK_READ_MAX_SECONDS = 15
+
 PHONE_TAB_LABEL = "휴대폰 번호로 로그인"
 PHONE_AGREE_ALL_LABEL = "필수 약관에 모두 동의"
 # Personal data for phone login arrives through the environment only: argv is
@@ -204,21 +209,27 @@ def activate_qr_tab(page, qr_state=None) -> bool:
     return False
 
 
-def decode_qr_url(page) -> str | None:
+def decode_qr_url(page, qr_code: str) -> str | None:
+    # Decode the QR the API just issued, not the page's <img>: right after a
+    # refresh the page can still show the previous, already expired QR.
+    # The race bounds a decode that never settles; evaluate() has no timeout.
     try:
         return page.evaluate(
             """
-            async () => {
-              if (typeof BarcodeDetector === 'undefined') return null;
-              const img = document.querySelector('img[src^="data:image/png;base64"]');
-              if (!img) return null;
-              try { await img.decode(); } catch (e) {}
-              const detector = new BarcodeDetector({formats: ['qr_code']});
-              const bitmap = await createImageBitmap(img);
-              const codes = await detector.detect(bitmap);
-              return codes.length ? codes[0].rawValue : null;
-            }
-            """
+            (src) => Promise.race([
+              (async () => {
+                if (typeof BarcodeDetector === 'undefined') return null;
+                const img = new Image();
+                img.src = src;
+                await img.decode();
+                const detector = new BarcodeDetector({formats: ['qr_code']});
+                const codes = await detector.detect(await createImageBitmap(img));
+                return codes.length ? codes[0].rawValue : null;
+              })(),
+              new Promise((resolve) => setTimeout(resolve, 2000, null)),
+            ])
+            """,
+            qr_code,
         )
     except Exception:
         return None
@@ -267,14 +278,18 @@ def save_qr_png(data_uri: str, output_path: Path) -> bool:
 
 
 class QRState:
-    def __init__(self, qr_output: Path | None):
+    def __init__(self, qr_output: Path | None, headless: bool = True):
         self.qr_output = qr_output
+        self.headless = headless
+        self.qr_saved = False
         self.qr_code: str | None = None
         self.answer_letter: str | None = None
         self.url: str | None = None
         self.qr_status: str | None = None
         self.user_status: str | None = None
         self.pending_decode = False
+        self.decode_attempts = 0
+        self.decode_deadline = 0.0
 
     def handle_api_payload(self, result: dict) -> None:
         new_qr = result.get("qrCode")
@@ -284,9 +299,15 @@ class QRState:
 
         if isinstance(new_qr, str) and new_qr != self.qr_code:
             self.qr_code = new_qr
-            if self.qr_output is not None and save_qr_png(new_qr, self.qr_output):
+            if self.url is not None:
+                self.url = None
+                log("The QR was refreshed, so the previous login link has expired. Do not use it; wait for the new one.")
+            self.qr_saved = self.qr_output is not None and save_qr_png(new_qr, self.qr_output)
+            if self.qr_saved:
                 log(f"QR code saved to {self.qr_output}")
             self.pending_decode = True
+            self.decode_attempts = 0
+            self.decode_deadline = time.monotonic() + LINK_READ_MAX_SECONDS
 
         if isinstance(new_letter, str) and new_letter != self.answer_letter:
             self.answer_letter = new_letter
@@ -305,15 +326,32 @@ class QRState:
         # defer the decode to the main loop.
         if not self.pending_decode:
             return
-        decoded = decode_qr_url(page)
-        # Right after a refresh the image can be unreadable or still be the
-        # previous one. Stay pending so the next loop tick tries again.
-        if not decoded or decoded == self.url:
+        qr_code = self.qr_code
+        self.decode_attempts += 1
+        decoded = decode_qr_url(page, qr_code)
+        # evaluate() dispatches response events while it waits, so the QR may
+        # have been refreshed meanwhile. The next loop tick reads the new one.
+        if self.qr_code != qr_code:
             return
-        self.pending_decode = False
-        self.url = decoded
-        log(f"QR URL: {decoded}")
-        log("Open this URL on your phone to launch Toss without scanning the QR.")
+        if decoded:
+            self.pending_decode = False
+            self.url = decoded
+            log(f"QR URL: {decoded}")
+            log("Open this URL on your phone to launch Toss without scanning the QR.")
+            return
+        if self.decode_attempts >= LINK_READ_MAX_ATTEMPTS or time.monotonic() >= self.decode_deadline:
+            self.pending_decode = False
+            log(f"Could not read the login link from the current QR. {self.link_unreadable_help()}")
+
+    def link_unreadable_help(self) -> str:
+        if self.qr_saved:
+            return f"Scan the QR image at {self.qr_output} with your phone instead."
+        if not self.headless:
+            return "Scan the QR in the browser window with your phone instead."
+        return (
+            "Press Ctrl+C and run `tossctl auth login --link` again. If it keeps failing, "
+            "use `tossctl auth login --phone`, or add `--qr-output <path>` and scan the saved QR image."
+        )
 
 
 def command_login(args: argparse.Namespace) -> int:
@@ -336,7 +374,7 @@ def command_login(args: argparse.Namespace) -> int:
         qr_output_path = Path(args.qr_output).expanduser().resolve()
         qr_output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    qr_state = QRState(qr_output_path)
+    qr_state = QRState(qr_output_path, headless=args.headless)
 
     phone_inputs = None
     if args.phone:
@@ -476,6 +514,11 @@ def command_login(args: argparse.Namespace) -> int:
                 timeout_message = (
                     f"Timed out after {args.timeout_seconds} seconds. "
                     "The Toss app approval was not completed — approve the notification on your phone."
+                )
+            elif not initial_auth_notified and qr_state.qr_code is not None and qr_state.url is None:
+                timeout_message = (
+                    f"Timed out after {args.timeout_seconds} seconds without a readable login link. "
+                    "Run `tossctl auth login --link` again, or use `tossctl auth login --phone`."
                 )
             elif not initial_auth_notified:
                 timeout_message = (
