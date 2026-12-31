@@ -141,9 +141,9 @@ tools/api_change_analysis.sh          # 미분석 변경마다 분석 파일과 
 
 ### Probe 목록
 
-런타임 목록인 `internal/monitor.Probes()` 가 단일 진실 소스입니다. 89개는
+런타임 목록인 `internal/monitor.Probes()` 가 단일 진실 소스입니다. 92개는
 `internal/ops` 레지스트리의 오퍼레이션 옆 `ProbeSpec` 또는 공용 probe에서 파생되고,
-카탈로그 오퍼레이션이 없는 CLI 전용 6개만 `internal/monitor/probes.go` 에 직접 선언됩니다.
+카탈로그 오퍼레이션이 없는 CLI 전용 3개만 `internal/monitor/probes.go` 에 직접 선언됩니다.
 
 | 보호 영역 | Probe (개수) |
 | --- | --- |

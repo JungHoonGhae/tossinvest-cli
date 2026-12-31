@@ -121,10 +121,7 @@ var cliOnlyByDesign = map[string]string{
 	"OpenAPIKeyTerms":         "키 발급 절차의 한 단계다. 약관 동의는 사람이 한다.",
 	"OpenAPIClientInfo":       "키 발급·점검 절차의 한 단계다.",
 
-	"GetQuotes":           "`quote` 가 부르는 GetQuote 가 종목 하나짜리 GetQuotes 다.",
-	"GetStockNews":        "`quote news` 는 CLI 에 먼저 들어왔다. MCP 추가는 별도 작업이다.",
-	"GetStockFilings":     "`quote filings` 는 CLI 에 먼저 들어왔다. MCP 추가는 별도 작업이다.",
-	"GetStockTargetPrice": "`quote target-price` 는 CLI 에 먼저 들어왔다. MCP 추가는 별도 작업이다.",
+	"GetQuotes": "`quote` 가 부르는 GetQuote 가 종목 하나짜리 GetQuotes 다.",
 
 	"GetExchangeRates":                  "`exchange_rate` 가 통화쌍 하나의 공식 환율을 준다.",
 	"ListCompletedOrders":               "`completed_orders` 가 기간·페이지를 받는 메서드로 같은 주문을 준다.",
@@ -229,7 +226,7 @@ func TestDescriptionsNameThingsThatExist(t *testing.T) {
 		}
 	}
 	for _, op := range operations {
-		texts := []string{op.Summary}
+		texts := []string{op.Summary, op.Notes}
 		for _, p := range op.Params {
 			texts = append(texts, p.Desc)
 		}

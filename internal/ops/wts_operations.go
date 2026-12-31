@@ -675,7 +675,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "profit_overview", Method: "POST", Path: "wts:profit/overview", Backend: "wts",
-			Category: "portfolio", Summary: "Cumulative realized profit across every category — trading gains, dividends, share-lending, maturity, deposit interest — each in KRW and USD. A cumulative view distinct from account summary (current valuation).",
+			Category: "portfolio", Summary: "Cumulative realized profit by category (trading, dividends, share-lending, maturity, deposit interest) in KRW and USD.",
+			Notes: "A cumulative view distinct from account summary (current valuation).",
 			Probe: &ProbeSpec{Name: "profit-overview", Method: "POST",
 				URL:  probeCert + "/api/v1/profit/overview",
 				Body: `{}`,
@@ -691,7 +692,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "portfolio_performance", Method: "GET", Path: "wts:portfolio/performance", Backend: "wts", Domain: "securities",
-			Category: "portfolio", Summary: "One-month daily portfolio valuation trend: principal, evaluated amount, return, range high/low, and realtime point. Omit account for the all-account aggregate. WTS-only; no web UI.",
+			Category: "portfolio", Summary: "One-month daily portfolio valuation trend for one account or all.",
+			Notes:  "Returns principal, evaluated amount, return, range high/low, and a realtime point. Omit account for the all-account aggregate. WTS-only; no web UI.",
 			Params: []Param{{Name: "account", Type: "string", Desc: "specific Securities account key; omit for all accounts"}},
 			Probe: &ProbeSpec{Name: "asset-performance-all", Method: "GET",
 				URL: probeCert + "/api/v1/asset-snapshot/all-accounts/chart/ONE_MONTH/DAY",
@@ -718,7 +720,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "portfolio_snapshots", Method: "GET", Path: "wts:portfolio/snapshots", Backend: "wts", Domain: "securities",
-			Category: "portfolio", Summary: "Cursor page of dated portfolio valuations with principal, evaluated amount, profit/loss, return, and completeness. Omit account for all accounts. WTS-only; no web UI.",
+			Category: "portfolio", Summary: "Cursor page of dated portfolio valuations for one account or all.",
+			Notes: "Rows carry principal, evaluated amount, profit/loss, return, and completeness. Omit account for all accounts. WTS-only; no web UI.",
 			Params: []Param{
 				{Name: "account", Type: "string", Desc: "specific Securities account key; omit for all accounts"},
 				{Name: "cursor", Type: "string", Desc: "cursor from the previous next_cursor"},
@@ -900,7 +903,8 @@ func wtsOperations() []Operation {
 		{
 			ID: "market_issues", Method: "GET", Path: "wts:lens/issues", Backend: "wts",
 			Category: "market",
-			Summary:  "Ranked market topics, rank movement (UP/DOWN), article counts and articles. Unlike market_news headlines or news_briefing AI groups, this returns topic rankings. No parameters.",
+			Summary:  "Ranked market topics with rank movement, article counts and articles.",
+			Notes:    "Rank movement is UP/DOWN. Unlike market_news headlines or news_briefing AI groups, this returns topic rankings. No parameters.",
 			Probe: &ProbeSpec{Name: "market-issues", Method: "GET",
 				URL: probeInfo + "/api/v1/lens/issues",
 				Check: func(status int, body []byte) error {
@@ -935,7 +939,8 @@ func wtsOperations() []Operation {
 			// 다른 기능이므로 id 를 나눈다.
 			ID: "market_events", Method: "POST", Path: "wts:calendar/monthly/{month}", Backend: "wts",
 			Category: "market",
-			Summary:  "One month of market events: economic releases (forecast, actual, prior), KR/US earnings with symbol and call time, holidays. month is YYYY-MM (default: current). Weekly AI summary only for the present month.",
+			Summary:  "One month of market events: economic releases, KR/US earnings, holidays.",
+			Notes:    "Economic releases carry forecast, actual, prior; earnings carry symbol and call time. month is YYYY-MM (default: current). Weekly AI summary only for the present month.",
 			Params: []Param{
 				{Name: "month", Type: "string", Desc: "YYYY-MM; empty = current month"},
 			},
@@ -1032,7 +1037,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "market_halt", Method: "GET", Path: "wts:dashboard/wts/overview/indicator", Backend: "wts",
-			Category: "market", Summary: "Whether a circuit breaker (서킷브레이커) or sidecar (사이드카) is currently firing on KOSPI/KOSDAQ. Returns all four switches with an activated flag, so a normal market is distinguishable from a failed call.",
+			Category: "market", Summary: "Whether a circuit breaker (서킷브레이커) or sidecar (사이드카) is firing on KOSPI/KOSDAQ now.",
+			Notes: "Returns all four switches with an activated flag, so a normal market is distinguishable from a failed call.",
 			Probe: &ProbeSpec{Name: "market-halt", Method: "GET",
 				URL: probeCert + "/api/v4/dashboard/wts/overview/indicator",
 				Check: func(status int, body []byte) error {
@@ -1071,7 +1077,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "profit_period", Method: "POST", Path: "wts:profit/type/overview", Backend: "wts",
-			Category: "portfolio", Summary: "Realized profit for ONE category over a date range — earned amount, return rate, and purchase basis in KRW and USD. Omit from/to for the whole history. The period-scoped counterpart to profit_overview (all-time, every category).",
+			Category: "portfolio", Summary: "Realized profit for ONE category over a date range, in KRW and USD. profit_overview has every category, all-time.",
+			Notes: "Returns the earned amount, return rate, and purchase basis. Omit from/to for the whole history.",
 			Params: []Param{
 				{Name: "type", Type: "string", Desc: "category: sales | dividend | lending | account-interest (default sales)"},
 				{Name: "from", Type: "string", Desc: "start date YYYY-MM-DD; omit for all time (must be paired with to)"},
@@ -1097,7 +1104,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "profit_daily", Method: "POST", Path: "wts:profit/wts/daily/market", Backend: "wts",
-			Category: "portfolio", Summary: "Per-stock realized profit day by day — symbol, quantity, P/L, return rate, sell/buy amounts, all pages combined. currency selects the RATE BASIS (KRW folds in FX, USD does not), not a filter.",
+			Category: "portfolio", Summary: "Per-stock realized profit day by day, all pages combined.",
+			Notes: "Rows carry symbol, quantity, P/L, return rate, and sell/buy amounts. currency selects the RATE BASIS (KRW folds in FX, USD does not), not a filter.",
 			Params: []Param{
 				{Name: "from", Type: "string", Desc: "start date YYYY-MM-DD; omit for all time (must be paired with to)"},
 				{Name: "to", Type: "string", Desc: "end date YYYY-MM-DD, not in the future; omit for all time"},
@@ -1164,7 +1172,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "quote_crypto", Method: "GET", Path: "wts:quote/crypto", Backend: "wts",
-			Category: "market", Summary: "KRW crypto prices (BTC/ETH/SOL/XRP) — OHLC, 52-week range, and the premium gap against the global market at the current USD/KRW rate. A volume-weighted average across aggregated exchanges, not one venue.",
+			Category: "market", Summary: "KRW crypto prices (BTC/ETH/SOL/XRP): OHLC, 52-week range, premium over the global market.",
+			Notes:  "The premium is the gap against the global market at the current USD/KRW rate. Prices are a volume-weighted average across aggregated exchanges, not one venue.",
 			Params: []Param{{Name: "symbols", Type: "string", Required: true, Desc: `comma-separated, e.g. "BTC,ETH" (full codes like VWAP.KRW-BTC also work)`}},
 			Probe: &ProbeSpec{Name: "quote-crypto", Method: "GET",
 				URL: probeInfo + "/api/v1/crypto-prices?productCodes=VWAP.KRW-BTC",
@@ -1219,7 +1228,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "account_receivable", Method: "GET", Path: "wts:account/receivable", Backend: "wts",
-			Category: "account", Summary: "Receivable (미수금) and forced-liquidation warning state for one currency: amount owed, payment deadline, liquidation time, and any trading-suspension window. All timestamps are null on a healthy account.",
+			Category: "account", Summary: "Receivable (미수금) and forced-liquidation warning for one currency: amount owed, deadline, liquidation time.",
+			Notes:  "Also returns any trading-suspension window. All timestamps are null on a healthy account.",
 			Params: []Param{{Name: "currency", Type: "string", Desc: `"KRW" (default) or "USD"`}},
 			Probe: &ProbeSpec{Name: "account-receivable", Method: "GET",
 				URL: probeCert + "/api/v1/margin/cert/notice/receivable?currency=KRW",
@@ -1343,7 +1353,8 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "tax_ria", Method: "GET", Path: "wts:tax/ria", Backend: "wts",
-			Category: "account", Summary: "RIA (해외주식 양도세 절세 계좌) report: estimated capital-gains tax before/after the deduction, quarterly components, sell limit, remaining saving. Complements tax_overseas. Mobile-app-only.",
+			Category: "account", Summary: "RIA (해외주식 양도세 절세 계좌) report: estimated capital-gains tax before/after the deduction, remaining saving.",
+			Notes: "Also has quarterly components and the sell limit. Complements tax_overseas. Mobile-app-only.",
 			Probe: &ProbeSpec{Name: "ria-report", Method: "GET",
 				URL: probeCert + "/api/v1/ria-calculator/report",
 				Check: func(status int, body []byte) error {
@@ -1498,7 +1509,8 @@ func wtsOperations() []Operation {
 		{
 			ID: "trading_settings", Method: "GET", Path: "wts:account/trading-settings", Backend: "wts", Domain: "securities",
 			Category:  "settings",
-			Summary:   "Read-only Securities trading preferences: account-specific simple trade plus user-wide KRX/NXT execution venue, ATS notifications, and option real-time tick subscription flags. WTS-only; not general Toss Banking.",
+			Summary:   "Read-only trading preferences: simple trade, KRX/NXT venue, ATS notifications, option real-time ticks.",
+			Notes:     "Simple trade is account-specific; the KRX/NXT execution venue, ATS notifications, and option real-time tick subscription are user-wide. WTS-only; not general Toss Banking.",
 			Params:    []Param{{Name: "account", Type: "string", Desc: "Securities account key; primary account when omitted"}},
 			ProbeRefs: []string{"account-list"},
 			Probe: &ProbeSpec{Name: "trading-exchange-choice", Method: "GET",

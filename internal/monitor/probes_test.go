@@ -385,16 +385,29 @@ func TestDiscoveryProbeChecksRejectBrokenSchemas(t *testing.T) {
 func TestStockListProbesRejectEmptyOrChangedPages(t *testing.T) {
 	t.Parallel()
 	valid := `{"result":{"pagingParam":{"number":2},"lastPage":false,"body":[{"id":"d","title":"t","createdAt":"2026-01-02T00:00:00"}]}}`
-	if err := stockListCheck(200, []byte(valid)); err != nil {
-		t.Fatal(err)
+	var checks []func(int, []byte) error
+	for _, probe := range Probes() {
+		if probe.Name == "quote-stock-news" || probe.Name == "quote-stock-filings" {
+			checks = append(checks, probe.Check)
+		}
+	}
+	if len(checks) != 2 {
+		t.Fatalf("found %d stock list probes", len(checks))
+	}
+	for _, check := range checks {
+		if err := check(200, []byte(valid)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, body := range []string{
 		strings.Replace(valid, `"title":"t",`, "", 1),
 		strings.Replace(valid, `"lastPage":false,`, "", 1),
 		`{"result":{"pagingParam":{"number":2},"lastPage":true,"body":[]}}`,
 	} {
-		if stockListCheck(200, []byte(body)) == nil {
-			t.Errorf("accepted %s", body)
+		for _, check := range checks {
+			if check(200, []byte(body)) == nil {
+				t.Errorf("accepted %s", body)
+			}
 		}
 	}
 }

@@ -142,6 +142,7 @@ and realized amounts are private.
 | A grouped, fee-aware portfolio | `portfolio_folders`, `portfolio_performance`, `portfolio_snapshot`, `portfolio_snapshots` |
 | Realized profit / dividends / tax | `profit_overview`, `profit_period`, `profit_daily`, `dividends`, `tax_overseas` |
 | A price / quote / order book | `quote`, `prices`, `stocks`, `quote_*`, `orderbook`, `trades` |
+| News, filings (공시), or target price (목표가) of one Korean stock | `quote_news`, `quote_filings`, `quote_target_price` |
 | A chart | `quote_chart` (intraday), `candles` (daily, paged), `market_indicator_candles` (index, bond yield) |
 | Market structure (sectors, themes, rankings) | `sectors`, `sector_*`, `theme_rankings`, `stock_ranking`, `market_rankings`, `investor_rankings` |
 | Market open / holidays | `market_trading_hours`, `market_calendar` |

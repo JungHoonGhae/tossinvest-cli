@@ -2,7 +2,7 @@
 
 # tossctl operations
 
-134 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
+137 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
 
 Columns: **backend** = credential channel (`wts` web session · `official` Open API · `auto` either · `none` local); **write** = mutates state (preview-then-confirm, gated); **required** = params you must pass.
 
@@ -15,7 +15,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `account_detail` | wts |  |  | Account identity, withdrawal capacity and credit-trading status (read-only half of 계좌관리): number, name, status, dates; withdrawable cash by settlement day (D+0/1/2) with caps and usage; 미수거래 per market. Full account number and holder name are returned — do not echo them into shared output. |
 | `account_interest` | wts |  |  | Deposit-interest (예탁금 이용료) payments for a year: date, pre-tax, tax, net, accrual period, estimate flag. profit_period type=account-interest is the period total. |
 | `account_overview` | wts |  |  | All-account asset rollup, including minor accounts and pending-order counts. Account numbers are masked unless full=true. |
-| `account_receivable` | wts |  |  | Receivable (미수금) and forced-liquidation warning state for one currency: amount owed, payment deadline, liquidation time, and any trading-suspension window. All timestamps are null on a healthy account. |
+| `account_receivable` | wts |  |  | Receivable (미수금) and forced-liquidation warning for one currency: amount owed, deadline, liquidation time. |
 | `account_summary` | wts |  |  | Account summary (balance, holdings valuation, P&L). |
 | `accounts` | official |  |  | List brokerage accounts. |
 | `buying_power` | official |  | currency | Cash buying power for a currency. |
@@ -25,7 +25,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `positions` | wts |  |  | Current holdings with valuation and unrealized P&L (works without an official key). |
 | `prime_status` | wts |  |  | Toss Prime subscription status and this month's fee/interest benefits. |
 | `securities_transfer_accounts` | wts |  |  | Own and recent destination accounts from the Securities stock-transfer flow. Read-only; account numbers are masked unless full=true. WTS-only; not general Toss Banking. |
-| `tax_ria` | wts |  |  | RIA (해외주식 양도세 절세 계좌) report: estimated capital-gains tax before/after the deduction, quarterly components, sell limit, remaining saving. Complements tax_overseas. Mobile-app-only. |
+| `tax_ria` | wts |  |  | RIA (해외주식 양도세 절세 계좌) report: estimated capital-gains tax before/after the deduction, remaining saving. |
 | `transaction_ledger` | official |  |  | One page of the KR+US transaction ledger, unsettled first; from/to are settlement dates. Unsigned decimal amounts; type and is_cancellation give direction. Pages can be empty: follow has_next. |
 | `transactions` | wts |  |  | Detailed transaction list (deposits/withdrawals/trades) aggregated across pages over a date range. |
 | `transactions_overview` | wts |  | market | Transaction history overview (deposits/withdrawals/trades summary). |
@@ -74,14 +74,14 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `investor_rankings` | wts |  |  | Top net-buy stocks by investor type, with names and quotes. investor_trading_rankings adds net-sell. |
 | `investor_trading_rankings` | official |  |  | KR net-buy and net-sell leaders per investor type, latest business day. Amounts are positive KRW; no names or quotes. |
 | `market_anomalies` | wts |  |  | Indices Toss flagged as moving unusually, each with its AI signal title, keyword and z-score (how far the move sits from that index's own recent distribution). |
-| `market_calendar` | official |  | country | KR/US previous/today/next business-day sessions and holiday flag. KR after_market is the KRX/NXT union (absent only if both close); its single_price_auction_end is NXT-based and omitted if NXT closes. KR pre/post closing-price sessions excluded; US includes day_market. |
-| `market_events` | wts |  |  | One month of market events: economic releases (forecast, actual, prior), KR/US earnings with symbol and call time, holidays. month is YYYY-MM (default: current). Weekly AI summary only for the present month. |
-| `market_halt` | wts |  |  | Whether a circuit breaker (서킷브레이커) or sidecar (사이드카) is currently firing on KOSPI/KOSDAQ. Returns all four switches with an activated flag, so a normal market is distinguishable from a failed call. |
+| `market_calendar` | official |  | country | KR/US previous/today/next business-day sessions and holiday flag. |
+| `market_events` | wts |  |  | One month of market events: economic releases, KR/US earnings, holidays. |
+| `market_halt` | wts |  |  | Whether a circuit breaker (서킷브레이커) or sidecar (사이드카) is firing on KOSPI/KOSDAQ now. |
 | `market_indicator_candles` | official |  | symbol | Candles for one market_indicator_prices symbol, newest first. Page with next_before. |
 | `market_indicator_prices` | official |  |  | Latest KOSPI, KOSDAQ, and Korean treasury yield (KR_BOND_*) values. |
 | `market_indices` | wts |  |  | Major market indices (KOSPI/KOSDAQ/NASDAQ/S&P500/VIX etc). |
 | `market_investor_trading` | official |  | symbol | Market-wide investor trading for an index (KOSPI/KOSDAQ) over time — individual, foreigner, institution, other. For a single stock's supply use stock_supply instead. |
-| `market_issues` | wts |  |  | Ranked market topics, rank movement (UP/DOWN), article counts and articles. Unlike market_news headlines or news_briefing AI groups, this returns topic rankings. No parameters. |
+| `market_issues` | wts |  |  | Ranked market topics with rank movement, article counts and articles. |
 | `market_key_events` | wts |  |  | Current curated earnings and economic releases, including estimates and actual/forecast/historical values. |
 | `market_news` | wts |  |  | Market news and related-stock moves. Scopes: all (no stock linkage), watchlist, holdings, soaring, recommended, latest. Maximum 50 items; no pagination or keyword search. |
 | `market_news_briefing` | wts |  | market | Latest non-personalized AI briefing for the Korean or US market. |
@@ -96,11 +96,14 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `prices` | official |  | symbols | Latest prices for one or more symbols. |
 | `quote` | auto |  | symbol | One stock's quote. Web-session answers add change, volume, 52-week range, market cap. |
 | `quote_chart` | auto |  | symbol | One stock's intraday candles (1m to 60m), oldest first. For daily bars or paging use candles. |
-| `quote_crypto` | wts |  | symbols | KRW crypto prices (BTC/ETH/SOL/XRP) — OHLC, 52-week range, and the premium gap against the global market at the current USD/KRW rate. A volume-weighted average across aggregated exchanges, not one venue. |
+| `quote_crypto` | wts |  | symbols | KRW crypto prices (BTC/ETH/SOL/XRP): OHLC, 52-week range, premium over the global market. |
+| `quote_filings` | wts |  | symbol | One Korean stock's regulatory filings (DART, KIND) with links, newest first. |
+| `quote_news` | wts |  | symbol | One Korean stock's news headlines, newest first, with links. No article text. |
 | `quote_option_chain` | wts |  | symbol, expiry | Call/put option chain for one expiration: every strike with the contract identifiers and open interest on each side. Carries no prices. Get valid expiry values from quote_option_expiries. |
 | `quote_option_expiries` | wts |  | symbol | Listed expiration dates for a US underlying's options, with each one's liquidation time. Pick one and pass it to quote_option_chain. |
 | `quote_reasoning` | wts |  | symbol | Toss's AI explanation of why a stock moved today, plus the stocks it cites as connected. Narrative, unlike quote_signals which is short signal cards. |
 | `quote_signals` | wts |  | symbol | Per-stock signal cards (호재/악재 labels with a one-line reason), for one symbol. The market-wide personalized signal feed is a separate operation. |
+| `quote_target_price` | wts |  | symbol | Analysts' target price for one Korean stock: mean, high, low. Brokerage opinions, not advice. |
 | `screener_filter_ranges` | wts |  | filter_ids | Min/max span and base date for screener filters so thresholds come from the live universe. Filter ids from screener_presets. |
 | `screener_presets` | wts |  |  | Screener presets (value/dividend/growth condition searches). |
 | `search_stocks` | wts |  | query | Unified search over Toss's catalog by name or ticker, returning product codes usable by every other operation. |
@@ -112,7 +115,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `sector_rankings` | official |  | type | Top-100 official sectors (depth 0–1) by change rate or trading amount. Rates are decimal ratios; KRW amounts null without data. |
 | `sectors` | wts |  |  | Sector movement (39 top-level sectors, 1d/1mo/1y returns). |
 | `stock_ranking` | wts |  |  | Realtime popularity ranking (most-viewed stocks). |
-| `stock_supply` | official |  | symbol | KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades; cursor pagination. Unavailable fields are omitted, distinct from zero. Short rates are decimal ratios of daily totals including pre/post-market closing-price sessions and after-market. |
+| `stock_supply` | official |  | symbol | KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades. |
 | `stocks` | official |  | symbols | Stock metadata/quotes for one or more symbols. |
 | `theme_rankings` | wts |  |  | Theme movement ranking (top-moving Toss themes today). |
 | `trades` | auto |  | symbol | Recent trades for a symbol. |
@@ -133,7 +136,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `modify_order` | official | yes | order_id | Modify a pending order's quantity/price. Gated; preview unless execute=true. |
 | `order` | official |  | order_id | One Open API-supported order by id. Unsupported types, including pre/post-market closing-price orders, are absent as in the list. |
 | `order_funding` | wts |  |  | Whether buying is possible right now and, when blocked, the deposit or exchange amount still required. Reports the gap, unlike account_summary which reports what is already orderable. |
-| `orders` | official |  |  | One page of Open API-supported orders. While has_next, pass next_cursor as cursor. Unsupported types, including pre/post-market closing-price orders, are absent from lists and detail; empty results do not prove no orders exist. |
+| `orders` | official |  |  | One page of Open API-supported orders; an empty result does not prove no orders exist. |
 | `pending_orders` | wts |  |  | Open (unfilled) pending orders (works without an official key). |
 | `place_conditional_order` | official | yes | symbol, quantity, expire_date, first_side, first_trigger | Place a conditional order. Gated; preview unless execute=true. |
 | `place_order` | official | yes | symbol, side | Place a new order (US/KR, limit or US fractional market). Gated; preview unless execute=true. |
@@ -151,12 +154,12 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `hidden_holdings` | wts |  |  | List holdings hidden from a Securities portfolio. Account identifiers are not returned. |
 | `portfolio_briefing` | wts |  |  | One read combines current holdings with their upcoming earnings calls, newest holdings news, and matching pending orders. Partial failures are labeled per section; this is not an atomic account snapshot. |
 | `portfolio_folders` | wts |  |  | Grouped Securities holdings with default and user-defined folders, fees, and after-fee returns for one account. Session-bound folder and item keys are not returned. |
-| `portfolio_performance` | wts |  |  | One-month daily portfolio valuation trend: principal, evaluated amount, return, range high/low, and realtime point. Omit account for the all-account aggregate. WTS-only; no web UI. |
+| `portfolio_performance` | wts |  |  | One-month daily portfolio valuation trend for one account or all. |
 | `portfolio_snapshot` | wts |  | date | Complete dated valuation by market (KR stocks, US stocks, US options, bonds) and holding. Omit account for all accounts. WTS-only; no web UI. |
-| `portfolio_snapshots` | wts |  |  | Cursor page of dated portfolio valuations with principal, evaluated amount, profit/loss, return, and completeness. Omit account for all accounts. WTS-only; no web UI. |
-| `profit_daily` | wts |  |  | Per-stock realized profit day by day — symbol, quantity, P/L, return rate, sell/buy amounts, all pages combined. currency selects the RATE BASIS (KRW folds in FX, USD does not), not a filter. |
-| `profit_overview` | wts |  |  | Cumulative realized profit across every category — trading gains, dividends, share-lending, maturity, deposit interest — each in KRW and USD. A cumulative view distinct from account summary (current valuation). |
-| `profit_period` | wts |  |  | Realized profit for ONE category over a date range — earned amount, return rate, and purchase basis in KRW and USD. Omit from/to for the whole history. The period-scoped counterpart to profit_overview (all-time, every category). |
+| `portfolio_snapshots` | wts |  |  | Cursor page of dated portfolio valuations for one account or all. |
+| `profit_daily` | wts |  |  | Per-stock realized profit day by day, all pages combined. |
+| `profit_overview` | wts |  |  | Cumulative realized profit by category (trading, dividends, share-lending, maturity, deposit interest) in KRW and USD. |
+| `profit_period` | wts |  |  | Realized profit for ONE category over a date range, in KRW and USD. profit_overview has every category, all-time. |
 | `tax_overseas` | wts |  |  | Overseas-stock transfer income (해외주식 양도소득) for a tax year — tax summary (rate, deduction, tax due) plus per-stock profit/loss. For capital-gains tax filing (KRW). |
 | `watchlist_news` | wts |  | folder_id | Recommended news for one existing watchlist folder, with related stock moves. One server-limited page. |
 
@@ -175,7 +178,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `notification_status` | wts |  |  | Inbox and selected AI/FOMC notification states summarized from the generic settings list, plus reasoning agreement and a deprecated global news-count field. Read-only. |
 | `openapi_ip_list` | wts |  |  | List IP addresses allowed to call the official Open API. Requires a WTS web session; returns no API key or secret. |
 | `openapi_ip_replace_current` | wts | yes |  | Replace the official Open API allowlist with this machine's current public IP. Preview by default; execution requires execute=true and the preview confirm_token. Verifies every mutation and reconciles the previous allowlist on failure. |
-| `trading_settings` | wts |  |  | Read-only Securities trading preferences: account-specific simple trade plus user-wide KRX/NXT execution venue, ATS notifications, and option real-time tick subscription flags. WTS-only; not general Toss Banking. |
+| `trading_settings` | wts |  |  | Read-only trading preferences: simple trade, KRX/NXT venue, ATS notifications, option real-time ticks. |
 
 ## system
 
