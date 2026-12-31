@@ -1,12 +1,8 @@
 package client
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
-	"strings"
-	"unicode"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 )
@@ -21,62 +17,10 @@ type StatusError struct {
 
 func (e *StatusError) Error() string {
 	text := fmt.Sprintf("unexpected status %d for %s", e.StatusCode, e.Endpoint)
-	if reason := ServerErrorSummary(e.Body); reason != "" {
+	if reason := privacy.ServerError(e.Body); reason != "" {
 		text += " (" + reason + ")"
 	}
 	return text
-}
-
-const maxServerMessageRunes = 120
-
-var (
-	serverErrorCode = regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}$`)
-	longDigits      = regexp.MustCompile(`\d{7,}`)
-)
-
-// ServerErrorSummary picks only the error code and a short message out of an
-// error body. The body itself may hold account data, so anything outside those
-// two fields is dropped and identifier-like text in the message is masked.
-func ServerErrorSummary(body string) string {
-	var fields map[string]any
-	if json.Unmarshal([]byte(body), &fields) != nil {
-		return ""
-	}
-	message, _ := fields["message"].(string)
-	switch nested := fields["error"].(type) {
-	case map[string]any:
-		fields = nested
-		message, _ = nested["message"].(string)
-	case string:
-		if message == "" {
-			message = nested
-		}
-	}
-
-	code, _ := fields["code"].(string)
-	if !serverErrorCode.MatchString(code) || longDigits.MatchString(code) {
-		code = ""
-	}
-	message = shortServerMessage(message)
-	if code != "" && message != "" {
-		return code + ": " + message
-	}
-	return code + message
-}
-
-func shortServerMessage(message string) string {
-	message = strings.TrimSpace(message)
-	if strings.HasPrefix(message, "{") || strings.HasPrefix(message, "[{") || strings.HasPrefix(message, "<") {
-		return "" // an embedded payload, not a sentence
-	}
-	message = privacy.Text(message)
-	message = strings.Join(strings.FieldsFunc(message, func(r rune) bool {
-		return unicode.IsSpace(r) || !unicode.IsPrint(r)
-	}), " ")
-	if runes := []rune(message); len(runes) > maxServerMessageRunes {
-		message = string(runes[:maxServerMessageRunes]) + "…"
-	}
-	return message
 }
 
 // AuthError intentionally does not carry the response body: 401/403 bodies

@@ -39,7 +39,7 @@ func parsedCommand(t *testing.T, args ...string) *cobra.Command {
 	return cmd
 }
 
-// failures has one example per published code.
+// failures has at least one example per published code.
 var failures = []struct {
 	err       error
 	code      telemetry.Error
@@ -56,6 +56,7 @@ var failures = []struct {
 	{hybrid.ErrOfficialAccessRequired, telemetry.ErrOfficialRequired, 0, false, telemetry.ErrOfficialRequired},
 	{official.ErrIPNotAllowed, telemetry.ErrIPNotAllowed, 0, false, telemetry.ErrIPNotAllowed},
 	{official.ErrAccountAmbiguous, telemetry.ErrAccountAmbiguous, 0, false, telemetry.ErrAccountAmbiguous},
+	{fmt.Errorf("the request was not sent: %w", official.ErrAccountChanged), telemetry.ErrAccountAmbiguous, 0, false, telemetry.ErrAccountAmbiguous},
 	{official.ErrRateLimited, telemetry.ErrRateLimited, 429, true, telemetry.ErrRateLimited},
 	{&official.APIError{Code: 404}, telemetry.ErrClientStatus, 404, false, telemetry.ErrClientStatus},
 	{&tossclient.StatusError{StatusCode: 503}, telemetry.ErrServerStatus, 503, true, telemetry.ErrOrderUnconfirmed},
@@ -121,6 +122,15 @@ func TestDescribeFailureByCommand(t *testing.T) {
 		got := describeFailure(parsedCommand(t, tc.args...), tc.err, true)
 		if got.Retryable != tc.retryable || !strings.Contains(got.Next, tc.next) {
 			t.Errorf("%v: got %+v", tc.args, got)
+		}
+	}
+	// Refused before anything was sent: the way on is a new preview, not the order history.
+	changed := userFacingTradingError(config.Paths{}, fmt.Errorf("the request was not sent: %w", official.ErrAccountChanged))
+	for _, args := range [][]string{{"order", "place", "--symbol", "AAPL", "--side", "buy"}, {"order", "conditional", "cancel", "1"}, {"ops", "call", "place_order"}} {
+		got := describeFailure(parsedCommand(t, args...), changed, true)
+		if got.Code != telemetry.ErrAccountAmbiguous || got.Retryable || strings.Contains(got.Next, "orders list") ||
+			!strings.Contains(got.Next, "account") || !strings.Contains(got.Next, "new preview") {
+			t.Errorf("%v: got %+v", args, got)
 		}
 	}
 	// Nothing ran, whatever the command could have done.

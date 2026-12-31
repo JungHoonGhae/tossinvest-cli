@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/featuregate"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
@@ -155,6 +154,9 @@ func nextStep(cmd *cobra.Command, err error, code telemetry.Error) string {
 	case telemetry.ErrIPNotAllowed:
 		return "Preview `tossctl openapi ip replace-current` and apply it only if the user approves."
 	case telemetry.ErrAccountAmbiguous:
+		if errors.Is(failureCause(err), official.ErrAccountChanged) {
+			return "Nothing was sent. Ask the user to check which account to use, restart the running tossctl process, and start again from a new preview."
+		}
 		return "Ask the user which account to use and set `openapi.account_seq` in config.json."
 	case telemetry.ErrTradingGate:
 		return "Nothing was sent. Run the matching preview and let the user decide; do not change trading settings or guess the confirm token."
@@ -173,11 +175,6 @@ func nextStep(cmd *cobra.Command, err error, code telemetry.Error) string {
 // errorMessage is the text a person would have seen, with identifiers masked.
 func errorMessage(err error) string {
 	message := err.Error()
-	// The official client keeps the whole response body in its error.
-	var apiErr *official.APIError
-	if errors.As(failureCause(err), &apiErr) && apiErr.Body != "" {
-		message = strings.ReplaceAll(message, apiErr.Body, tossclient.ServerErrorSummary(apiErr.Body))
-	}
 	if home, homeErr := os.UserHomeDir(); homeErr == nil && len(home) > 1 {
 		message = strings.ReplaceAll(message, home, "~")
 	}
