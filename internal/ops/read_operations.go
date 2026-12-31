@@ -6,6 +6,7 @@ import (
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
 	"strings"
 )
 
@@ -117,7 +118,7 @@ func readOperations() []Operation {
 				if err != nil {
 					return nil, err
 				}
-				return d.Client.Holdings(ctx, symbol)
+				return d.Client.Holdings(ctx, orderintent.OfficialSymbol(symbol))
 			},
 		},
 		{
@@ -264,7 +265,7 @@ func readOperations() []Operation {
 				if err != nil {
 					return nil, err
 				}
-				return d.Client.Prices(ctx, symbols)
+				return d.Client.Prices(ctx, orderintent.OfficialSymbols(symbols))
 			},
 		},
 		{
@@ -276,13 +277,13 @@ func readOperations() []Operation {
 				if err != nil {
 					return nil, err
 				}
-				return d.Client.Stocks(ctx, symbols)
+				return d.Client.Stocks(ctx, orderintent.OfficialSymbols(symbols))
 			},
 		},
 		{
 			ID: "quote", Method: "GET", Path: "/api/v1/prices", Backend: "auto",
 			Category: "market", Summary: "One stock's quote. Web-session answers add change, volume, 52-week range, market cap.",
-			Params: []Param{{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, or a Korean name; not a product code"}},
+			Params: []Param{{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, a product code such as A005930, or a Korean name"}},
 			Probe: &ProbeSpec{Name: "quote-product-prices", Method: "GET",
 				URL: probeInfo + "/api/v1/product/stock-prices?meta=true&productCodes=A005930",
 				Check: func(status int, body []byte) error {
@@ -324,7 +325,7 @@ func readOperations() []Operation {
 			ID: "quote_chart", Method: "GET", Path: "/api/v1/candles", Backend: "auto",
 			Category: "market", Summary: "One stock's intraday candles (1m to 60m), oldest first. For daily bars or paging use candles.",
 			Params: []Param{
-				{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, or a Korean name; not a product code"},
+				{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, a product code such as A005930, or a Korean name"},
 				{Name: "interval", Type: "string", Desc: "1m, 3m (default), 5m, 10m, 15m, 30m, or 60m"},
 				{Name: "count", Type: "integer", Desc: "number of candles (default 30)"},
 			},
@@ -415,7 +416,7 @@ func readOperations() []Operation {
 				if err != nil {
 					return nil, err
 				}
-				return d.Client.Candles(ctx, symbol, interval, count, before, adjusted)
+				return d.Client.Candles(ctx, orderintent.OfficialSymbol(symbol), interval, count, before, adjusted)
 			},
 		},
 		{
@@ -725,7 +726,7 @@ func readOperations() []Operation {
 					return nil, err
 				}
 				until, _ := args["until"].(string)
-				return d.Client.Supply(ctx, symbol, kind, count, until)
+				return d.Client.Supply(ctx, orderintent.OfficialSymbol(symbol), kind, count, until)
 			},
 		},
 		{
