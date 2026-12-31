@@ -323,7 +323,7 @@ func TestRouteSymbolSkipsOfficialForOptionGuid(t *testing.T) {
 	c := &Client{off: &official.Client{}, pol: Policy{Prefer: "auto", Fallback: true}, stderr: io.Discard}
 
 	got, err := routeSymbol(c, "OPT_AAPL260805C00230000_20260722",
-		func() (string, error) { officialCalled = true; return "official", nil },
+		func(string) (string, error) { officialCalled = true; return "official", nil },
 		func() (string, error) { wtsCalled = true; return "wts", nil })
 
 	if err != nil {
@@ -342,7 +342,7 @@ func TestRouteSymbolUsesOfficialForPlainTicker(t *testing.T) {
 		officialCalled := false
 		c := &Client{off: &official.Client{}, pol: Policy{Prefer: "auto", Fallback: true}, stderr: io.Discard}
 		got, err := routeSymbol(c, sym,
-			func() (string, error) { officialCalled = true; return "official", nil },
+			func(string) (string, error) { officialCalled = true; return "official", nil },
 			func() (string, error) { return "wts", nil })
 		if err != nil {
 			t.Fatalf("%s: %v", sym, err)
