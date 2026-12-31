@@ -14,6 +14,7 @@ import (
 // is read as "what happens on which day", and repeating 2026-08-05 across four
 // consecutive rows makes that harder, not easier.
 func WriteMarketCalendar(w io.Writer, format Format, c domain.MarketCalendar) error {
+	c = ForTable(format, c)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, c)

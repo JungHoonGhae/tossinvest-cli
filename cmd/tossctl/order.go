@@ -519,7 +519,7 @@ func writeConditionalPreview(w io.Writer, format output.Format, preview trading.
 // writeConditionalResult is the same split for an accepted mutation.
 func writeConditionalResult(w io.Writer, format output.Format, result trading.MutationResult, tableLine string) error {
 	if format == output.FormatTable {
-		_, err := fmt.Fprintln(w, tableLine)
+		_, err := fmt.Fprintln(w, output.ForTable(format, tableLine))
 		return err
 	}
 	return output.WriteMutationResult(w, format, result)

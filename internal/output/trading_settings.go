@@ -9,6 +9,7 @@ import (
 )
 
 func WriteTradingSettings(w io.Writer, format Format, settings domain.TradingSettings) error {
+	settings = ForTable(format, settings)
 	simpleTrade := strconv.FormatBool(settings.SimpleTradeEnabled)
 	atsNotification := strconv.FormatBool(settings.ATSNotificationEnabled)
 	requested := strconv.FormatBool(settings.OptionRealTimeTick.Requested)

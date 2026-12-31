@@ -10,6 +10,7 @@ import (
 
 // WriteAutoTrades renders the account's automated-trading rules.
 func WriteAutoTrades(w io.Writer, format Format, l domain.AutoTradeList) error {
+	l = ForTable(format, l)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, l)

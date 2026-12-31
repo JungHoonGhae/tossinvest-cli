@@ -10,6 +10,7 @@ import (
 
 // WriteNotificationStatus renders canonical preferences plus inbox and AI-agreement state.
 func WriteNotificationStatus(w io.Writer, format Format, status domain.NotificationStatus) error {
+	status = ForTable(format, status)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, status)

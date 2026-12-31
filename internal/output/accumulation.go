@@ -14,6 +14,7 @@ import (
 // JSON/CSV are language-invariant; the table view shows Active/Paused status
 // plainly (the feature IsPaused is inverted for readability).
 func WriteAccumulationPlans(w io.Writer, format Format, p domain.AccumulationPlans) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)

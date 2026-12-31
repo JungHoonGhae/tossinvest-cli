@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
+	"unicode"
 )
 
 type Format string
@@ -25,6 +27,80 @@ func ParseFormat(value string) (Format, error) {
 	default:
 		return "", fmt.Errorf("unsupported output format %q; expected one of: table, json, csv", value)
 	}
+}
+
+// ForTable returns data with every string in it made safe for a terminal, so
+// text from the server cannot send escape sequences, add a line that looks like
+// ours, or reorder what is shown. JSON and CSV keep the original values.
+//
+// Call it before rendering, not on the rendered text: afterwards the colours
+// and line breaks this program adds cannot be told from the server's.
+func ForTable[T any](format Format, data T) T {
+	if format != FormatTable {
+		return data
+	}
+	v := reflect.ValueOf(&data).Elem()
+	v.Set(withoutControlsIn(v))
+	return data
+}
+
+// withoutControlsIn copies v, applying withoutControls to its strings. The
+// caller's data is never modified.
+func withoutControlsIn(v reflect.Value) reflect.Value {
+	out := reflect.New(v.Type()).Elem()
+	out.Set(v)
+	switch v.Kind() {
+	case reflect.String:
+		out.SetString(withoutControls(v.String()))
+	case reflect.Pointer:
+		if !v.IsNil() {
+			out.Set(reflect.New(v.Type().Elem()))
+			out.Elem().Set(withoutControlsIn(v.Elem()))
+		}
+	case reflect.Interface:
+		if !v.IsNil() {
+			out.Set(withoutControlsIn(v.Elem()))
+		}
+	case reflect.Slice:
+		if !v.IsNil() {
+			out.Set(reflect.MakeSlice(v.Type(), v.Len(), v.Len()))
+			for i := range v.Len() {
+				out.Index(i).Set(withoutControlsIn(v.Index(i)))
+			}
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			out.Index(i).Set(withoutControlsIn(v.Index(i)))
+		}
+	case reflect.Map:
+		if !v.IsNil() {
+			out.Set(reflect.MakeMapWithSize(v.Type(), v.Len()))
+			for it := v.MapRange(); it.Next(); {
+				out.SetMapIndex(withoutControlsIn(it.Key()), withoutControlsIn(it.Value()))
+			}
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() {
+				out.Field(i).Set(withoutControlsIn(v.Field(i)))
+			}
+		}
+	}
+	return out
+}
+
+// withoutControls turns control characters and line separators into spaces and
+// drops bidirectional controls, which have no width. Joiners used by emoji stay.
+func withoutControls(text string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r), r == '\u2028', r == '\u2029':
+			return ' '
+		case unicode.Is(unicode.Bidi_Control, r):
+			return -1
+		}
+		return r
+	}, text)
 }
 
 // WriteJSON is writeJSON for callers outside this package. `tossctl ops` is a

@@ -34,6 +34,7 @@ func init() {
 }
 
 func WriteChart(w io.Writer, format Format, chart domain.Chart) error {
+	chart = ForTable(format, chart)
 	switch format {
 	case FormatTable:
 		return writeChartTable(w, chart)

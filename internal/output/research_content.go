@@ -21,6 +21,7 @@ func writeResearchRows(w io.Writer, format Format, header []string, rows [][]str
 	}
 }
 func WriteEarningTranscript(w io.Writer, format Format, data domain.EarningTranscript) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -69,6 +70,7 @@ func WriteEarningTranscript(w io.Writer, format Format, data domain.EarningTrans
 	return writeResearchRows(w, format, []string{"event_id", "paragraph_id", "start_seconds", "end_seconds", "original", "translation", "summary"}, rows)
 }
 func WriteEarningReport(w io.Writer, format Format, data domain.EarningReport) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -100,6 +102,7 @@ func WriteEarningReport(w io.Writer, format Format, data domain.EarningReport) e
 	return writeResearchRows(w, format, []string{"type", "id", "title", "content", "created_at"}, rows)
 }
 func WriteWatchlistNews(w io.Writer, format Format, data domain.WatchlistNews) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}

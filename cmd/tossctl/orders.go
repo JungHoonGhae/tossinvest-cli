@@ -122,7 +122,7 @@ func newOrdersOfficialCmd(opts *rootOptions) *cobra.Command {
 			}
 			// CSV rows cannot carry the cursor, so say on stderr that more follow.
 			if app.format == output.FormatCSV && page.HasNext {
-				fmt.Fprint(cmd.ErrOrStderr(), i18n.Tf("output.ledger.next", page.NextCursor))
+				fmt.Fprint(cmd.ErrOrStderr(), i18n.Tf("output.ledger.next", output.ForTable(output.FormatTable, page.NextCursor)))
 			}
 			return nil
 		},

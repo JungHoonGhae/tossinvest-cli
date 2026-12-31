@@ -26,6 +26,7 @@ func optionalText(value *string) string {
 // WriteEarningCallDetail keeps the complete response in JSON and exposes a
 // stable, loss-aware flat shape to CSV and human-readable table output.
 func WriteEarningCallDetail(w io.Writer, format Format, detail domain.EarningCallDetail) error {
+	detail = ForTable(format, detail)
 	if format == FormatJSON {
 		return writeJSON(w, detail)
 	}

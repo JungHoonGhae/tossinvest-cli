@@ -13,6 +13,7 @@ import (
 )
 
 func WriteTrades(w io.Writer, format Format, list domain.TradeList) error {
+	list = ForTable(format, list)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, list)
@@ -50,6 +51,7 @@ func WriteTrades(w io.Writer, format Format, list domain.TradeList) error {
 }
 
 func WritePriceLimits(w io.Writer, format Format, pl domain.PriceLimits) error {
+	pl = ForTable(format, pl)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, pl)
@@ -80,6 +82,7 @@ func WritePriceLimits(w io.Writer, format Format, pl domain.PriceLimits) error {
 }
 
 func WriteStockWarnings(w io.Writer, format Format, sw domain.StockWarnings) error {
+	sw = ForTable(format, sw)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, sw)
@@ -121,6 +124,7 @@ func WriteStockWarnings(w io.Writer, format Format, sw domain.StockWarnings) err
 }
 
 func WriteTradingHours(w io.Writer, format Format, th domain.TradingHours) error {
+	th = ForTable(format, th)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, th)
@@ -169,6 +173,7 @@ func WriteTradingHours(w io.Writer, format Format, th domain.TradingHours) error
 }
 
 func WriteExchangeRates(w io.Writer, format Format, er domain.ExchangeRates) error {
+	er = ForTable(format, er)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, er)
@@ -195,6 +200,7 @@ func WriteExchangeRates(w io.Writer, format Format, er domain.ExchangeRates) err
 }
 
 func WriteScreenerPresets(w io.Writer, format Format, sp domain.ScreenerPresets) error {
+	sp = ForTable(format, sp)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, sp)
@@ -225,6 +231,7 @@ func WriteScreenerPresets(w io.Writer, format Format, sp domain.ScreenerPresets)
 }
 
 func WriteScreenerResult(w io.Writer, format Format, sr domain.ScreenerResult) error {
+	sr = ForTable(format, sr)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, sr)
@@ -258,6 +265,7 @@ func WriteScreenerResult(w io.Writer, format Format, sr domain.ScreenerResult) e
 }
 
 func WriteAISignals(w io.Writer, format Format, sg domain.AISignals) error {
+	sg = ForTable(format, sg)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, sg)
@@ -292,6 +300,7 @@ func WriteAISignals(w io.Writer, format Format, sg domain.AISignals) error {
 }
 
 func WriteTradingFlows(w io.Writer, format Format, tf domain.TradingFlows) error {
+	tf = ForTable(format, tf)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, tf)
@@ -339,6 +348,7 @@ func signedInt(v float64) string {
 }
 
 func WriteMarketIndices(w io.Writer, format Format, mi domain.MarketIndices) error {
+	mi = ForTable(format, mi)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, mi)
@@ -381,6 +391,7 @@ func WriteMarketIndices(w io.Writer, format Format, mi domain.MarketIndices) err
 
 // WriteIndexQuote renders a single index's detailed quote.
 func WriteIndexQuote(w io.Writer, format Format, q domain.IndexQuote) error {
+	q = ForTable(format, q)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, q)
@@ -422,6 +433,7 @@ func WriteIndexQuote(w io.Writer, format Format, q domain.IndexQuote) error {
 }
 
 func WriteStockRanking(w io.Writer, format Format, sr domain.StockRanking) error {
+	sr = ForTable(format, sr)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, sr)
@@ -466,6 +478,7 @@ func sessionTime(s string) string {
 // printed high-to-low above the spread, bids (매수) below, matching how a
 // Korean orderbook ladder reads top-to-bottom.
 func WriteOrderBook(w io.Writer, format Format, ob domain.OrderBook) error {
+	ob = ForTable(format, ob)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, ob)
@@ -522,6 +535,7 @@ func WriteOrderBook(w io.Writer, format Format, ob domain.OrderBook) error {
 
 // WriteSellableQuantity renders how many shares can be sold now.
 func WriteSellableQuantity(w io.Writer, format Format, sq domain.SellableQuantity) error {
+	sq = ForTable(format, sq)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, sq)
@@ -549,6 +563,7 @@ func WriteSellableQuantity(w io.Writer, format Format, sq domain.SellableQuantit
 
 // WriteCommission renders the commission and tax rate for a symbol.
 func WriteCommission(w io.Writer, format Format, c domain.Commission) error {
+	c = ForTable(format, c)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, c)
@@ -584,6 +599,7 @@ func formatPercent(rate float64) string {
 
 // WriteInvestorRankings renders per-investor-type net-buy rankings.
 func WriteInvestorRankings(w io.Writer, format Format, ir domain.InvestorRankings) error {
+	ir = ForTable(format, ir)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, ir)
@@ -632,6 +648,7 @@ func WriteInvestorRankings(w io.Writer, format Format, ir domain.InvestorRanking
 
 // WriteEarningCalls renders the upcoming earnings-call calendar.
 func WriteEarningCalls(w io.Writer, format Format, ec domain.EarningCalls) error {
+	ec = ForTable(format, ec)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, ec)
@@ -678,6 +695,7 @@ func divAmt(a domain.DividendAmount) string {
 
 // WriteDividends renders an annual dividend report.
 func WriteDividends(w io.Writer, format Format, d domain.Dividends) error {
+	d = ForTable(format, d)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, d)
@@ -724,6 +742,7 @@ func WriteDividends(w io.Writer, format Format, d domain.Dividends) error {
 
 // WriteCommunityRanking renders a community leaderboard. Columns vary by type.
 func WriteCommunityRanking(w io.Writer, format Format, r domain.CommunityRanking) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -806,6 +825,7 @@ func WriteCommunityRanking(w io.Writer, format Format, r domain.CommunityRanking
 // WriteInvestorTradingRankings renders official net-buy and net-sell leaders.
 // Each list keeps its own rank column because the two are ranked independently.
 func WriteInvestorTradingRankings(w io.Writer, format Format, r domain.InvestorTradingRankings) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -865,6 +885,7 @@ func investorTradingCells(items []domain.InvestorTradingRankItem, i int) []strin
 // colours the change rate (KR convention: red up / blue down) only when the
 // colour gate is on; JSON/CSV are byte-identical regardless.
 func WriteThemeRankings(w io.Writer, format Format, r domain.ThemeRankings) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -902,6 +923,7 @@ func WriteThemeRankings(w io.Writer, format Format, r domain.ThemeRankings) erro
 }
 
 func WriteSectors(w io.Writer, format Format, sectors domain.Sectors) error {
+	sectors = ForTable(format, sectors)
 	list := sectors.Items
 	switch format {
 	case FormatJSON:
@@ -950,6 +972,7 @@ func WriteSectors(w io.Writer, format Format, sectors domain.Sectors) error {
 
 // WriteNewsBriefing renders the personalized AI news briefing.
 func WriteNewsBriefing(w io.Writer, format Format, b domain.NewsBriefing) error {
+	b = ForTable(format, b)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, b)
@@ -1007,6 +1030,7 @@ func WriteNewsBriefing(w io.Writer, format Format, b domain.NewsBriefing) error 
 
 // WriteRanking renders the official stock ranking (거래대금/등락률 상위 등).
 func WriteRanking(w io.Writer, format Format, r domain.Ranking) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -1049,6 +1073,7 @@ func WriteRanking(w io.Writer, format Format, r domain.Ranking) error {
 
 // WriteMarketIndicatorPrices renders official market-indicator current prices.
 func WriteMarketIndicatorPrices(w io.Writer, format Format, p domain.MarketIndicatorPrices) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)
@@ -1076,6 +1101,7 @@ func WriteMarketIndicatorPrices(w io.Writer, format Format, p domain.MarketIndic
 
 // WriteMarketIndicatorCandles renders official market-indicator OHLCV candles.
 func WriteMarketIndicatorCandles(w io.Writer, format Format, c domain.MarketIndicatorCandles) error {
+	c = ForTable(format, c)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, c)
@@ -1120,6 +1146,7 @@ func WriteMarketIndicatorCandles(w io.Writer, format Format, c domain.MarketIndi
 
 // WriteInvestorTrading renders market-wide investor trading (net amounts).
 func WriteInvestorTrading(w io.Writer, format Format, it domain.InvestorTrading) error {
+	it = ForTable(format, it)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, it)
@@ -1162,6 +1189,7 @@ func WriteInvestorTrading(w io.Writer, format Format, it domain.InvestorTrading)
 // WriteOptionTradingHours renders the US-options session windows for the
 // previous, current, and next business day.
 func WriteOptionTradingHours(w io.Writer, format Format, oh domain.OptionTradingHours) error {
+	oh = ForTable(format, oh)
 	rows := []struct {
 		LabelKey string
 		Session  domain.OptionSession
@@ -1214,6 +1242,7 @@ func shortTime(iso string) string {
 // WriteOrderFunding renders whether a buy can go through now and, if not, the
 // deposit/exchange still required.
 func WriteOrderFunding(w io.Writer, format Format, f domain.OrderFunding) error {
+	f = ForTable(format, f)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, f)
@@ -1275,6 +1304,7 @@ func WriteOrderFunding(w io.Writer, format Format, f domain.OrderFunding) error 
 // is indistinguishable from a failed fetch on a normal day, which is the one
 // day a caller most needs to trust it.
 func WriteMarketHalt(w io.Writer, format Format, m domain.MarketHalt) error {
+	m = ForTable(format, m)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, m)
@@ -1328,6 +1358,7 @@ func haltTypeLabel(t string) string {
 
 // WriteIndexAnomalies renders indices Toss flagged as moving unusually.
 func WriteIndexAnomalies(w io.Writer, format Format, a domain.IndexAnomalies) error {
+	a = ForTable(format, a)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, a)
@@ -1374,6 +1405,7 @@ func WriteIndexAnomalies(w io.Writer, format Format, a domain.IndexAnomalies) er
 
 // WriteStockReasons renders the batch AI-reasoning lines.
 func WriteStockReasons(w io.Writer, format Format, r domain.StockReasons) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -1433,6 +1465,7 @@ func WriteStockReasons(w io.Writer, format Format, r domain.StockReasons) error 
 // A full candle table for many symbols would be unreadable in a terminal; JSON
 // carries every candle for callers that want them.
 func WriteCharts(w io.Writer, format Format, b domain.ChartBatch) error {
+	b = ForTable(format, b)
 	charts := b.Charts
 	switch format {
 	case FormatJSON:
@@ -1548,6 +1581,7 @@ func replayBatchSequence[T any](sequence []domain.BatchSequenceEntry, items []T,
 // market. A row per session keeps the shared part aligned and leaves the
 // market-specific extra as an empty cell rather than a second table.
 func WriteTradingCalendar(w io.Writer, format Format, c domain.TradingCalendar) error {
+	c = ForTable(format, c)
 	type row struct {
 		when string
 		day  domain.BusinessDay
