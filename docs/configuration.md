@@ -112,6 +112,7 @@ tossctl이 저장하는 모든 상태 파일과 디렉토리는 소유자 전용
 | `session.json` | `0o600` | 전체 쿠키·localStorage 포함 세션 |
 | `config.json` | `0o600` | 거래 허용 플래그 |
 | `trading-lineage.json` | `0o600` | order ref 추적 |
+| `api-shape-baseline.json` | `0o600` | `monitor api --save-baseline` 이 저장한 응답 모양. 필드 이름과 종류만 있고 값은 없음 |
 | `~/Library/Caches/tossctl/auth/playwright-storage-state.json` (로그인 중간 산출물) | `0o600` | 로그인 도우미가 끝나면 저장 성패와 관계없이 자동 삭제, `auth logout` 도 남은 파일을 삭제 |
 | 캐시 폴더의 `openapi-token-account.json` | `0o600` | 공식 API 조회용 계좌 순번(최대 5분). 계좌번호와 키는 없고, 어떤 키로 조회했는지 구분하는 해시만 있음. 주문에는 쓰지 않으며 `openapi logout` 이 삭제 |
 | `session.json.lock`, `trading-lineage.json.lock`, 캐시 폴더의 `openapi-token.json.lock`, `openapi-token-account.json.lock` | `0o600` | 여러 tossctl 프로세스의 동시 쓰기를 막는 빈 잠금 파일. 지우지 않고 남겨 둠 |

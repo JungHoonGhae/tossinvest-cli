@@ -95,6 +95,14 @@ Rules for agents:
 4. 설치 직후 한 번 `tossctl monitor api` 수동 실행해서 통과 확인.
 5. (선택) 실패 시뮬레이션: 본인 머신에서 `monitor api && false` 같은 변형을 한 번 시험 발사해 알림 채널 도달 확인.
 
+### 응답 모양 비교
+
+사용자가 `tossctl monitor api --save-baseline` 으로 기준을 저장했다면 `monitor api` 는 필드가 사라지거나
+비거나 종류가 바뀐 것도 알립니다. `--output json` 의 `probes[].changes[]` 에 `path`·`change`·`level` 이
+있습니다. `level: changed` 는 exit 1, `level: review` 는 정상일 수도 있는 빈 값이라 exit 0 입니다.
+`review` 를 고장으로 보고하지 말고, 사용자가 정상이라고 확인하기 전에는 기준을 다시 저장하지 마세요.
+값이 틀린 것은 잡지 못합니다. 자세한 내용: `docs/operations.md`.
+
 ## Probe 목록
 
 현재 `monitor api` 는 95개 read-only endpoint 를 감시합니다. 단일 진실 소스는
@@ -216,6 +224,7 @@ Rules for agents:
 새 카탈로그 endpoint 의존이 생기면 해당 `internal/ops` 오퍼레이션에 `ProbeSpec`을
 붙입니다. 한 기능이 여러 endpoint를 합치면 나머지는 `ExtraProbes`에 모두 선언하고,
 여러 오퍼레이션이 같은 요청을 공유하면 공용 probe 하나를 `ProbeRefs`로 참조합니다.
+조회를 POST로 보내는 probe는 `internal/monitor/readonly.go` 의 허용 목록에도 경로를 적어야 합니다.
 `AccountScoped` probe는 monitor가 `account-list`에서 확인한 기본 `accountKey`를 넣습니다.
 CLI 전용 의존성만 `internal/monitor/probes.go` 에 추가합니다. 가이드:
 `docs/operations.md`.

@@ -5,15 +5,19 @@
 //
 // The checks are intentionally narrow: status 200 + a single critical
 // JSON path with the expected JSON type. Schema flexibility on non-critical
-// fields is allowed so Toss adding new fields does not trip alerts.
+// fields is allowed so Toss adding new fields does not trip alerts. Whether the
+// rest of a response still has its usual shape is checked against a baseline
+// the user saves; see shape.go.
 package monitor
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,7 +46,9 @@ type Result struct {
 	Skipped  bool // valid state made a state-dependent probe inapplicable
 	Status   int
 	Duration time.Duration
-	Detail   string // failure or skip detail; empty on an ordinary pass
+	Detail   string   // failure or skip detail; empty on an ordinary pass
+	Changes  []Change // differences from the baseline; set by Baseline.Compare
+	shape    *Shape
 }
 
 // Probes returns the read-only endpoints we monitor.
@@ -111,7 +117,7 @@ const maxProbeBodyBytes = 1 << 20
 // the session for auth. Results are returned in probe order regardless of
 // completion order, so output stays stable.
 func Run(ctx context.Context, sess *session.Session, enabledExperiments ...string) []Result {
-	return runProbes(ctx, sess, Probes(enabledExperiments...), &http.Client{})
+	return runProbes(ctx, sess, Probes(enabledExperiments...), &http.Client{Transport: readOnlyTransport{http.DefaultTransport}})
 }
 
 // runProbes owns prerequisite resolution and execution. The HTTP client is an
@@ -197,7 +203,7 @@ func runProbes(ctx context.Context, sess *session.Session, probes []Probe, httpC
 						return err
 					}
 					if !watchlistGroupResponseContains(body, watchlistGroupID) {
-						return fmt.Errorf("result.watchlists does not contain requested folder %d", watchlistGroupID)
+						return errors.New("result.watchlists does not contain requested folder")
 					}
 					return nil
 				}
@@ -283,6 +289,11 @@ func executeProbe(ctx context.Context, sess *session.Session, p Probe, accountKe
 	resp, err := httpClient.Do(req)
 	res.Duration = time.Since(start)
 	if err != nil {
+		// url.Error repeats the full URL, which can hold a folder ID.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		res.Detail = "transport: " + err.Error()
 		return res, nil
 	}
@@ -300,6 +311,9 @@ func executeProbe(ctx context.Context, sess *session.Session, p Probe, accountKe
 	if int64(len(body)) > maxProbeBodyBytes {
 		res.Detail = fmt.Sprintf("response exceeds %d bytes", maxProbeBodyBytes)
 		return res, nil
+	}
+	if resp.StatusCode == http.StatusOK {
+		res.shape = shapeOf(body)
 	}
 	if checkErr := p.Check(resp.StatusCode, body); checkErr != nil {
 		res.Detail = checkErr.Error()
