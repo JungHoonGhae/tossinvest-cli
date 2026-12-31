@@ -411,6 +411,21 @@ func TrimKRPrefix(symbol string) string {
 	return symbol
 }
 
+// OfficialSymbol spells a stock the way the official API does: trimmed, upper
+// case, and without the WTS "A" prefix on Korean codes.
+func OfficialSymbol(symbol string) string {
+	return TrimKRPrefix(strings.ToUpper(strings.TrimSpace(symbol)))
+}
+
+// OfficialSymbols is OfficialSymbol for a list; the input is left as it is.
+func OfficialSymbols(symbols []string) []string {
+	out := make([]string, len(symbols))
+	for i, s := range symbols {
+		out[i] = OfficialSymbol(s)
+	}
+	return out
+}
+
 // InferMarketFromStockCode infers the market from a stock code, with or
 // without the WTS "A" prefix on Korean codes.
 func InferMarketFromStockCode(code string) string {

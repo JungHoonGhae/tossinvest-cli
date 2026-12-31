@@ -197,7 +197,7 @@ func (c *Client) officialQuotes(ctx context.Context, symbols []string, idx []int
 	}
 	want := make([]string, len(idx))
 	for n, i := range idx {
-		want[n] = symbols[i]
+		want[n], _ = officialSymbol(symbols[i])
 	}
 	got, gotErrs := c.off.PricesBatch(ctx, want)
 	for n, i := range idx {
@@ -220,10 +220,10 @@ func officialQuote(q domain.Quote) domain.Quote {
 }
 
 // splitOfficialSymbols divides idx into symbols the official API accepts and
-// the rest (Korean names, option contract guids).
+// the rest (Korean names, option contracts, product codes with no official spelling).
 func splitOfficialSymbols(symbols []string, idx []int) (expressible, rest []int) {
 	for _, i := range idx {
-		if officialSymbolPattern.MatchString(symbols[i]) {
+		if _, ok := officialSymbol(symbols[i]); ok {
 			expressible = append(expressible, i)
 		} else {
 			rest = append(rest, i)
