@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "classification": "feature-candidate",
+      "commit": "921018b48a5a242e1aaad9b8942e5bc7b51b48db",
+      "date": "2026-12-31",
+      "deterministic_floor": "feature-candidate",
+      "file": "docs/reverse-engineering/change-analysis/2026-12-31.md",
+      "quarantine_signal_count": 0,
+      "short_commit": "921018b4"
+    }
+  ],
+  "schema_version": 1
+}
