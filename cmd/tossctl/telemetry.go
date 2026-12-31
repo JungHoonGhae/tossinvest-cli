@@ -45,12 +45,46 @@ func execute(root *cobra.Command) error {
 		root.SilenceErrors = true
 	}
 	begin := time.Now()
-	cmd, err := root.ExecuteC()
+	cmd, err := unknownSubcommand(root, os.Args[1:])
+	if err == nil {
+		cmd, err = root.ExecuteC()
+	} else if !jsonErrors {
+		cmd.PrintErrln(cmd.ErrPrefix(), err.Error())
+		cmd.PrintErrf("Run '%v --help' for usage.\n", cmd.CommandPath())
+	}
 	reportCommand(cmd, err, started, time.Since(begin))
 	if err != nil && jsonErrors {
 		writeJSONError(os.Stderr, describeFailure(cmd, err, started))
 	}
 	return err
+}
+
+// unknownSubcommand catches a mistyped subcommand such as `tossctl quote gte`.
+// cobra rejects unknown names only at the root; below it, a group prints its
+// help and succeeds, which a script takes for a result. A group on its own and
+// --help are left to cobra.
+func unknownSubcommand(root *cobra.Command, args []string) (*cobra.Command, error) {
+	root.InitDefaultCompletionCmd(args...) // a group too, added by cobra on execution
+	cmd, rest, err := root.Find(args)
+	if err != nil || !cmd.HasParent() || !cmd.HasSubCommands() || cmd.Runnable() && cmd.Args != nil {
+		return nil, nil
+	}
+	cmd.InitDefaultHelpFlag()
+	// On a flag error the words before it are still collected. Flags of the
+	// intended subcommand are unknown here, so the wrong name is what to report.
+	_ = cmd.ParseFlags(rest)
+	words := cmd.Flags().Args()
+	if help, _ := cmd.Flags().GetBool("help"); help || len(words) == 0 {
+		return nil, nil
+	}
+	if cmd.SuggestionsMinimumDistance <= 0 {
+		cmd.SuggestionsMinimumDistance = 2 // cobra's own default for the root
+	}
+	message := fmt.Sprintf("unknown command %q for %q", words[0], cmd.CommandPath())
+	if similar := cmd.SuggestionsFor(words[0]); len(similar) > 0 {
+		message += "\n\nDid you mean this?\n\t" + strings.Join(similar, "\n\t") + "\n"
+	}
+	return cmd, errors.New(message)
 }
 
 // reportedName is the only source of command names in CLI events. The names it
