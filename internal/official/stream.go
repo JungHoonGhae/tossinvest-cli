@@ -276,7 +276,8 @@ func (c *Client) streamURLOrDefault() string {
 }
 
 // StreamSubscriptions builds the declaration array from per-channel symbol
-// lists. Numeric-leading six-character alphanumeric codes are inferred as KR;
+// lists. Numeric-leading six-character alphanumeric codes, with or without the
+// "A" prefix (sent without it), are inferred as KR;
 // other symbols are treated as US tickers. Server subscription support may vary.
 //
 // orderAccounts and conditionalOrderAccounts are accountSeq values for the
@@ -289,11 +290,12 @@ func StreamSubscriptions(trade, orderbook, orderAccounts, conditionalOrderAccoun
 	}{{"trade", trade}, {"orderbook", orderbook}} {
 		byMarket := map[string][]string{}
 		for _, s := range ch.symbols {
-			s = strings.TrimSpace(s)
+			s = orderintent.TrimKRPrefix(strings.ToUpper(strings.TrimSpace(s)))
 			if s == "" {
 				continue
 			}
-			byMarket[marketOf(s)] = append(byMarket[marketOf(s)], strings.ToUpper(s))
+			market := orderintent.InferMarketFromStockCode(s)
+			byMarket[market] = append(byMarket[market], s)
 		}
 		for _, m := range []string{"kr", "us"} {
 			if codes := byMarket[m]; len(codes) > 0 {
@@ -342,12 +344,4 @@ func (f StreamFrame) ConditionalOrderEvent() (event ConditionalOrderEvent, ok bo
 // belongs to the own-conditional-order channel.
 func IsConditionalOrderTopic(topic string) bool {
 	return strings.HasPrefix(topic, conditionalOrderChannel+":")
-}
-
-// marketOf expects the bare symbols the official API uses (no "A" prefix).
-func marketOf(symbol string) string {
-	if orderintent.IsKRStockCode(symbol) {
-		return "kr"
-	}
-	return "us"
 }
