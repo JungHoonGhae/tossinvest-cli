@@ -11,6 +11,7 @@ import (
 
 // WriteStockMetadata renders the official API's exact batch metadata contract.
 func WriteStockMetadata(w io.Writer, format Format, stocks []domain.StockMetadata) error {
+	stocks = ForTable(format, stocks)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, stocks)

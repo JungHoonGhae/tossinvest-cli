@@ -14,6 +14,7 @@ import (
 // report. JSON/CSV are language-invariant; the table view shows the tax
 // summary plus per-stock profit/loss lines.
 func WriteOverseasTransferIncome(w io.Writer, format Format, t domain.OverseasTransferIncome) error {
+	t = ForTable(format, t)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, t)
@@ -92,6 +93,7 @@ func WriteOverseasTransferIncome(w io.Writer, format Format, t domain.OverseasTr
 // WriteRIAReport renders the RIA (해외주식 양도세 절세 계좌) tax-saving
 // projection. Amounts are KRW.
 func WriteRIAReport(w io.Writer, format Format, r domain.RIAReport) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)

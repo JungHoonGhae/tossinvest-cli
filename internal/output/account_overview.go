@@ -13,6 +13,7 @@ import (
 // WriteAccountOverview renders the all-account rollup. Account numbers are
 // masked in every format unless the caller explicitly opts into --full.
 func WriteAccountOverview(w io.Writer, format Format, overview domain.AccountOverview, full bool) error {
+	overview = ForTable(format, overview)
 	view := overview
 	if !full {
 		view = privacy.RedactAccountOverview(overview)

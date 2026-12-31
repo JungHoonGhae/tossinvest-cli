@@ -13,6 +13,7 @@ import (
 // full controls whether the backing articles are printed. The ranking is the
 // point; 20 topics × 10 sources is a wall, so sources are opt-in.
 func WriteMarketIssues(w io.Writer, format Format, m domain.MarketIssues, full bool) error {
+	m = ForTable(format, m)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, m)

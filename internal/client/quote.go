@@ -41,22 +41,32 @@ type stockPriceResult struct {
 	Volume      float64 `json:"volume"`
 }
 
+// quotePriceResult is stockPriceResult for display: pointers tell a missing
+// value from a real 0. Order preparation keeps decoding stockPriceResult.
+type quotePriceResult struct {
+	ProductCode string   `json:"productCode"`
+	Currency    string   `json:"currency"`
+	Base        *float64 `json:"base"`
+	Close       *float64 `json:"close"`
+	Volume      *float64 `json:"volume"`
+}
+
 // stockPriceDetailResult is the richer v3 details payload used to enrich
 // `quote get` (OHLC, 52-week high/low, market cap, trading value/strength).
 type stockPriceDetailResult struct {
-	Code            string  `json:"code"`
-	Open            float64 `json:"open"`
-	High            float64 `json:"high"`
-	Low             float64 `json:"low"`
-	Close           float64 `json:"close"`
-	PreDayVolume    float64 `json:"preDayVolume"`
-	High52w         float64 `json:"high52w"`
-	Low52w          float64 `json:"low52w"`
-	MarketCap       float64 `json:"marketCap"`
-	Value           float64 `json:"value"`           // 거래대금
-	TradingStrength float64 `json:"tradingStrength"` // 체결강도
-	UpperLimit      float64 `json:"upperLimit"`
-	LowerLimit      float64 `json:"lowerLimit"`
+	Code            string   `json:"code"`
+	Open            *float64 `json:"open"`
+	High            *float64 `json:"high"`
+	Low             *float64 `json:"low"`
+	Close           float64  `json:"close"`
+	PreDayVolume    *float64 `json:"preDayVolume"`
+	High52w         *float64 `json:"high52w"`
+	Low52w          *float64 `json:"low52w"`
+	MarketCap       *float64 `json:"marketCap"`
+	Value           *float64 `json:"value"`           // 거래대금
+	TradingStrength *float64 `json:"tradingStrength"` // 체결강도
+	UpperLimit      *float64 `json:"upperLimit"`
+	LowerLimit      *float64 `json:"lowerLimit"`
 }
 
 type stockSearchEnvelope struct {
@@ -82,7 +92,7 @@ func (c *Client) GetQuote(ctx context.Context, symbol string) (domain.Quote, err
 	var (
 		info     stockInfoResult
 		infoErr  error
-		price    stockPriceResult
+		price    quotePriceResult
 		priceErr error
 		detail   *stockDetailCommonResult
 		details  *stockPriceDetailResult
@@ -90,7 +100,7 @@ func (c *Client) GetQuote(ctx context.Context, symbol string) (domain.Quote, err
 	)
 	wg.Add(4)
 	go func() { defer wg.Done(); info, infoErr = c.getStockInfo(ctx, productCode) }()
-	go func() { defer wg.Done(); price, priceErr = c.getStockPrice(ctx, productCode) }()
+	go func() { defer wg.Done(); price, priceErr = fetchStockPrice[quotePriceResult](ctx, c, productCode) }()
 	go func() {
 		defer wg.Done()
 		if d, err := c.getStockDetailCommon(ctx, productCode); err == nil {
@@ -113,43 +123,61 @@ func (c *Client) GetQuote(ctx context.Context, symbol string) (domain.Quote, err
 	}
 
 	quote := domain.Quote{
-		ProductCode:    price.ProductCode,
-		Symbol:         info.Symbol,
-		Name:           info.Name,
-		MarketCode:     info.Market.Code,
-		Market:         info.Market.DisplayName,
-		Currency:       firstNonEmpty(price.Currency, info.Currency),
-		ReferencePrice: price.Base,
-		Last:           price.Close,
-		Change:         price.Close - price.Base,
-		Volume:         price.Volume,
-		Status:         info.Status,
-		FetchedAt:      time.Now().UTC(),
+		ProductCode: price.ProductCode,
+		Symbol:      info.Symbol,
+		Name:        info.Name,
+		MarketCode:  info.Market.Code,
+		Market:      info.Market.DisplayName,
+		Currency:    firstNonEmpty(price.Currency, info.Currency),
+		Status:      info.Status,
+		FetchedAt:   time.Now().UTC(),
 	}
+	set := func(field domain.QuoteField, dst, src *float64) {
+		if src == nil {
+			quote.Unknown |= field
+			return
+		}
+		*dst = *src
+	}
+	set(domain.QuoteReferencePrice, &quote.ReferencePrice, price.Base)
+	set(domain.QuoteLast, &quote.Last, price.Close)
+	set(domain.QuoteVolume, &quote.Volume, price.Volume)
 
-	if price.Base != 0 {
-		quote.ChangeRate = quote.Change / price.Base
+	if price.Base != nil && price.Close != nil {
+		quote.Change = quote.Last - quote.ReferencePrice
+	} else {
+		quote.Unknown |= domain.QuoteChange
+	}
+	if quote.Unknown&domain.QuoteChange == 0 && quote.ReferencePrice != 0 {
+		quote.ChangeRate = quote.Change / quote.ReferencePrice
+	} else {
+		quote.Unknown |= domain.QuoteChangeRate
 	}
 
 	if detail != nil {
 		quote.BadgeCount = len(detail.Badges)
 		quote.NoticeCount = len(detail.Notices)
+	} else {
+		quote.Unknown |= domain.QuoteBadgeCount | domain.QuoteNoticeCount
 	}
 
 	// Enrich with richer v3 details (non-fatal — base quote stands on its own).
-	if d := details; d != nil {
-		quote.Open = d.Open
-		quote.High = d.High
-		quote.Low = d.Low
-		quote.High52w = d.High52w
-		quote.Low52w = d.Low52w
-		quote.MarketCap = d.MarketCap
-		quote.TradingValue = d.Value
-		quote.TradingStrength = d.TradingStrength
-		quote.PrevVolume = d.PreDayVolume
-		quote.UpperLimit = d.UpperLimit
-		quote.LowerLimit = d.LowerLimit
+	// Without them every field below is unknown.
+	d := details
+	if d == nil {
+		d = &stockPriceDetailResult{}
 	}
+	set(domain.QuoteOpen, &quote.Open, d.Open)
+	set(domain.QuoteHigh, &quote.High, d.High)
+	set(domain.QuoteLow, &quote.Low, d.Low)
+	set(domain.QuoteHigh52w, &quote.High52w, d.High52w)
+	set(domain.QuoteLow52w, &quote.Low52w, d.Low52w)
+	set(domain.QuoteMarketCap, &quote.MarketCap, d.MarketCap)
+	set(domain.QuoteTradingValue, &quote.TradingValue, d.Value)
+	set(domain.QuoteTradingStrength, &quote.TradingStrength, d.TradingStrength)
+	set(domain.QuotePrevVolume, &quote.PrevVolume, d.PreDayVolume)
+	set(domain.QuoteUpperLimit, &quote.UpperLimit, d.UpperLimit)
+	set(domain.QuoteLowerLimit, &quote.LowerLimit, d.LowerLimit)
 
 	return quote, nil
 }
@@ -195,9 +223,14 @@ func (c *Client) getStockDetailCommon(ctx context.Context, productCode string) (
 }
 
 func (c *Client) getStockPrice(ctx context.Context, productCode string) (stockPriceResult, error) {
+	return fetchStockPrice[stockPriceResult](ctx, c, productCode)
+}
+
+func fetchStockPrice[T any](ctx context.Context, c *Client, productCode string) (T, error) {
+	var zero T
 	endpoint, err := url.Parse(fmt.Sprintf("%s/api/v1/product/stock-prices", c.infoBaseURL))
 	if err != nil {
-		return stockPriceResult{}, err
+		return zero, err
 	}
 
 	query := endpoint.Query()
@@ -205,13 +238,13 @@ func (c *Client) getStockPrice(ctx context.Context, productCode string) (stockPr
 	query.Set("productCodes", productCode)
 	endpoint.RawQuery = query.Encode()
 
-	var envelope quoteEnvelope[[]stockPriceResult]
+	var envelope quoteEnvelope[[]T]
 	if err := c.getJSON(ctx, endpoint.String(), &envelope); err != nil {
-		return stockPriceResult{}, err
+		return zero, err
 	}
 
 	if len(envelope.Result) == 0 {
-		return stockPriceResult{}, fmt.Errorf("no price result returned for %s", productCode)
+		return zero, fmt.Errorf("no price result returned for %s", productCode)
 	}
 
 	return envelope.Result[0], nil

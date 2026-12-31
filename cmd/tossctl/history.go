@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"path/filepath"
 	"strconv"
 
@@ -84,7 +83,7 @@ func newHistoryPositionsCmd(opts *rootOptions) *cobra.Command {
 	var id int64
 	cmd := &cobra.Command{Use: "positions", Short: "Read holdings from a local snapshot", Args: cobra.NoArgs, Annotations: map[string]string{"source": "local"}, RunE: func(cmd *cobra.Command, _ []string) error {
 		if id < 0 {
-			return fmt.Errorf("snapshot must be non-negative")
+			return invalidInputf("snapshot must be non-negative")
 		}
 		store, err := historyStore(opts)
 		if err != nil {
@@ -136,11 +135,11 @@ func newHistoryCompareCmd(opts *rootOptions) *cobra.Command {
 	return &cobra.Command{Use: "compare <before-id> <after-id>", Short: "Compare holdings in two local snapshots", Args: cobra.ExactArgs(2), Annotations: map[string]string{"source": "local"}, RunE: func(cmd *cobra.Command, args []string) error {
 		before, err := strconv.ParseInt(args[0], 10, 64)
 		if err != nil {
-			return fmt.Errorf("before-id must be a snapshot ID")
+			return invalidInputf("before-id must be a snapshot ID")
 		}
 		after, err := strconv.ParseInt(args[1], 10, 64)
 		if err != nil {
-			return fmt.Errorf("after-id must be a snapshot ID")
+			return invalidInputf("after-id must be a snapshot ID")
 		}
 		store, err := historyStore(opts)
 		if err != nil {

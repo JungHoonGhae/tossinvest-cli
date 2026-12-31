@@ -11,6 +11,7 @@ import (
 )
 
 func WriteTradingPreview(w io.Writer, format Format, preview trading.Preview) error {
+	preview = ForTable(format, preview)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, preview)
@@ -59,6 +60,7 @@ func WriteTradingPreview(w io.Writer, format Format, preview trading.Preview) er
 }
 
 func WriteMutationResult(w io.Writer, format Format, result trading.MutationResult) error {
+	result = ForTable(format, result)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, result)

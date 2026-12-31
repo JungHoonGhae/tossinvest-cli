@@ -467,6 +467,17 @@ class TestClassify(unittest.TestCase):
         self.assertEqual(W.CURATED_CONTRACTS[path]["method"], "DELETE")
         self.assertEqual(W.CURATED_CONTRACTS[path]["host"], "wts-api")
 
+    def test_company_probe_symbols_map_to_catalog_templates(self):
+        for probe, want in {
+            "/api/v2/news/companies/005930": "/api/v2/news/companies/{companyCode}",
+            "/api/v1/stock-detail/companies/005930/filings": "/api/v1/stock-detail/companies/{companyCode}/filings",
+            "/api/v2/stock-infos/consensus/A005930": "/api/v2/stock-infos/consensus/{stockCode}",
+        }.items():
+            path = W._probe_inventory_path(W._normalize(probe))
+            self.assertEqual(path, want)
+            self.assertEqual(W.classify(path, {})[0], "implemented")
+        self.assertEqual(W.classify("/api/v2/news/companies/{companyCode}/cursor", {})[0], "candidate")
+
     def test_price_alert_probe_normalizes_to_catalog_template(self):
         self.assertEqual(
             W._probe_inventory_path("/api/v1/user-price-alimy/A005930"),

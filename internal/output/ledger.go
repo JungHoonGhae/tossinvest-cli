@@ -14,6 +14,7 @@ import (
 // JSON and CSV keep the API's decimal strings verbatim (null becomes "" in CSV);
 // the table only adds thousands separators, so no amount is rounded anywhere.
 func WriteLedgerTransactions(w io.Writer, format Format, page domain.LedgerTransactionList) error {
+	page = ForTable(format, page)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, page)

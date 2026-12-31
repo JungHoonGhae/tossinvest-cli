@@ -61,10 +61,18 @@ All commands except sync work offline. See the [collection contract](/en/docs/gu
 | `tossctl quote trades <symbol> --count N` | Trade ticks |
 | `tossctl quote limits <symbol>` | Price limits (KR) |
 | `tossctl quote warnings <symbol>` | Buy cautions |
+| `tossctl quote news <symbol> [--page N] [--size N]` | Korean stock headlines with publisher, time, and Toss Securities link (WTS) |
+| `tossctl quote filings <symbol> [--page N] [--size N]` | Korean stock DART and KIND filings with links (WTS) |
+| `tossctl quote target-price <symbol>` | Mean, high, and low analyst target price for a Korean stock (WTS) |
 | `tossctl quote sellable <symbol>` | Sellable quantity |
 | `tossctl quote commission <symbol>` | Commission & tax rate |
 | `tossctl quote alert list <symbol>` | Securities target-price alerts |
 | `tossctl quote alert add\|remove <symbol> --price N --currency KRW\|USD [--execute --confirm <token>]` | Preview/confirm target-price alert changes |
+
+`quote news`, `quote filings`, and `quote target-price` support Korean stocks only. US stocks return an error because
+their responses have not been verified. News shows no article text, and its links open on Toss Securities. DART filings
+link to the original on the DART viewer; KIND filings have no known original address, so they link to the filing on Toss
+Securities. Target prices are brokerage analysts' one-year opinions, not investment advice.
 
 ## Market
 
@@ -212,6 +220,7 @@ Paper writes require explicit approval in the current request and `--execute`; t
 | Command | Description |
 |------|------|
 | `tossctl stream --trade <symbol>` | Official WebSocket trade subscription (official key required; not exposed as MCP streaming) |
+| `tossctl stream --conditional-order` | Your own conditional order events: triggered, completed, canceled, modified (read-only, official key required). JSON lines by default; an explicit `--output table` prints conditional order events as a table. Missed events are not resent, so after a reconnect check `order conditional list --status OPEN` and `--status CLOSED` |
 | `tossctl update --check` | Read-only update check |
 | `tossctl push listen` | Real-time push stream (orders/fills/holdings) via SSE |
 | `tossctl monitor api` | 82 read probes by default, four more after paper opt-in; exit 0 on success, 1 on failure |

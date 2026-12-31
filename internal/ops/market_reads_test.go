@@ -85,13 +85,19 @@ func TestMarketReadsSendTheRequestTheCLISends(t *testing.T) {
 	t.Parallel()
 	srv, take := marketFake(t)
 	both, webOnly := marketDeps(t, srv, true), marketDeps(t, srv, false)
+	noSession := marketDeps(t, srv, true)
+	noSession.WTS = hybrid.New(tossclient.New(tossclient.Config{
+		HTTPClient: srv.Client(), APIBaseURL: srv.URL, InfoBaseURL: srv.URL, CertBaseURL: srv.URL, WebBaseURL: srv.URL,
+	}), noSession.Client, hybrid.Policy{Prefer: "auto", Fallback: true}, &bytes.Buffer{})
 	for _, tc := range []struct {
 		name, operation string
 		deps            *Deps
 		args            map[string]any
 		want            string // the request that must be sent
 	}{
-		{"quote, official first", "quote", both, map[string]any{"symbol": "005930"},
+		{"quote, web first", "quote", both, map[string]any{"symbol": "005930"},
+			"GET /api/v1/product/stock-prices?meta=true&productCodes=A005930"},
+		{"quote, official without a web session", "quote", noSession, map[string]any{"symbol": "005930"},
 			"GET /api/v1/prices?symbols=005930"},
 		{"quote, web session", "quote", webOnly, map[string]any{"symbol": "005930"},
 			"GET /api/v1/product/stock-prices?meta=true&productCodes=A005930"},

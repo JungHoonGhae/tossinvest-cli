@@ -13,6 +13,7 @@ import (
 )
 
 func WriteAccounts(w io.Writer, format Format, accounts []domain.Account, primaryKey string) error {
+	accounts, primaryKey = ForTable(format, accounts), ForTable(format, primaryKey)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, map[string]any{
@@ -56,6 +57,7 @@ func WriteAccounts(w io.Writer, format Format, accounts []domain.Account, primar
 }
 
 func WriteAccountSummary(w io.Writer, format Format, summary domain.AccountSummary) error {
+	summary = ForTable(format, summary)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, summary)
@@ -124,6 +126,7 @@ func WriteAccountSummary(w io.Writer, format Format, summary domain.AccountSumma
 // WriteAccountPrime renders the account's Toss Prime membership status and
 // fee/interest benefit comparison.
 func WriteAccountPrime(w io.Writer, format Format, p domain.PrimeStatus) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)
@@ -236,6 +239,7 @@ func formatCommissionValue(t domain.CommissionTier) string {
 // WriteAccountCommission renders the account's commission schedule per trading
 // surface. Distinct from WriteCommission, which is per-symbol.
 func WriteAccountCommission(w io.Writer, format Format, s domain.CommissionSchedule) error {
+	s = ForTable(format, s)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, s)
@@ -280,6 +284,7 @@ func WriteAccountCommission(w io.Writer, format Format, s domain.CommissionSched
 // Months with no payment are omitted — the server returns all 12 regardless,
 // and printing ten empty rows buries the two that matter.
 func WriteAccountInterest(w io.Writer, format Format, ai domain.AccountInterest) error {
+	ai = ForTable(format, ai)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, ai)
@@ -358,6 +363,7 @@ func WriteAccountInterest(w io.Writer, format Format, ai domain.AccountInterest)
 // orderable amounts, and folding them into one table would invite reading one
 // as the other. See issue #136.
 func WriteBuyingPower(w io.Writer, format Format, b domain.BuyingPower) error {
+	b = ForTable(format, b)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, b)

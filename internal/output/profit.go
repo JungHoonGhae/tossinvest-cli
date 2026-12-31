@@ -11,6 +11,7 @@ import (
 // WriteProfitOverview renders the cumulative profit breakdown. JSON is
 // language-invariant; the table view uses localized labels and aligned columns.
 func WriteProfitOverview(w io.Writer, format Format, p domain.ProfitOverview) error {
+	p = ForTable(format, p)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, p)

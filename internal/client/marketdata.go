@@ -490,7 +490,7 @@ func (c *Client) GetIndexDetail(ctx context.Context, query string) (domain.Index
 	if matched == nil {
 		names := make([]string, 0, len(indices.Indices))
 		for _, idx := range indices.Indices {
-			names = append(names, idx.Name)
+			names = append(names, strconv.Quote(idx.Name))
 		}
 		return domain.IndexQuote{}, fmt.Errorf("index %q not found (available: %s)", query, strings.Join(names, ", "))
 	}

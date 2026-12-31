@@ -30,6 +30,7 @@ import (
 	"strings"
 	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/hiddenholding"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/history"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/hybrid"
@@ -421,7 +422,7 @@ func Notice(result any) string {
 func (c *Catalog) Call(ctx context.Context, deps *Deps, id string, args map[string]any) (any, error) {
 	op, ok := c.byID[id]
 	if !ok {
-		return nil, fmt.Errorf("unknown operation %q (use list_operations to discover valid ids)", id)
+		return nil, callErrorf(ErrInvalidInput, "unknown operation %q (use list_operations to discover valid ids)", id)
 	}
 	if c.readOnly && op.changesState() {
 		return nil, fmt.Errorf("operation %q changes state and is not available on this read-only server", id)
@@ -431,7 +432,7 @@ func (c *Catalog) Call(ctx context.Context, deps *Deps, id string, args map[stri
 	}
 	validated, err := validateArguments(op, args)
 	if err != nil {
-		return nil, err
+		return nil, &callError{err.Error(), ErrInvalidInput}
 	}
 	if deps == nil {
 		return nil, fmt.Errorf("operation %q cannot run: dependencies are not configured", id)
@@ -445,23 +446,41 @@ func (c *Catalog) Call(ctx context.Context, deps *Deps, id string, args map[stri
 		// present — so presence alone does not imply a web session. Auth is the
 		// authoritative signal.
 		if deps.WTS == nil || !deps.Auth.WTS.Connected {
-			return nil, fmt.Errorf("operation %q needs a Toss web session; run `tossctl auth login`", id)
+			return nil, callErrorf(tossclient.ErrNoSession, "operation %q needs a Toss web session; run `tossctl auth login`", id)
 		}
 	case "auto":
 		// Served by the hybrid router (official first, WTS fallback), so either
 		// credential is enough.
 		if !deps.Auth.WTS.Connected && !deps.Auth.Official.Connected {
-			return nil, fmt.Errorf("operation %q needs either official Open API credentials (`tossctl openapi login`) or a Toss web session (`tossctl auth login`)", id)
+			return nil, callErrorf(tossclient.ErrNoSession, "operation %q needs either official Open API credentials (`tossctl openapi login`) or a Toss web session (`tossctl auth login`)", id)
 		}
 		if deps.WTS == nil {
 			return nil, fmt.Errorf("operation %q cannot run: no routed client was wired", id)
 		}
 	default: // official
 		if deps.Client == nil {
-			return nil, fmt.Errorf("operation %q needs official Open API credentials; run `tossctl openapi login`", id)
+			return nil, callErrorf(hybrid.ErrOfficialAccessRequired, "operation %q needs official Open API credentials; run `tossctl openapi login`", id)
 		}
 	}
 	return op.handler(ctx, deps, validated)
+}
+
+// ErrInvalidInput marks a call that was refused because of what the caller
+// passed, before any request was sent.
+var ErrInvalidInput = errors.New("invalid input")
+
+// callError keeps the message a caller reads while letting errors.Is see why
+// the call was refused.
+type callError struct {
+	message string
+	kind    error
+}
+
+func (e *callError) Error() string { return e.message }
+func (e *callError) Unwrap() error { return e.kind }
+
+func callErrorf(kind error, format string, args ...any) error {
+	return &callError{fmt.Sprintf(format, args...), kind}
 }
 
 // validateArguments turns the JSON-shaped call payload into the exact Go value

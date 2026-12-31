@@ -73,6 +73,7 @@ func newOpenAPIIPCmd(opts *rootOptions) *cobra.Command {
 }
 
 func renderOpenAPIIPList(w io.Writer, format output.Format, ips []string) error {
+	ips = output.ForTable(format, ips)
 	switch format {
 	case output.FormatJSON:
 		return output.WriteJSON(w, map[string]any{"allowed_ips": ips})
@@ -96,6 +97,7 @@ func renderOpenAPIIPList(w io.Writer, format output.Format, ips []string) error 
 }
 
 func renderOpenAPIIPPlan(w io.Writer, format output.Format, plan openapiip.Plan) error {
+	plan = output.ForTable(format, plan)
 	switch format {
 	case output.FormatJSON:
 		return output.WriteJSON(w, plan)

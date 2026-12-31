@@ -8,6 +8,7 @@ import (
 )
 
 func WritePriceAlerts(w io.Writer, format Format, alerts domain.PriceAlerts) error {
+	alerts = ForTable(format, alerts)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, alerts)
@@ -29,6 +30,7 @@ func WritePriceAlerts(w io.Writer, format Format, alerts domain.PriceAlerts) err
 }
 
 func WriteHiddenHoldings(w io.Writer, format Format, holdings domain.HiddenHoldings) error {
+	holdings = ForTable(format, holdings)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, holdings)

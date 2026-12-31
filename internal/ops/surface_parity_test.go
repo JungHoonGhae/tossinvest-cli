@@ -26,6 +26,7 @@ import (
 var opsOnlyByDesign = map[string]string{
 	"OrderByID": "WTS `order show` 와 식별자·status enum 이 달라 합칠 수 없다. 목록은 " +
 		"`orders official` 이 상태 원문으로 보여 주고, 단건은 `ops call order` 로 조회한다.",
+	"Prices": "CLI 의 `quote get`·`quote batch` 는 같은 API 를 나눠 부르는 PricesBatch 로 도달한다.",
 }
 
 var officialMethodRE = regexp.MustCompile(`func \(c \*Client\) ([A-Z]\w+)\(`)
@@ -119,6 +120,11 @@ var cliOnlyByDesign = map[string]string{
 	"OpenAPIKeyIssueStatus":   "키 발급 절차의 한 단계다.",
 	"OpenAPIKeyTerms":         "키 발급 절차의 한 단계다. 약관 동의는 사람이 한다.",
 	"OpenAPIClientInfo":       "키 발급·점검 절차의 한 단계다.",
+
+	"GetQuotes":           "`quote` 가 부르는 GetQuote 가 종목 하나짜리 GetQuotes 다.",
+	"GetStockNews":        "`quote news` 는 CLI 에 먼저 들어왔다. MCP 추가는 별도 작업이다.",
+	"GetStockFilings":     "`quote filings` 는 CLI 에 먼저 들어왔다. MCP 추가는 별도 작업이다.",
+	"GetStockTargetPrice": "`quote target-price` 는 CLI 에 먼저 들어왔다. MCP 추가는 별도 작업이다.",
 
 	"GetExchangeRates":                  "`exchange_rate` 가 통화쌍 하나의 공식 환율을 준다.",
 	"ListCompletedOrders":               "`completed_orders` 가 기간·페이지를 받는 메서드로 같은 주문을 준다.",

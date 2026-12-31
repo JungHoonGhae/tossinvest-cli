@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/featuregate"
@@ -82,7 +81,7 @@ func newPaperDepositCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			amount, err := strconv.ParseInt(args[0], 10, 64)
 			if err != nil {
-				return fmt.Errorf("amount must be a whole number")
+				return invalidInputf("amount must be a whole number")
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
@@ -266,7 +265,7 @@ func newPaperBulkCancelCmd(opts *rootOptions) *cobra.Command {
 
 func writePaperValue(cmd *cobra.Command, format output.Format, value any) error {
 	if format == output.FormatCSV {
-		return fmt.Errorf("csv output is not supported for paper trading; use --output json")
+		return invalidInputf("csv output is not supported for paper trading; use --output json")
 	}
 	return output.WriteJSON(cmd.OutOrStdout(), value)
 }

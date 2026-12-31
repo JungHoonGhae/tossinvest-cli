@@ -52,6 +52,9 @@ fallback 설정이 정한다. `official`은 입력 호환용 deprecated 별칭�
 
 - 읽기: official 을 먼저 시도하고, 폴백 대상 실패(전송·인증·IP·레이트리밋·서버 오류)
   면 WTS 로 재시도한다. 도메인 오류(404 등)는 폴백하지 않고 그대로 돌려준다.
+- 예외: 공식 응답이 WTS의 일부뿐인 조회(`market fx`, `quote get`, `quote batch`)는 `auto`에서
+  WTS를 먼저 쓰고 official로 채운다. 시세는 웹 세션이 없거나 만료됐으면 바로 official을 쓰고,
+  `openapi`에서는 official만 쓴다. 값의 출처는 `Quote.Source`에 남는다.
 - 쓰기(일반 주문): 최상위 `order` CLI는 시작 시 official 또는 WTS 한 경로를 고르고
   **절대 교차 재시도하지 않는다.** `ops call`과 MCP 주문은 operation 계약대로 official-only다.
   어느 경로든 transport error 뒤 결과는 불명확할 수 있으므로 상태 확인 전 재시도하지 않는다.

@@ -9,6 +9,7 @@ import (
 )
 
 func WriteDoctorReport(w io.Writer, format Format, report doctor.Report) error {
+	report = ForTable(format, report)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, report)
@@ -60,6 +61,7 @@ func WriteDoctorReport(w io.Writer, format Format, report doctor.Report) error {
 }
 
 func WriteAuthDoctorReport(w io.Writer, format Format, report doctor.AuthReport) error {
+	report = ForTable(format, report)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, report)

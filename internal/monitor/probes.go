@@ -83,8 +83,46 @@ func Probes(enabledExperiments ...string) []Probe {
 			URL:    info + "/api/v2/stock-prices/A005930/upper-lower",
 			Check:  statusAndPath("result.upperLimit", "number"),
 		},
+		Probe{
+			Name:   "quote-stock-news",
+			Method: "GET",
+			URL:    info + "/api/v2/news/companies/005930?number=1&size=10&orderBy=latest",
+			Check:  stockListCheck,
+		},
+		Probe{
+			Name:   "quote-stock-filings",
+			Method: "GET",
+			URL:    info + "/api/v1/stock-detail/companies/005930/filings?number=1&size=20",
+			Check:  stockListCheck,
+		},
+		Probe{
+			Name:   "quote-target-price",
+			Method: "GET",
+			URL:    info + "/api/v2/stock-infos/consensus/A005930",
+			Check:  statusAndPath("result.targetPrice.mean", "number"),
+		},
 	)
 	return out
+}
+
+// stockListCheck covers what `quote news` and `quote filings` need to read a page.
+// Samsung Electronics always has both, so an empty first page is a failure too.
+func stockListCheck(status int, body []byte) error {
+	if err := expectStatus(status, 200); err != nil {
+		return err
+	}
+	for _, field := range []struct{ path, typ string }{
+		{"result.lastPage", "bool"},
+		{"result.pagingParam.number", "number"},
+		{"result.body.0.id", "string"},
+		{"result.body.0.title", "string"},
+		{"result.body.0.createdAt", "string"},
+	} {
+		if err := expectPath(body, field.path, field.typ); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func statusAndPath(path, typ string) func(int, []byte) error {
