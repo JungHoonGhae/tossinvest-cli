@@ -708,6 +708,7 @@ type Quote struct {
 	Status          string    `json:"status,omitempty"`
 	BadgeCount      int       `json:"badge_count,omitempty"`
 	NoticeCount     int       `json:"notice_count,omitempty"`
+	Source          string    `json:"source,omitempty"` // "wts" or "official"
 	FetchedAt       time.Time `json:"fetched_at"`
 }
 

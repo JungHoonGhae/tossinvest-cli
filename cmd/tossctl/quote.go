@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -64,19 +64,26 @@ func newQuoteCmd(opts *rootOptions) *cobra.Command {
 			symbols := parseBatchSymbols(args)
 
 			fetchAndRender := func(ctx context.Context, w io.Writer) error {
-				quotes, err := fetchQuotesConcurrently(ctx, app.client, symbols)
-				if err != nil {
-					return err
-				}
-
-				if !batchChart {
-					return output.WriteQuotes(w, app.format, quotes)
-				}
-
 				warnW := io.Writer(cmd.ErrOrStderr())
 				if batchLive {
 					warnW = w
 				}
+
+				fetched, errs := app.client.GetQuotes(ctx, symbols, warnW)
+				quotes, failed := failedQuotes(symbols, fetched, errs)
+				if len(quotes) == 0 {
+					return failed
+				}
+				if failed != nil && batchLive {
+					// Returning it would throw away this frame's good rows.
+					fmt.Fprintf(warnW, "warning: %v\n", failed)
+					failed = nil
+				}
+
+				if !batchChart {
+					return errors.Join(output.WriteQuotes(w, app.format, quotes), failed)
+				}
+
 				var charts []domain.Chart
 				for _, q := range quotes {
 					// Symbol is populated by both adapters; ProductCode is empty
@@ -90,7 +97,7 @@ func newQuoteCmd(opts *rootOptions) *cobra.Command {
 					}
 					charts = append(charts, chart)
 				}
-				return output.WriteQuotesWithCharts(w, app.format, quotes, charts)
+				return errors.Join(output.WriteQuotesWithCharts(w, app.format, quotes, charts), failed)
 			}
 
 			if !batchLive {
@@ -492,42 +499,29 @@ func parseBatchSymbols(args []string) []string {
 	return symbols
 }
 
-type quoteFetcher interface {
-	GetQuote(ctx context.Context, symbol string) (domain.Quote, error)
-}
-
-// maxConcurrentQuotes bounds how many symbols are fetched at once in batch mode.
-// Each GetQuote fans out into several Toss HTTP calls, so a sequential loop over
-// many symbols is slow — especially under `--live` where it re-runs on a timer.
-// Modest fan-out keeps it polite to the upstream.
-const maxConcurrentQuotes = 6
-
-// fetchQuotesConcurrently fetches every symbol in parallel (bounded) and returns
-// the quotes in the original symbol order. It is fail-fast: if any symbol
-// errors, the first error by symbol order is returned (wrapped with the symbol).
-func fetchQuotesConcurrently(ctx context.Context, c quoteFetcher, symbols []string) ([]domain.Quote, error) {
-	quotes := make([]domain.Quote, len(symbols))
-	errs := make([]error, len(symbols))
-
-	sem := make(chan struct{}, maxConcurrentQuotes)
-	var wg sync.WaitGroup
-	for i, symbol := range symbols {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(i int, symbol string) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			quotes[i], errs[i] = c.GetQuote(ctx, symbol)
-		}(i, symbol)
-	}
-	wg.Wait()
-
+// failedQuotes splits a batch result into the quotes that arrived, in input
+// order, and one error naming the symbols that did not. The error is non-nil
+// whenever any symbol failed, so a partial batch still exits non-zero.
+func failedQuotes(symbols []string, quotes []domain.Quote, errs []error) ([]domain.Quote, error) {
+	var (
+		ok     []domain.Quote
+		failed []string
+		first  error
+	)
 	for i, err := range errs {
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", symbols[i], err)
+		if err == nil {
+			ok = append(ok, quotes[i])
+			continue
+		}
+		failed = append(failed, symbols[i])
+		if first == nil {
+			first = fmt.Errorf("%s: %w", symbols[i], err)
 		}
 	}
-	return quotes, nil
+	if len(ok) == 0 || first == nil {
+		return ok, first
+	}
+	return ok, fmt.Errorf("%d of %d symbols failed (%s): %w", len(failed), len(symbols), strings.Join(failed, ", "), first)
 }
 
 // parseSupplyKind maps the --type flag onto a domain kind. Unknown values fail
