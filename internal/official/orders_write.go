@@ -178,18 +178,6 @@ func formatDecimal(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-// acctHeaders resolves the account sequence (lazily if not set via
-// WithAccountSeq) and returns the extra-headers map for account-scoped order
-// endpoints. An error is returned when lazy resolution fails (e.g. no accounts
-// found or the accounts endpoint is unreachable).
-func (c *Client) acctHeaders(ctx context.Context) (map[string]string, error) {
-	seq, err := c.ensureAccountSeq(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]string{"X-Tossinvest-Account": strconv.Itoa(seq)}, nil
-}
-
 // ---------------------------------------------------------------------------
 // Mutation methods
 // ---------------------------------------------------------------------------
@@ -198,18 +186,14 @@ func (c *Client) acctHeaders(ctx context.Context) (map[string]string, error) {
 //
 // Endpoint: POST /api/v1/orders
 // Response: OrderResponse → orderId
-// Sends X-Tossinvest-Account when accountSeq is set.
+// Confirms the account first (orderAccountSeq) and sends it as X-Tossinvest-Account.
 func (c *Client) PlaceOrder(ctx context.Context, intent orderintent.PlaceIntent) (trading.MutationResult, error) {
 	body, err := buildOrderCreate(intent)
 	if err != nil {
 		return trading.MutationResult{}, fmt.Errorf("building order body: %w", err)
 	}
-	hdrs, err := c.acctHeaders(ctx)
-	if err != nil {
-		return trading.MutationResult{}, err
-	}
 	var resp apiOrderCreateResponse
-	if err := c.postWithHeaders(ctx, "/api/v1/orders", body, hdrs, &resp); err != nil {
+	if err := c.postAcct(ctx, "/api/v1/orders", body, &resp); err != nil {
 		return trading.MutationResult{}, err
 	}
 	return trading.MutationResult{
@@ -227,7 +211,7 @@ func (c *Client) PlaceOrder(ctx context.Context, intent orderintent.PlaceIntent)
 //
 // Endpoint: POST /api/v1/orders/{orderId}/cancel
 // Response: OrderOperationResponse → orderId (new identifier issued for the cancel)
-// Sends X-Tossinvest-Account when accountSeq is set.
+// Confirms the account first (orderAccountSeq) and sends it as X-Tossinvest-Account.
 // The orderId path segment is percent-encoded via url.PathEscape.
 //
 // The intent symbol is verified against the live order first: cancelling the
@@ -235,19 +219,19 @@ func (c *Client) PlaceOrder(ctx context.Context, intent orderintent.PlaceIntent)
 // hard refusal; a lookup failure is not (the order may still be live — the
 // uncertainty is reported on the result instead of stranding the cancel).
 func (c *Client) CancelOrder(ctx context.Context, intent orderintent.CancelIntent) (trading.MutationResult, error) {
+	seq, err := c.orderAccountSeq(ctx)
+	if err != nil {
+		return trading.MutationResult{}, err
+	}
 	var warnings []string
-	if live, err := c.OrderByID(ctx, intent.OrderID); err != nil {
+	if live, err := c.orderByID(ctx, seq, intent.OrderID); err != nil {
 		warnings = append(warnings, fmt.Sprintf("Could not verify order symbol before cancel (%v); proceeding with %q", err, intent.OrderID))
 	} else if !cancelSymbolsMatch(intent.Symbol, live.Symbol) {
 		return trading.MutationResult{}, fmt.Errorf("refusing to cancel order %q: it belongs to %q, not %q", intent.OrderID, live.Symbol, intent.Symbol)
 	}
 	path := "/api/v1/orders/" + url.PathEscape(intent.OrderID) + "/cancel"
-	hdrs, err := c.acctHeaders(ctx)
-	if err != nil {
-		return trading.MutationResult{}, err
-	}
 	var resp apiOrderOperationResponse
-	if err := c.postWithHeaders(ctx, path, struct{}{}, hdrs, &resp); err != nil {
+	if err := c.postWithHeaders(ctx, path, struct{}{}, accountHeader(seq), &resp); err != nil {
 		return trading.MutationResult{}, err
 	}
 	return trading.MutationResult{
@@ -273,7 +257,7 @@ func cancelSymbolsMatch(want, got string) bool {
 //
 // Endpoint: POST /api/v1/orders/{orderId}/modify
 // Response: OrderOperationResponse → orderId
-// Sends X-Tossinvest-Account when accountSeq is set.
+// Confirms the account first (orderAccountSeq) and sends it as X-Tossinvest-Account.
 //
 // The official modify schema requires orderType and takes price for LIMIT
 // only. Guessing MARKET when no price is given would silently convert a limit
@@ -291,7 +275,11 @@ func (c *Client) ModifyOrder(ctx context.Context, intent orderintent.AmendIntent
 	if err != nil {
 		return trading.MutationResult{}, err
 	}
-	live, err := c.OrderByID(ctx, intent.OrderID)
+	seq, err := c.orderAccountSeq(ctx)
+	if err != nil {
+		return trading.MutationResult{}, err
+	}
+	live, err := c.orderByID(ctx, seq, intent.OrderID)
 	if err != nil {
 		return trading.MutationResult{}, fmt.Errorf("could not verify the order currency, so the amend was not sent: %w", err)
 	}
@@ -303,12 +291,8 @@ func (c *Client) ModifyOrder(ctx context.Context, intent orderintent.AmendIntent
 	}
 
 	path := "/api/v1/orders/" + url.PathEscape(intent.OrderID) + "/modify"
-	hdrs, err := c.acctHeaders(ctx)
-	if err != nil {
-		return trading.MutationResult{}, err
-	}
 	var resp apiOrderOperationResponse
-	if err := c.postWithHeaders(ctx, path, body, hdrs, &resp); err != nil {
+	if err := c.postWithHeaders(ctx, path, body, accountHeader(seq), &resp); err != nil {
 		return trading.MutationResult{}, err
 	}
 	return trading.MutationResult{

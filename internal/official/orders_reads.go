@@ -131,8 +131,18 @@ func (c *Client) Orders(ctx context.Context, filter OrdersFilter) (domain.OrderL
 // OrderByID fetches a single order by its unique ID.
 // Requires the X-Tossinvest-Account header; configure via WithAccountSeq.
 func (c *Client) OrderByID(ctx context.Context, orderID string) (domain.Order, error) {
+	seq, err := c.ensureAccountSeq(ctx)
+	if err != nil {
+		return domain.Order{}, err
+	}
+	return c.orderByID(ctx, seq, orderID)
+}
+
+// orderByID reads the order from one given account, so cancel and amend check
+// it in the same account they are about to write to.
+func (c *Client) orderByID(ctx context.Context, seq int, orderID string) (domain.Order, error) {
 	var raw apiOrder
-	if err := c.getAcct(ctx, "/api/v1/orders/"+url.PathEscape(orderID), nil, &raw); err != nil {
+	if err := c.getForAccount(ctx, seq, "/api/v1/orders/"+url.PathEscape(orderID), nil, &raw); err != nil {
 		return domain.Order{}, err
 	}
 	return adaptOrder(raw), nil

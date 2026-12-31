@@ -51,27 +51,96 @@ class LoginGuidanceTests(unittest.TestCase):
             "Answer letter: '뻐' — select this on your phone after opening the login request."
         )
 
-    def test_refreshed_link_is_retried_until_it_can_be_read(self):
-        old, new = "https://example.test/old", "https://example.test/new"
-        # None: the refreshed QR could not be read.
-        # old: the page still shows the previous QR image.
-        for first_read in (None, old):
-            with self.subTest(first_read=first_read):
-                state = cli.QRState(None)
-                with (
-                    patch.object(cli, "log") as log,
-                    patch.object(cli, "decode_qr_url", side_effect=[old, first_read, new]) as decode,
-                ):
-                    state.handle_api_payload({"qrCode": "data:image/png;base64,b2xk"})
-                    state.flush_decode(None)
-                    state.handle_api_payload({"qrCode": "data:image/png;base64,bmV3"})
-                    for _ in range(3):  # login loop ticks
-                        state.flush_decode(None)
 
-                links = [c.args[0] for c in log.call_args_list if c.args[0].startswith("QR URL:")]
-                self.assertEqual(links, [f"QR URL: {old}", f"QR URL: {new}"])
-                # Once the new link is printed, decoding stops.
-                self.assertEqual(decode.call_count, 3)
+def qr(name):
+    return {"qrCode": f"data:image/png;base64,{name}"}
+
+
+class LoginLinkRefreshTests(unittest.TestCase):
+    """The page is faked by answering decode_qr_url; no browser, no network."""
+
+    def setUp(self):
+        self.lines = []
+        patcher = patch.object(cli, "log", side_effect=self.lines.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def links(self):
+        return [line for line in self.lines if line.startswith("QR URL:")]
+
+    def test_refreshed_link_is_retried_and_the_old_one_is_called_expired(self):
+        state = cli.QRState(None)
+        with patch.object(cli, "decode_qr_url", side_effect=["old", None, "new"]) as decode:
+            state.handle_api_payload(qr("OLD"))
+            state.flush_decode(None)
+            state.handle_api_payload(qr("NEW"))
+            # Said at once, not after the new link is found.
+            self.assertIn("previous login link has expired", self.lines[-1])
+            self.assertIsNone(state.url)
+            for _ in range(4):  # login loop ticks
+                state.flush_decode(None)
+
+        self.assertEqual(self.links(), ["QR URL: old", "QR URL: new"])
+        # Once the new link is printed, decoding stops.
+        self.assertEqual(decode.call_count, 3)
+
+    def test_link_is_read_from_the_issued_qr_not_from_the_page_image(self):
+        page = Mock()
+        cli.decode_qr_url(page, "data:image/png;base64,NEW")
+        script, argument = page.evaluate.call_args.args
+        self.assertEqual(argument, "data:image/png;base64,NEW")
+        self.assertNotIn("querySelector", script)
+
+    def test_refresh_during_a_read_discards_the_expired_link(self):
+        state = cli.QRState(None)
+
+        def refresh_while_reading(_page, code):
+            if code.endswith("B"):
+                state.handle_api_payload(qr("C"))
+            return f"link-{code[-1]}"
+
+        with patch.object(cli, "decode_qr_url", side_effect=refresh_while_reading):
+            state.handle_api_payload(qr("B"))
+            state.flush_decode(None)
+            state.flush_decode(None)
+
+        self.assertEqual(self.links(), ["QR URL: link-C"])
+
+    def test_unreadable_link_stops_after_the_attempt_limit_with_guidance(self):
+        state = cli.QRState(None)
+        with patch.object(cli, "decode_qr_url", return_value=None) as decode:
+            state.handle_api_payload(qr("BAD"))
+            for _ in range(cli.LINK_READ_MAX_ATTEMPTS + 5):
+                state.flush_decode(None)
+            self.assertEqual(decode.call_count, cli.LINK_READ_MAX_ATTEMPTS)
+            self.assertEqual(len(self.lines), 1)
+            self.assertIn("tossctl auth login --link", self.lines[0])
+            # A later refresh gets its own attempts.
+            state.handle_api_payload(qr("BAD2"))
+            state.flush_decode(None)
+            self.assertEqual(decode.call_count, cli.LINK_READ_MAX_ATTEMPTS + 1)
+
+    def test_unreadable_link_stops_after_the_time_limit(self):
+        state = cli.QRState(None)
+        with (
+            patch.object(cli, "decode_qr_url", return_value=None) as decode,
+            patch.object(cli.time, "monotonic", side_effect=[100, 100 + cli.LINK_READ_MAX_SECONDS]),
+        ):
+            state.handle_api_payload(qr("BAD"))
+            state.flush_decode(None)
+            state.flush_decode(None)
+        self.assertEqual(decode.call_count, 1)
+        self.assertIn("Could not read the login link", self.lines[-1])
+
+    def test_guidance_only_offers_a_qr_the_user_can_actually_see(self):
+        self.assertIn("browser window", cli.QRState(None, headless=False).link_unreadable_help())
+        state = cli.QRState(Path("/tmp/unused-qr.png"))
+        with patch.object(cli, "save_qr_png", return_value=True):
+            state.handle_api_payload(qr("GOOD"))
+        self.assertIn("/tmp/unused-qr.png", state.link_unreadable_help())
+        with patch.object(cli, "save_qr_png", return_value=False):
+            state.handle_api_payload(qr("BAD"))
+        self.assertIn("--phone", state.link_unreadable_help())
 
 
 if __name__ == "__main__":

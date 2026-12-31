@@ -128,7 +128,7 @@ tossctl account overview
 tossctl portfolio briefing
 
 # 실시간 체결 구독과 API 변경 감시
-tossctl stream --trade A005930
+tossctl stream --trade 005930
 tossctl monitor api           # 읽기 전용 점검; 통과 0, 실패 1
 ```
 
