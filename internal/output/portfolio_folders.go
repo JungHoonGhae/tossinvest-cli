@@ -16,9 +16,11 @@ func WritePortfolioFolders(w io.Writer, format Format, view domain.PortfolioFold
 	case FormatJSON:
 		return writeJSON(w, view)
 	case FormatCSV:
+		// Folder rows keep writing 0 in the holding-only commission columns.
+		noItem := domain.PortfolioFolderItem{Commission: domain.AssetAmount{USD: new(float64)}}
 		rows := make([][]string, 0, len(view.Folders))
 		for _, folder := range view.Folders {
-			rows = append(rows, portfolioFolderCSVRow("folder", folder, domain.PortfolioFolderItem{}))
+			rows = append(rows, portfolioFolderCSVRow("folder", folder, noItem))
 			for _, item := range folder.Items {
 				rows = append(rows, portfolioFolderCSVRow("holding", folder, item))
 			}
@@ -34,10 +36,10 @@ func WritePortfolioFolders(w io.Writer, format Format, view domain.PortfolioFold
 	case FormatTable:
 		if _, err := fmt.Fprintf(w,
 			"Portfolio: evaluated=%s (%s), after fees=%s (%s), P/L=%s (%s), after fees=%s (%s)\nHidden holdings: %d (amount=%s)\n",
-			formatKRW(view.EvaluatedAmount.KRW), formatUSD(view.EvaluatedAmount.USD),
-			formatKRW(view.EvaluatedAmountAfterFees.KRW), formatUSD(view.EvaluatedAmountAfterFees.USD),
-			formatKRW(view.ProfitLossAmount.KRW), formatUSD(view.ProfitLossAmount.USD),
-			formatKRW(view.ProfitLossAfterFees.KRW), formatUSD(view.ProfitLossAfterFees.USD),
+			formatKRW(view.EvaluatedAmount.KRW), optUSD(view.EvaluatedAmount.USD),
+			formatKRW(view.EvaluatedAmountAfterFees.KRW), optUSD(view.EvaluatedAmountAfterFees.USD),
+			formatKRW(view.ProfitLossAmount.KRW), optUSD(view.ProfitLossAmount.USD),
+			formatKRW(view.ProfitLossAfterFees.KRW), optUSD(view.ProfitLossAfterFees.USD),
 			view.Hidden.Count, formatKRW(view.Hidden.Amount),
 		); err != nil {
 			return err
@@ -91,9 +93,9 @@ func portfolioFolderCSVRow(rowType string, folder domain.PortfolioFolder, item d
 	return []string{
 		rowType, folder.Name, folder.Type, strconv.FormatBool(folder.Default),
 		item.ProductCode, item.Symbol, item.Name, formatFloat(item.Quantity), formatFloat(item.TradableQuantity), item.MarketDivision,
-		formatFloat(evaluated.KRW), formatFloat(evaluated.USD), formatFloat(evaluatedAfterFees.KRW), formatFloat(evaluatedAfterFees.USD),
-		formatFloat(profitLoss.KRW), formatFloat(profitLoss.USD), formatFloat(profitLossAfterFees.KRW), formatFloat(profitLossAfterFees.USD),
-		formatFloat(profitLossRate.KRW), formatFloat(profitLossRate.USD), formatFloat(profitLossRateAfterFees.KRW), formatFloat(profitLossRateAfterFees.USD),
-		formatFloat(item.Commission.KRW), formatFloat(item.Commission.USD),
+		formatFloat(evaluated.KRW), optFloat(evaluated.USD), formatFloat(evaluatedAfterFees.KRW), optFloat(evaluatedAfterFees.USD),
+		formatFloat(profitLoss.KRW), optFloat(profitLoss.USD), formatFloat(profitLossAfterFees.KRW), optFloat(profitLossAfterFees.USD),
+		formatFloat(profitLossRate.KRW), optFloat(profitLossRate.USD), formatFloat(profitLossRateAfterFees.KRW), optFloat(profitLossRateAfterFees.USD),
+		formatFloat(item.Commission.KRW), optFloat(item.Commission.USD),
 	}
 }

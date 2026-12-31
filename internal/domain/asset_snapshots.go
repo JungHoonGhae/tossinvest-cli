@@ -2,16 +2,18 @@ package domain
 
 import "time"
 
-// AssetAmount is one portfolio value expressed in both KRW and USD.
+// AssetAmount is one portfolio value expressed in both KRW and USD. USD is nil
+// when Toss sends no USD value, which is not the same as zero dollars.
 type AssetAmount struct {
-	KRW float64 `json:"krw"`
-	USD float64 `json:"usd"`
+	KRW float64  `json:"krw"`
+	USD *float64 `json:"usd"`
 }
 
 // AssetRate is one portfolio return rate expressed on the KRW and USD bases.
+// USD is nil when Toss sends no USD value.
 type AssetRate struct {
-	KRW float64 `json:"krw"`
-	USD float64 `json:"usd"`
+	KRW float64  `json:"krw"`
+	USD *float64 `json:"usd"`
 }
 
 // AssetSnapshotScope identifies whether a valuation covers all accounts or

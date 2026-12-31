@@ -267,12 +267,14 @@ func validatePortfolioAssetPair(raw json.RawMessage, path string) error {
 	if len(bytes.TrimSpace(raw)) == 0 || json.Unmarshal(raw, &fields) != nil || fields == nil {
 		return fmt.Errorf("%s must be an object", path)
 	}
-	for _, currency := range []string{"krw", "usd"} {
-		if err := requirePortfolioJSONType(fields, currency, "number", path+"."+currency); err != nil {
-			return err
-		}
+	if err := requirePortfolioJSONType(fields, "krw", "number", path+".krw"); err != nil {
+		return err
 	}
-	return nil
+	// Toss sends a null USD when it has no USD value; a missing key is an error.
+	if bytes.Equal(bytes.TrimSpace(fields["usd"]), []byte("null")) {
+		return nil
+	}
+	return requirePortfolioJSONType(fields, "usd", "number", path+".usd")
 }
 
 func requirePortfolioNonEmptyString(fields map[string]json.RawMessage, name, path string) error {

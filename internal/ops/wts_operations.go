@@ -236,6 +236,56 @@ func statusAndPaths(expected ...[2]string) func(int, []byte) error {
 	}
 }
 
+// checkIndexInfo accepts a response without session info, as seen on a holiday.
+// When the open state is present, the session times must be too.
+func checkIndexInfo(status int, body []byte) error {
+	if err := statusAndPaths(
+		[2]string{"result.priceFeedType.code", "string"},
+		[2]string{"result.priceFeedType.description", "string"},
+	)(status, body); err != nil {
+		return err
+	}
+	var env struct {
+		Result struct {
+			TradingStartAt any `json:"tradingStartAt"`
+			TradingEndAt   any `json:"tradingEndAt"`
+			MarketOpen     any `json:"isMarketOpen"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return fmt.Errorf("decode index info: %v", err)
+	}
+	info := env.Result
+	for _, field := range []struct {
+		path, kind string
+		value      any
+	}{
+		{"result.isMarketOpen", "bool", info.MarketOpen},
+		{"result.tradingStartAt", "string", info.TradingStartAt},
+		{"result.tradingEndAt", "string", info.TradingEndAt},
+	} {
+		if field.value == nil && info.MarketOpen == nil {
+			continue
+		}
+		if err := ExpectPath(body, field.path, field.kind); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// expectPathKind is ExpectPath with alternatives, such as "number|null" for a
+// USD value Toss does not always have. The key itself must still be present.
+func expectPathKind(body []byte, path, kinds string) error {
+	var err error
+	for _, kind := range strings.Split(kinds, "|") {
+		if err = ExpectPath(body, path, kind); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 func statusAndCursorPage() func(int, []byte) error {
 	return func(status int, body []byte) error {
 		if err := ExpectStatus(status, 200); err != nil {
@@ -339,14 +389,8 @@ func wtsOperations() []Operation {
 					[2]string{"result.base", "number"},
 				)},
 			ExtraProbes: []ProbeSpec{{Name: "index-info", Method: "GET",
-				URL: probeInfo + "/api/v2/index-infos/KGG01P",
-				Check: statusAndPaths(
-					[2]string{"result.priceFeedType.code", "string"},
-					[2]string{"result.priceFeedType.description", "string"},
-					[2]string{"result.tradingStartAt", "string"},
-					[2]string{"result.tradingEndAt", "string"},
-					[2]string{"result.isMarketOpen", "bool"},
-				)}},
+				URL:   probeInfo + "/api/v2/index-infos/KGG01P",
+				Check: checkIndexInfo}},
 			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
 				query, err := argString(args, "query")
 				if err != nil {
@@ -818,11 +862,11 @@ func wtsOperations() []Operation {
 							{"hiddenStock.all", "bool"},
 							{"hiddenStock.amount", "number"},
 							{"evaluatedAmountAfterFees.krw", "number"},
-							{"evaluatedAmountAfterFees.usd", "number"},
+							{"evaluatedAmountAfterFees.usd", "number|null"},
 							{"profitLossAmountAfterFees.krw", "number"},
-							{"profitLossAmountAfterFees.usd", "number"},
+							{"profitLossAmountAfterFees.usd", "number|null"},
 						} {
-							if err := ExpectPath(section.Data, expected[0], expected[1]); err != nil {
+							if err := expectPathKind(section.Data, expected[0], expected[1]); err != nil {
 								return err
 							}
 						}
@@ -837,11 +881,11 @@ func wtsOperations() []Operation {
 								{"folderName", "string"},
 								{"folderType", "string"},
 								{"evaluatedAmountAfterFees.krw", "number"},
-								{"evaluatedAmountAfterFees.usd", "number"},
+								{"evaluatedAmountAfterFees.usd", "number|null"},
 								{"profitLossAmountAfterFees.krw", "number"},
-								{"profitLossAmountAfterFees.usd", "number"},
+								{"profitLossAmountAfterFees.usd", "number|null"},
 							} {
-								if err := ExpectPath(folder, expected[0], expected[1]); err != nil {
+								if err := expectPathKind(folder, expected[0], expected[1]); err != nil {
 									return fmt.Errorf("folders[%d].%w", index, err)
 								}
 							}
@@ -869,11 +913,11 @@ func wtsOperations() []Operation {
 								}
 								for _, expected := range [][2]string{
 									{"evaluatedAmountAfterFees.krw", "number"},
-									{"evaluatedAmountAfterFees.usd", "number"},
+									{"evaluatedAmountAfterFees.usd", "number|null"},
 									{"profitLossAmountAfterFees.krw", "number"},
-									{"profitLossAmountAfterFees.usd", "number"},
+									{"profitLossAmountAfterFees.usd", "number|null"},
 								} {
-									if err := ExpectPath(item, expected[0], expected[1]); err != nil {
+									if err := expectPathKind(item, expected[0], expected[1]); err != nil {
 										return fmt.Errorf("folders[%d].items[%d].%w", index, itemIndex, err)
 									}
 								}

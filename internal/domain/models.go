@@ -264,24 +264,25 @@ type IndexPriceFeed struct {
 
 // IndexQuote is a detailed quote for a single market index (지수 상세 시세).
 type IndexQuote struct {
-	Code           string         `json:"code"`
-	Name           string         `json:"name"`
-	Nation         string         `json:"nation,omitempty"`
-	Open           float64        `json:"open"`
-	High           float64        `json:"high"`
-	Low            float64        `json:"low"`
-	Close          float64        `json:"close"`
-	Base           float64        `json:"base"`
-	Change         float64        `json:"change"`
-	ChangeRate     float64        `json:"change_rate"`
-	Volume         float64        `json:"volume,omitempty"`
-	High52w        float64        `json:"high_52w,omitempty"`
-	Low52w         float64        `json:"low_52w,omitempty"`
-	PriceFeed      IndexPriceFeed `json:"price_feed"`
-	TradingStartAt string         `json:"trading_start_at"`
-	TradingEndAt   string         `json:"trading_end_at"`
-	MarketOpen     bool           `json:"market_open"`
-	FetchedAt      time.Time      `json:"fetched_at"`
+	Code       string         `json:"code"`
+	Name       string         `json:"name"`
+	Nation     string         `json:"nation,omitempty"`
+	Open       float64        `json:"open"`
+	High       float64        `json:"high"`
+	Low        float64        `json:"low"`
+	Close      float64        `json:"close"`
+	Base       float64        `json:"base"`
+	Change     float64        `json:"change"`
+	ChangeRate float64        `json:"change_rate"`
+	Volume     float64        `json:"volume,omitempty"`
+	High52w    float64        `json:"high_52w,omitempty"`
+	Low52w     float64        `json:"low_52w,omitempty"`
+	PriceFeed  IndexPriceFeed `json:"price_feed"`
+	// Toss can leave these out, as seen on a holiday. nil means unknown, not closed.
+	TradingStartAt *string   `json:"trading_start_at"`
+	TradingEndAt   *string   `json:"trading_end_at"`
+	MarketOpen     *bool     `json:"market_open"`
+	FetchedAt      time.Time `json:"fetched_at"`
 }
 
 // RankedStock is one entry in the realtime popularity ranking (실시간 인기 순위).

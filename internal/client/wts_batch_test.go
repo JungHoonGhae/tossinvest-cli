@@ -196,7 +196,7 @@ func TestGetIndexDetail(t *testing.T) {
 		t.Errorf("expected computed change, got %+v", q)
 	}
 	if q.PriceFeed.Code != "REAL_TIME" || q.PriceFeed.Description != "실시간" ||
-		q.TradingStartAt != "2026-09-03T22:30:00+09:00" || q.TradingEndAt != "2026-09-04T05:00:00+09:00" || !q.MarketOpen {
+		*q.TradingStartAt != "2026-09-03T22:30:00+09:00" || *q.TradingEndAt != "2026-09-04T05:00:00+09:00" || !*q.MarketOpen {
 		t.Errorf("verified index session metadata was not merged: %+v", q)
 	}
 
@@ -270,6 +270,45 @@ func TestGetIndexDetailHandlesZeroBaseAndLabelsDependencyFailure(t *testing.T) {
 			t.Fatalf("error=%v", err)
 		}
 	})
+
+	for name, tc := range map[string]struct {
+		info    string
+		wantErr string
+	}{
+		"holiday response has no session info": {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""}}}`, ""},
+		"closed market needs session times":    {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":false}}`, "tradingStartAt, tradingEndAt"},
+		"price feed is required":               {`{"result":{"isMarketOpen":true}}`, "priceFeedType.code"},
+		"open market needs session times":      {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":true}}`, "tradingStartAt, tradingEndAt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.Contains(r.URL.Path, "/indicator/index"):
+					_, _ = w.Write([]byte(`{"result":{"majorIndicatorInfos":[{"code":"SESSION.IDX","displayName":"Session","nation":"kr","price":{"latestPrice":100,"basePrice":90}}]}}`))
+				case strings.Contains(r.URL.Path, "/api/v1/index-prices/SESSION.IDX"):
+					_, _ = w.Write([]byte(`{"result":{"open":90,"high":100,"low":90,"close":100,"base":90}}`))
+				case strings.Contains(r.URL.Path, "/api/v2/index-infos/SESSION.IDX"):
+					_, _ = w.Write([]byte(tc.info))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			got, err := testClientFor(srv).GetIndexDetail(context.Background(), "SESSION.IDX")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error=%v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Close != 100 || got.TradingStartAt != nil || got.TradingEndAt != nil || got.MarketOpen != nil {
+				t.Fatalf("holiday quote=%#v", got)
+			}
+		})
+	}
 
 	t.Run("price dependency fails first", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
