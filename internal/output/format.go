@@ -7,7 +7,8 @@ import (
 	"io"
 	"reflect"
 	"strings"
-	"unicode"
+
+	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 )
 
 type Format string
@@ -44,14 +45,14 @@ func ForTable[T any](format Format, data T) T {
 	return data
 }
 
-// withoutControlsIn copies v, applying withoutControls to its strings. The
+// withoutControlsIn copies v, applying privacy.PrintableText to its strings. The
 // caller's data is never modified.
 func withoutControlsIn(v reflect.Value) reflect.Value {
 	out := reflect.New(v.Type()).Elem()
 	out.Set(v)
 	switch v.Kind() {
 	case reflect.String:
-		out.SetString(withoutControls(v.String()))
+		out.SetString(privacy.PrintableText(v.String()))
 	case reflect.Pointer:
 		if !v.IsNil() {
 			out.Set(reflect.New(v.Type().Elem()))
@@ -87,20 +88,6 @@ func withoutControlsIn(v reflect.Value) reflect.Value {
 		}
 	}
 	return out
-}
-
-// withoutControls turns control characters and line separators into spaces and
-// drops bidirectional controls, which have no width. Joiners used by emoji stay.
-func withoutControls(text string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsControl(r), r == '\u2028', r == '\u2029':
-			return ' '
-		case unicode.Is(unicode.Bidi_Control, r):
-			return -1
-		}
-		return r
-	}, text)
 }
 
 // WriteJSON is writeJSON for callers outside this package. `tossctl ops` is a
