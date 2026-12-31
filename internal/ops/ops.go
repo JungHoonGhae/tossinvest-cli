@@ -320,12 +320,24 @@ func (c *Catalog) visible(o Operation) bool {
 // List returns operations whose searchable text contains every word of query
 // (case-insensitive, any order). Operations containing the whole phrase come
 // first; otherwise catalog order is kept. An empty query returns all operations.
+// When nothing contains every word, filler words such as 조회 are ignored.
 // The result is capped at limit (<=0 means the default of 200).
 func (c *Catalog) List(query string, limit int) []Operation {
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
 	words := strings.Fields(strings.ToLower(query))
+	found := c.matching(words)
+	if len(found) == 0 {
+		rest := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return slices.Contains(fillerWords, w) })
+		if len(rest) > 0 && len(rest) < len(words) {
+			found = c.matching(rest)
+		}
+	}
+	return found[:min(limit, len(found))]
+}
+
+func (c *Catalog) matching(words []string) []Operation {
 	phrase := strings.Join(words, " ")
 	out := make([]Operation, 0, len(c.ops))
 	var wordsOnly []Operation
@@ -341,8 +353,7 @@ func (c *Catalog) List(query string, limit int) []Operation {
 			wordsOnly = append(wordsOnly, o)
 		}
 	}
-	out = append(out, wordsOnly...)
-	return out[:min(limit, len(out))]
+	return append(out, wordsOnly...)
 }
 
 // ListItems returns the compact, adapter-independent discovery projection.
