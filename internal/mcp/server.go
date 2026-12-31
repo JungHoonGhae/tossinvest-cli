@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
+	"sort"
 	"strconv"
 	"time"
 
@@ -409,17 +411,17 @@ func toolResult(payload any, isError bool) (any, *rpcError) {
 		return nil, &rpcError{Code: codeInvalidParams, Message: "encoding result: " + err.Error()}
 	}
 	if len(text) > maxResultBytes {
-		var v any
-		if jsoninput.Decode(text, &v) == nil {
-			if trimmed, terr := json.MarshalIndent(shrinkToCap(v), "", "  "); terr == nil {
-				text = trimmed
-			}
-		}
+		// Indentation is about a third of a list's bytes; spend them on rows.
+		return compactToolResult(payload, isError)
 	}
+	return textResult(text, isError), nil
+}
+
+func textResult(text []byte, isError bool) map[string]any {
 	return map[string]any{
 		"content": []map[string]any{{"type": "text", "text": string(text)}},
 		"isError": isError,
-	}, nil
+	}
 }
 
 // --- result size cap ---------------------------------------------------------
@@ -433,6 +435,13 @@ const (
 	omittedResultKey = "_omitted_result"
 )
 
+// omittedAdvice follows a trimmed result once, as its own text block, so that a
+// result with many trimmed arrays does not spend its budget repeating it.
+const omittedAdvice = "This result is incomplete: see each _omitted_items marker. " +
+	"If it is one page of a longer list, its next_cursor (or next page) starts after the omitted rows and would skip them: " +
+	"repeat the same request with a smaller limit (or size/count) before moving on. " +
+	"Otherwise narrow the request, select columns with 'fields', or use the CLI for the full list."
+
 // omittedItems is a private in-memory marker so an upstream response whose
 // last row happens to contain an `_omitted_items` field is never mistaken for
 // a marker created by this transport. It still marshals to the documented JSON
@@ -442,37 +451,35 @@ type omittedItems struct {
 	Note  string `json:"_note"`
 }
 
-// shrinkToCap repeatedly trims the largest array in a decoded JSON value until
-// the re-encoded value fits maxResultBytes, appending an explicit placeholder to
-// every array it trims. When no array can be reduced, it replaces the payload
-// with an explicit omission object so the transport limit remains an invariant.
+// shrinkToCap trims arrays in a decoded JSON value until its compact encoding
+// fits maxResultBytes, keeping as many rows as fit and appending an explicit
+// placeholder to every array it trims. When no array can be reduced, it replaces
+// the payload with an explicit omission object so the transport limit remains an
+// invariant.
 func shrinkToCap(v any) any {
 	holder := map[string]any{"v": v} // gives the root a setter
+	size := func() int {
+		text, err := json.Marshal(holder["v"])
+		if err != nil {
+			return 0 // unreachable: v was decoded from JSON
+		}
+		return len(text)
+	}
 	for {
-		text, err := json.MarshalIndent(holder["v"], "", "  ")
-		if err != nil || len(text) <= maxResultBytes {
+		total := size()
+		if total <= maxResultBytes {
 			return holder["v"]
 		}
-		var (
-			best     []any
-			bestKey  string
-			bestSet  func(any)
-			bestSize int
-		)
-		walkSlices(holder, "", nil, func(s []any, key string, set func(any)) {
-			if keepable(s) == 0 {
-				return
-			}
-			enc, err := json.MarshalIndent(s, "", "  ")
-			if err != nil || len(enc) <= bestSize {
-				return
-			}
-			best, bestKey, bestSet, bestSize = s, key, set, len(enc)
-		})
-		if bestSet == nil {
+		// Prefer arrays that can give up rows and still show one, so a single
+		// oversized row sheds its nested rows before it is dropped whole.
+		rows, key, set := largestSlice(holder, 2)
+		if set == nil {
+			rows, key, set = largestSlice(holder, 1)
+		}
+		if set == nil {
 			return map[string]any{
 				omittedResultKey:  true,
-				"_original_bytes": len(text),
+				"_original_bytes": total,
 				"_note": fmt.Sprintf(
 					"result omitted: payload exceeded the %d-byte MCP limit and contained no array rows that could be trimmed. Narrow the request or use the CLI for the full result.",
 					maxResultBytes,
@@ -482,9 +489,37 @@ func shrinkToCap(v any) any {
 		// Only chart candles (domain.Chart, oldest-first) drop from the front so
 		// the newest bars survive. Every other array — calendars, news, the
 		// newest-first indicator candles — keeps its head (status quo).
-		fromFront := bestKey == "candles" && ascendingByTime(best)
-		bestSet(trim(best, bestSize, len(text)-maxResultBytes, fromFront))
+		fromFront := key == "candles" && ascendingByTime(rows)
+		n := keepable(rows)
+		// Keep sizes 1..fitting fit; none does when fitting is 0.
+		fitting := sort.Search(n-1, func(i int) bool {
+			set(trim(rows, i+1, fromFront))
+			return size() > maxResultBytes
+		})
+		if fitting == 0 {
+			// Halve rather than empty: the first row may still shrink, and other
+			// big arrays should share the loss. A last single row goes (1/2 == 0).
+			fitting = n / 2
+		}
+		set(trim(rows, fitting, fromFront))
 	}
+}
+
+// largestSlice finds the array with the longest encoding among those holding at
+// least minRows real elements. The setter is nil when there is none.
+func largestSlice(v any, minRows int) (best []any, bestKey string, bestSet func(any)) {
+	bestSize := 0
+	walkSlices(v, "", nil, func(s []any, key string, set func(any)) {
+		if keepable(s) < minRows {
+			return
+		}
+		enc, err := json.Marshal(s)
+		if err != nil || len(enc) <= bestSize {
+			return
+		}
+		best, bestKey, bestSet, bestSize = s, key, set, len(enc)
+	})
+	return best, bestKey, bestSet
 }
 
 // keepable reports how many real (non-placeholder) elements an array holds.
@@ -497,53 +532,25 @@ func keepable(s []any) int {
 	return len(s)
 }
 
-// trim drops elements from s — roughly enough to shed `excess` bytes given the
-// array encodes to `size` bytes — and records the total number dropped so far
-// in a trailing placeholder. It always drops at least one element, so
-// shrinkToCap's loop terminates; overshooting the cap only costs another pass.
+// trim returns a copy of s with only keep of its real elements, and records the
+// total number dropped so far in a trailing placeholder.
 //
 // fromFront drops from the FRONT (oldest-first chart candles keep their newest
 // bars); otherwise the tail is dropped. The placeholder stays trailing either
 // way and still counts every dropped row.
-func trim(s []any, size, excess int, fromFront bool) []any {
-	n, dropped := keepable(s), 0
+func trim(s []any, keep int, fromFront bool) []any {
+	n := keepable(s)
+	dropped := n - keep
 	if n < len(s) {
-		dropped = s[len(s)-1].(omittedItems).Count
+		dropped += s[len(s)-1].(omittedItems).Count
 	}
-	// Estimate how many average-sized rows must be removed. This avoids the
-	// overflowing n*(size-excess) calculation flagged by CodeQL while remaining
-	// deliberately conservative; shrinkToCap simply takes another pass if the
-	// placeholder overhead leaves the result above the cap.
-	bytesPerItem := 1
-	if n > 0 && size > n {
-		bytesPerItem = size / n
-	}
-	drop := 1
-	if excess > 0 {
-		drop = excess / bytesPerItem
-		if excess%bytesPerItem != 0 {
-			drop++
-		}
-		if drop < 1 {
-			drop = 1
-		}
-	}
-	if drop > n {
-		drop = n
-	}
-	dropped += drop
-	// drop is always at least one, so len(s) has room for the kept rows plus
-	// the omission marker. Using the existing length as capacity avoids an
-	// attacker-controlled addition in the allocation-size expression.
-	out := make([]any, 0, len(s))
+	kept := s[:keep]
 	if fromFront {
-		out = append(out, s[drop:n]...)
-	} else {
-		out = append(out, s[:n-drop]...)
+		kept = s[n-keep : n]
 	}
-	return append(out, omittedItems{
+	return append(slices.Clone(kept), omittedItems{
 		Count: dropped,
-		Note:  fmt.Sprintf("%d items omitted: result exceeded the %d-byte MCP limit. Narrow the request (see describe_operation params) or use the CLI for the full list.", dropped, maxResultBytes),
+		Note:  fmt.Sprintf("%d items omitted: result exceeded the %d-byte MCP limit and only %d fit.", dropped, maxResultBytes, keep),
 	})
 }
 
@@ -726,24 +733,25 @@ func (s *Server) listOperationsPayload(query string, limit int) any {
 	return map[string]any{"count": len(items), "operations": items}
 }
 
-// compactToolResult keeps the discovery index below the MCP result cap without
-// removing routing summaries. Human-facing `tossctl ops list` remains indented;
-// only the model-consumed MCP index uses compact JSON.
+// compactToolResult encodes without indentation and trims whatever still exceeds
+// the cap. The discovery index always uses it, so routing summaries stay whole;
+// other results use it once their indented form is too big.
 func compactToolResult(payload any, isError bool) (any, *rpcError) {
 	text, err := json.Marshal(payload)
 	if err != nil {
 		return nil, &rpcError{Code: codeInvalidParams, Message: "encoding result: " + err.Error()}
 	}
+	advice := ""
 	if len(text) > maxResultBytes {
 		var v any
 		if jsoninput.Decode(text, &v) == nil {
 			if trimmed, terr := json.Marshal(shrinkToCap(v)); terr == nil {
 				text = trimmed
+				if bytes.Contains(text, []byte(omittedKey)) {
+					advice = omittedAdvice
+				}
 			}
 		}
 	}
-	return map[string]any{
-		"content": []map[string]any{{"type": "text", "text": string(text)}},
-		"isError": isError,
-	}, nil
+	return withNotice(textResult(text, isError), advice), nil
 }

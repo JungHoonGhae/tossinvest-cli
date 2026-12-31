@@ -51,6 +51,8 @@ exposes **just 3 fixed tools** up front and keeps every operation behind them, f
 
 MCP exposes **three tools**: `list_operations` → `describe_operation` → `call_operation`. Search results and call responses still consume context; total token usage is not constant.
 
+A single response holds about 30,000 bytes. Past that, it keeps as many rows as fit and reports how many were dropped in `_omitted_items`. `next_cursor` continues after the dropped rows, so repeat the same request with a smaller `limit` first or you will miss them.
+
 ```mermaid
 sequenceDiagram
     actor Agent

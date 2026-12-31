@@ -50,6 +50,8 @@ tossctl 은 [KIS_MCP_Server](https://github.com/pineconedata/kis-mcp-server) 의
 
 MCP에 등록되는 도구는 **3개**입니다. `list_operations` → `describe_operation` → `call_operation` 순서로 탐색·확인·호출합니다. 검색 결과와 호출 응답도 컨텍스트를 사용하므로 총 사용량이 고정되는 것은 아닙니다.
 
+응답 하나는 약 30,000바이트까지입니다. 넘으면 들어가는 만큼만 남기고 빠진 행 수를 `_omitted_items`로 표시합니다. 이때 `next_cursor`는 빠진 행의 다음부터 이어지므로, 먼저 같은 요청을 더 작은 `limit`으로 다시 보내야 행을 놓치지 않습니다.
+
 ```mermaid
 sequenceDiagram
     actor Agent as 에이전트
