@@ -61,10 +61,18 @@ description: 주요 CLI 명령과 전체 기능 탐색 방법
 | `tossctl quote trades <symbol> --count N` | 체결 틱 |
 | `tossctl quote limits <symbol>` | 상/하한가 (국내) |
 | `tossctl quote warnings <symbol>` | 매수 유의사항 |
+| `tossctl quote news <symbol> [--page N] [--size N]` | 국내 종목 뉴스 제목·언론사·시각·토스증권 링크 (WTS) |
+| `tossctl quote filings <symbol> [--page N] [--size N]` | 국내 종목 DART·KIND 공시와 링크 (WTS) |
+| `tossctl quote target-price <symbol>` | 국내 종목 증권사 목표가 평균·최고·최저 (WTS) |
 | `tossctl quote sellable <symbol>` | 매도가능수량 |
 | `tossctl quote commission <symbol>` | 수수료율·거래세율 |
 | `tossctl quote alert list <symbol>` | 증권 목표가 알림 조회 |
 | `tossctl quote alert add\|remove <symbol> --price N --currency KRW\|USD [--execute --confirm <token>]` | 목표가 알림 변경 preview/confirm |
+
+`quote news`, `quote filings`, `quote target-price`는 국내 종목만 지원합니다. 해외 종목은 응답을 확인하지
+못해 오류로 막습니다. 뉴스는 기사 본문을 보여 주지 않으며 링크는 토스증권 화면으로 연결합니다. DART 공시는
+전자공시시스템 원문으로, KIND 공시는 원문 주소가 없어 토스증권의 공시 화면으로 연결합니다. 목표가는 증권사
+애널리스트의 1년 후 의견이며 투자 권유가 아닙니다.
 
 ## 시장 (market)
 

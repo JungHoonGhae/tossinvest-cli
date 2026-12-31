@@ -61,10 +61,18 @@ All commands except sync work offline. See the [collection contract](/en/docs/gu
 | `tossctl quote trades <symbol> --count N` | Trade ticks |
 | `tossctl quote limits <symbol>` | Price limits (KR) |
 | `tossctl quote warnings <symbol>` | Buy cautions |
+| `tossctl quote news <symbol> [--page N] [--size N]` | Korean stock headlines with publisher, time, and Toss Securities link (WTS) |
+| `tossctl quote filings <symbol> [--page N] [--size N]` | Korean stock DART and KIND filings with links (WTS) |
+| `tossctl quote target-price <symbol>` | Mean, high, and low analyst target price for a Korean stock (WTS) |
 | `tossctl quote sellable <symbol>` | Sellable quantity |
 | `tossctl quote commission <symbol>` | Commission & tax rate |
 | `tossctl quote alert list <symbol>` | Securities target-price alerts |
 | `tossctl quote alert add\|remove <symbol> --price N --currency KRW\|USD [--execute --confirm <token>]` | Preview/confirm target-price alert changes |
+
+`quote news`, `quote filings`, and `quote target-price` support Korean stocks only. US stocks return an error because
+their responses have not been verified. News shows no article text, and its links open on Toss Securities. DART filings
+link to the original on the DART viewer; KIND filings have no known original address, so they link to the filing on Toss
+Securities. Target prices are brokerage analysts' one-year opinions, not investment advice.
 
 ## Market
 

@@ -119,6 +119,9 @@ UNRELEASED_FEATURES = {
     "portfolio performance",
     "portfolio folders",
     "watchlist group create",
+    "quote news",
+    "quote filings",
+    "quote target-price",
 }
 
 _KEYS = sorted(set(FEATURE_DATES) | UNRELEASED_FEATURES, key=len, reverse=True)
