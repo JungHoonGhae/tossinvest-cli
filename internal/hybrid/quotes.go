@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -186,24 +185,25 @@ func (c *Client) webQuotes(ctx context.Context, symbols []string, idx []int, quo
 // webDown reports whether a WTS failure is about the session or the connection
 // rather than the one symbol.
 func webDown(err error) bool {
-	var status *client.StatusError
+	_, limited := client.RateLimited(err)
 	var transport *url.Error
-	return client.IsAuthError(err) ||
-		errors.As(err, &status) && status.StatusCode == http.StatusTooManyRequests ||
-		errors.As(err, &transport)
+	return limited || client.IsAuthError(err) || errors.As(err, &transport)
 }
 
 // officialQuotes fetches symbols[i] for each i in idx from the official API.
 func (c *Client) officialQuotes(ctx context.Context, symbols []string, idx []int, quotes []domain.Quote, errs []error) {
-	for _, i := range idx {
-		got, err := c.off.Prices(ctx, []string{symbols[i]})
-		if err == nil && len(got) == 0 {
-			// Official answered: a definitive "not found".
-			err = fmt.Errorf("hybrid: no quote found for %s", symbols[i])
-		}
-		quotes[i], errs[i] = domain.Quote{}, err
-		if err == nil {
-			quotes[i] = officialQuote(got[0])
+	if len(idx) == 0 {
+		return
+	}
+	want := make([]string, len(idx))
+	for n, i := range idx {
+		want[n] = symbols[i]
+	}
+	got, gotErrs := c.off.PricesBatch(ctx, want)
+	for n, i := range idx {
+		quotes[i], errs[i] = got[n], gotErrs[n]
+		if errs[i] == nil {
+			quotes[i] = officialQuote(got[n])
 		}
 	}
 }

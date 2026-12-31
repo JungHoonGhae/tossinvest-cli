@@ -298,7 +298,7 @@ func (c *Client) getJSON(ctx context.Context, endpoint string, target any) error
 		return err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return newStatusError(resp.StatusCode, endpoint, data)
+		return newResponseError(resp, endpoint, data)
 	}
 
 	return json.Unmarshal(data, target)

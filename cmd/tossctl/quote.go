@@ -7,10 +7,13 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
@@ -84,18 +87,11 @@ func newQuoteCmd(opts *rootOptions) *cobra.Command {
 					return errors.Join(output.WriteQuotes(w, app.format, quotes), failed)
 				}
 
-				var charts []domain.Chart
-				for _, q := range quotes {
-					// Symbol is populated by both adapters; ProductCode is empty
-					// on official-sourced quotes, which broke every batch chart
-					// whenever official credentials were configured.
-					chart, err := app.client.GetChart(ctx, q.Symbol, "3m", 30)
+				charts, chartErrs := fetchCharts(ctx, app.client, quotes)
+				for i, err := range chartErrs {
 					if err != nil {
-						fmt.Fprintf(warnW, "warning: chart unavailable for %s: %v\n", q.Symbol, err)
-						charts = append(charts, domain.Chart{})
-						continue
+						fmt.Fprintf(warnW, "warning: chart unavailable for %s: %v\n", quotes[i].Symbol, err)
 					}
-					charts = append(charts, chart)
 				}
 				return errors.Join(output.WriteQuotesWithCharts(w, app.format, quotes, charts), failed)
 			}
@@ -497,6 +493,110 @@ func parseBatchSymbols(args []string) []string {
 		}
 	}
 	return symbols
+}
+
+type chartFetcher interface {
+	GetChart(ctx context.Context, symbol, interval string, count int) (domain.Chart, error)
+}
+
+const (
+	maxConcurrentCharts = 6
+	// defaultChartWait applies when a 429 carries no Retry-After.
+	defaultChartWait = time.Second
+	// maxChartWait is the longest Retry-After worth waiting for a sparkline.
+	maxChartWait = 5 * time.Second
+)
+
+// fetchCharts fetches each quote's sparkline candles, up to six at a time, and
+// returns charts and errors index-aligned with quotes.
+//
+// A 429 ends the parallel phase: no new request starts until the wait the
+// server asked for has passed, and the charts still missing are then fetched
+// one by one. A second 429 in a row, or a wait over maxChartWait, gives up on
+// the rest.
+func fetchCharts(ctx context.Context, c chartFetcher, quotes []domain.Quote) ([]domain.Chart, []error) {
+	charts := make([]domain.Chart, len(quotes))
+	errs := make([]error, len(quotes))
+	fetch := func(i int) (time.Duration, bool) {
+		// Symbol is populated by both adapters; ProductCode is empty on
+		// official-sourced quotes.
+		charts[i], errs[i] = c.GetChart(ctx, quotes[i].Symbol, "3m", 30)
+		wait, limited := tossclient.RateLimited(errs[i])
+		if limited && wait == 0 {
+			wait = defaultChartWait
+		}
+		return wait, limited
+	}
+
+	var (
+		mu       sync.Mutex
+		wg       sync.WaitGroup
+		next     int
+		pending  []int
+		resumeAt time.Time
+	)
+	for range min(maxConcurrentCharts, len(quotes)) {
+		wg.Go(func() {
+			for {
+				mu.Lock()
+				if next == len(quotes) || len(pending) > 0 {
+					mu.Unlock()
+					return
+				}
+				i := next
+				next++
+				mu.Unlock()
+
+				if wait, limited := fetch(i); limited {
+					mu.Lock()
+					pending = append(pending, i)
+					if at := time.Now().Add(wait); at.After(resumeAt) {
+						resumeAt = at
+					}
+					mu.Unlock()
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if len(pending) == 0 {
+		return charts, errs
+	}
+
+	limitErr := errs[pending[0]]
+	slices.Sort(pending)
+	for ; next < len(quotes); next++ {
+		pending = append(pending, next)
+	}
+	giveUp := func(rest []int, err error) ([]domain.Chart, []error) {
+		for _, i := range rest {
+			charts[i], errs[i] = domain.Chart{}, err
+		}
+		return charts, errs
+	}
+	for n := 0; n < len(pending); {
+		if wait := time.Until(resumeAt); wait > maxChartWait {
+			return giveUp(pending[n:], limitErr)
+		} else if wait > 0 {
+			select {
+			case <-ctx.Done():
+				return giveUp(pending[n:], ctx.Err())
+			case <-time.After(wait):
+			}
+		}
+		wait, limited := fetch(pending[n])
+		if limited && !resumeAt.IsZero() {
+			return giveUp(pending[n:], errs[pending[n]])
+		}
+		if limited {
+			resumeAt = time.Now().Add(wait)
+			limitErr = errs[pending[n]]
+			continue
+		}
+		resumeAt = time.Time{}
+		n++
+	}
+	return charts, errs
 }
 
 // failedQuotes splits a batch result into the quotes that arrived, in input
