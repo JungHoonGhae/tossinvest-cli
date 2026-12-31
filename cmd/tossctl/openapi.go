@@ -274,6 +274,7 @@ func renderStatusReport(w io.Writer, format output.Format, r statusReport) error
 	}
 
 	// Table format — section-by-section.
+	r = output.ForTable(output.FormatTable, r)
 	writeLine := func(label, value string) {
 		fmt.Fprintf(w, "  %-22s %s\n", label, value)
 	}
@@ -606,6 +607,7 @@ func writeProbeResult(w io.Writer, format output.Format, result probeResult) err
 	case output.FormatJSON:
 		return output.WriteJSON(w, result)
 	default:
+		result = output.ForTable(output.FormatTable, result)
 		if result.OK {
 			_, err := fmt.Fprintf(w, "✓ %s\n", result.Message)
 			return err

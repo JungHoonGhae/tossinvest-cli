@@ -73,6 +73,7 @@ func newPriceAlertChangeCmd(opts *rootOptions, action pricealert.Action) *cobra.
 }
 
 func renderPriceAlertPlan(w io.Writer, format output.Format, plan pricealert.Plan) error {
+	plan = output.ForTable(format, plan)
 	if format == output.FormatJSON {
 		return output.WriteJSON(w, plan)
 	}

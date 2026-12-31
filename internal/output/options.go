@@ -11,6 +11,7 @@ import (
 
 // WriteOptionExpiries renders the listed expirations for an underlying.
 func WriteOptionExpiries(w io.Writer, format Format, e domain.OptionExpiries) error {
+	e = ForTable(format, e)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, e)
@@ -53,6 +54,7 @@ func WriteOptionExpiries(w io.Writer, format Format, e domain.OptionExpiries) er
 
 // WriteOptionChain renders one expiration's call/put chain.
 func WriteOptionChain(w io.Writer, format Format, c domain.OptionChain) error {
+	c = ForTable(format, c)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, c)

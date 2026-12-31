@@ -17,6 +17,7 @@ import (
 // 미집계(nil)는 "-" 로 낸다. 0 으로 찍으면 "순매수 0" 과 구분되지 않는데, 수급에서
 // 그 둘은 정반대 신호다.
 func WriteSupplySeries(w io.Writer, format Format, s domain.SupplySeries) error {
+	s = ForTable(format, s)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, s)

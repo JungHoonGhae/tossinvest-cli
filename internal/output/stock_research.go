@@ -4,36 +4,16 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
-	"unicode"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 )
-
-// withoutControls keeps third-party headlines from sending escape sequences to
-// the terminal or breaking a table row.
-func withoutControls(text string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, text)
-}
 
 // writeStockList prints one page of links; the table also says how to go on.
 func writeStockList(w io.Writer, format Format, header []string, rows [][]string, empty string, next *int) error {
 	if format == FormatTable && len(rows) == 0 {
 		_, err := fmt.Fprintln(w, i18n.T(empty))
 		return err
-	}
-	if format == FormatTable {
-		for _, row := range rows {
-			for i := range row {
-				row[i] = withoutControls(row[i])
-			}
-		}
 	}
 	if err := writeResearchRows(w, format, header, rows); err != nil || format != FormatTable || next == nil {
 		return err
@@ -43,6 +23,7 @@ func writeStockList(w io.Writer, format Format, header []string, rows [][]string
 }
 
 func WriteStockNews(w io.Writer, format Format, data domain.StockNews) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -54,6 +35,7 @@ func WriteStockNews(w io.Writer, format Format, data domain.StockNews) error {
 }
 
 func WriteStockFilings(w io.Writer, format Format, data domain.StockFilings) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}
@@ -75,6 +57,7 @@ func WriteStockFilings(w io.Writer, format Format, data domain.StockFilings) err
 }
 
 func WriteStockTargetPrice(w io.Writer, format Format, data domain.StockTargetPrice) error {
+	data = ForTable(format, data)
 	if format == FormatJSON {
 		return writeJSON(w, data)
 	}

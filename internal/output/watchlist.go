@@ -9,6 +9,7 @@ import (
 )
 
 func WriteWatchlist(w io.Writer, format Format, items []domain.WatchlistItem) error {
+	items = ForTable(format, items)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, items)
@@ -71,6 +72,7 @@ func WriteWatchlist(w io.Writer, format Format, items []domain.WatchlistItem) er
 }
 
 func WriteWatchlistGroups(w io.Writer, format Format, groups []domain.WatchlistGroup) error {
+	groups = ForTable(format, groups)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, groups)

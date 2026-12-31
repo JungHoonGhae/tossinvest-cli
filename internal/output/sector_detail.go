@@ -39,6 +39,7 @@ func appendRelatedSectorRows(rows [][]string, items []domain.RelatedSector) [][]
 // and the related-sector tree so automation does not have to parse multiple
 // independently formatted blocks.
 func WriteSectorDetail(w io.Writer, format Format, detail domain.SectorDetail) error {
+	detail = ForTable(format, detail)
 	if format == FormatJSON {
 		return writeJSON(w, detail)
 	}

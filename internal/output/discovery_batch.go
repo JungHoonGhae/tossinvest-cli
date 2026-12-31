@@ -11,6 +11,7 @@ import (
 )
 
 func WriteOpenBankingStatus(w io.Writer, format Format, status domain.OpenBankingStatus, full bool) error {
+	status = ForTable(format, status)
 	view := status
 	if !full {
 		view = privacy.RedactOpenBankingStatus(status)
@@ -74,6 +75,7 @@ func WriteOpenBankingStatus(w io.Writer, format Format, status domain.OpenBankin
 }
 
 func WriteMarketKeyEvents(w io.Writer, format Format, events domain.MarketKeyEvents) error {
+	events = ForTable(format, events)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, events)
@@ -143,6 +145,7 @@ func optionalFloatWithUnit(value *float64, unit string) string {
 }
 
 func WriteNotificationSettings(w io.Writer, format Format, settings domain.NotificationSettings) error {
+	settings = ForTable(format, settings)
 	view := settings
 	view.Settings = append([]domain.NotificationSetting(nil), settings.Settings...)
 	sort.SliceStable(view.Settings, func(i, j int) bool { return view.Settings[i].Type < view.Settings[j].Type })

@@ -15,6 +15,7 @@ import (
 //
 // CSV is not offered: the payload is three unrelated sections, not rows.
 func WriteAccountDetail(w io.Writer, format Format, d domain.AccountDetail, full bool) error {
+	d = ForTable(format, d)
 	number := d.Number
 	name := d.Name
 	if !full {

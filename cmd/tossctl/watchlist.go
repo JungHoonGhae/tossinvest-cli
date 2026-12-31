@@ -316,6 +316,7 @@ func bindWatchlistExecutionFlags(cmd *cobra.Command, execute *bool, confirm *str
 }
 
 func renderWatchlistPlan(w io.Writer, format output.Format, plan watchlistservice.Plan) error {
+	plan = output.ForTable(format, plan)
 	if format == output.FormatJSON {
 		return output.WriteJSON(w, plan)
 	}

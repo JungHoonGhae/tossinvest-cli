@@ -11,6 +11,7 @@ import (
 )
 
 func WritePositions(w io.Writer, format Format, positions []domain.Position) error {
+	positions = ForTable(format, positions)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, positions)
@@ -56,6 +57,7 @@ func WritePositions(w io.Writer, format Format, positions []domain.Position) err
 }
 
 func WriteAllocation(w io.Writer, format Format, markets map[string]domain.AccountMarketSummary) error {
+	markets = ForTable(format, markets)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, markets)

@@ -12,6 +12,7 @@ import (
 )
 
 func WriteQuote(w io.Writer, format Format, quote domain.Quote) error {
+	quote = ForTable(format, quote)
 	switch format {
 	case FormatTable:
 		enabled := colorEnabled(w, format)
@@ -142,10 +143,12 @@ func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
 }
 
 func WriteQuotes(w io.Writer, format Format, quotes []domain.Quote) error {
+	quotes = ForTable(format, quotes)
 	return WriteQuotesWithCharts(w, format, quotes, nil)
 }
 
 func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, charts []domain.Chart) error {
+	quotes, charts = ForTable(format, quotes), ForTable(format, charts)
 	switch format {
 	case FormatJSON:
 		views := make([]quoteJSON, len(quotes))

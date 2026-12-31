@@ -9,6 +9,7 @@ import (
 )
 
 func WriteSecuritiesTransferAccounts(w io.Writer, format Format, accounts domain.SecuritiesTransferAccounts, full bool) error {
+	accounts = ForTable(format, accounts)
 	view := accounts
 	if !full {
 		view = privacy.RedactSecuritiesTransferAccounts(accounts)

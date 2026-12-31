@@ -12,6 +12,7 @@ import (
 
 // WriteStockReasoning renders Toss's AI explanation of a stock's move.
 func WriteStockReasoning(w io.Writer, format Format, r domain.StockReasoning) error {
+	r = ForTable(format, r)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, r)
@@ -57,6 +58,7 @@ func WriteStockReasoning(w io.Writer, format Format, r domain.StockReasoning) er
 
 // WriteStockSignals renders the per-stock signal cards.
 func WriteStockSignals(w io.Writer, format Format, s domain.StockSignals) error {
+	s = ForTable(format, s)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, s)
@@ -88,6 +90,7 @@ func WriteStockSignals(w io.Writer, format Format, s domain.StockSignals) error 
 
 // WriteMarginNotice renders the receivable / forced-liquidation warning state.
 func WriteMarginNotice(w io.Writer, format Format, n domain.MarginNotice) error {
+	n = ForTable(format, n)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, n)
@@ -131,6 +134,7 @@ func WriteMarginNotice(w io.Writer, format Format, n domain.MarginNotice) error 
 
 // WriteSearchResults renders unified search hits.
 func WriteSearchResults(w io.Writer, format Format, s domain.SearchResults) error {
+	s = ForTable(format, s)
 	switch format {
 	case FormatJSON:
 		return writeJSON(w, s)
