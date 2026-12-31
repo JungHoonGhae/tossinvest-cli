@@ -419,7 +419,7 @@ func (s *Server) handleToolsList() any {
 	tools := []toolDef{
 		{
 			Name:        "list_operations",
-			Description: "List available Toss operations — the official Open API plus WTS reads and safely gated writes. Each compact item shows id, execution environment, experimental gate, category, summary, write flag, backend, and required parameter names. Method, path, product domain, full parameters, and mutation policy live in describe_operation; always describe a write before calling it. Optionally filter with a query in Korean or English. Call this first to discover operation ids.",
+			Description: "List available Toss operations — the official Open API plus WTS reads and safely gated writes. Each compact item shows id, execution environment, experimental gate, category, summary, write flag, backend, and required parameter names. Method, path, product domain, full parameters, notes on reading the result, and mutation policy live in describe_operation; always describe a write before calling it. Optionally filter with a query in Korean or English. Call this first to discover operation ids.",
 			InputSchema: obj(map[string]any{
 				"query": map[string]any{"type": "string", "description": "words to look for, Korean or English, e.g. \"dividend\" or \"관심종목\"; every word must match, in any order"},
 				"limit": map[string]any{"type": "integer", "description": "max results (default 200)"},
@@ -427,7 +427,7 @@ func (s *Server) handleToolsList() any {
 		},
 		{
 			Name:        "describe_operation",
-			Description: "Get the full parameter schema for one operation id (from list_operations).",
+			Description: "Get the full parameter schema and usage notes for one operation id (from list_operations).",
 			InputSchema: obj(map[string]any{
 				"operation": map[string]any{"type": "string", "description": "operation id"},
 			}, "operation"),

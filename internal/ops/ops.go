@@ -214,7 +214,12 @@ type Operation struct {
 	// empty value means the operation is part of the stable catalog.
 	Experimental string `json:"experimental,omitempty"`
 	Category     string `json:"category"`
-	Summary      string `json:"summary"`
+	// Summary is paid for on every unfiltered list_operations call, so it says
+	// only what is needed to pick the operation.
+	Summary string `json:"summary"`
+	// Notes holds the rest of what a caller should know: paging, null rules, how
+	// to read the result. describe_operation shows it and search looks in it.
+	Notes string `json:"notes,omitempty"`
 	// Write marks state-changing operations. Live and preference writes require
 	// execute plus a confirmation token; isolated simulation_execute writes require
 	// execute without conferring live authority. Future mandate-driven operations

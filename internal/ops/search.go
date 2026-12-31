@@ -86,6 +86,9 @@ var searchKeywords = map[string]string{
 	"quote_reasoning":      "주가 상승 하락 이유 오른 이유 내린 이유",
 	"quote_reasons":        "주가 상승 하락 이유 여러 종목",
 	"quote_signals":        "종목 신호 호재 악재",
+	"quote_news":           "종목 뉴스 종목별 뉴스 기사 stock news",
+	"quote_filings":        "종목 공시 전자공시 다트 사업보고서 disclosure filings",
+	"quote_target_price":   "목표가 목표주가 애널리스트 증권사 의견 컨센서스 analyst consensus",
 	"quote_charts":         "차트 미니차트 여러 종목 분봉",
 	"quote_crypto":         "코인 암호화폐 비트코인 김치프리미엄 시세 bitcoin price",
 
@@ -173,7 +176,7 @@ var searchKeywords = map[string]string{
 func (o Operation) searchText() string {
 	return strings.ToLower(strings.Join([]string{
 		o.ID, strings.Join(o.Aliases, " "), o.Path, o.Domain, o.Environment, o.Experimental,
-		o.Category, o.Summary, searchKeywords[o.ID],
+		o.Category, o.Summary, o.Notes, searchKeywords[o.ID],
 	}, " "))
 }
 

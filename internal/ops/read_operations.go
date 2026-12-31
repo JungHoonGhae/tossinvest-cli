@@ -155,7 +155,8 @@ func readOperations() []Operation {
 		{
 			ID: "orders", Method: "GET", Path: "/api/v1/orders",
 			Category: "order",
-			Summary:  "One page of Open API-supported orders. While has_next, pass next_cursor as cursor. Unsupported types, including pre/post-market closing-price orders, are absent from lists and detail; empty results do not prove no orders exist.",
+			Summary:  "One page of Open API-supported orders; an empty result does not prove no orders exist.",
+			Notes:    "While has_next, pass next_cursor as cursor. Unsupported types, including pre/post-market closing-price orders, are absent from lists and detail.",
 			Params: []Param{
 				{Name: "status", Type: "string", Desc: `"OPEN" or "CLOSED"`},
 				{Name: "symbol", Type: "string"},
@@ -696,7 +697,8 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "stock_supply", Method: "GET", Path: "/api/v1/stocks/{symbol}/supply",
-			Category: "market", Summary: "KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades; cursor pagination. Unavailable fields are omitted, distinct from zero. Short rates are decimal ratios of daily totals including pre/post-market closing-price sessions and after-market.",
+			Category: "market", Summary: "KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades.",
+			Notes: "Cursor pagination. Unavailable fields are omitted, distinct from zero. Short rates are decimal ratios of daily totals including pre/post-market closing-price sessions and after-market.",
 			Params: []Param{
 				{Name: "symbol", Type: "string", Required: true, Desc: "KR ticker, e.g. 005930"},
 				{Name: "type", Type: "string", Desc: `"investor" (default), "short", "credit", "lending", or "program"`},
@@ -731,7 +733,8 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "market_calendar", Method: "GET", Path: "/api/v1/market-calendar/{country}",
-			Category: "market", Summary: "KR/US previous/today/next business-day sessions and holiday flag. KR after_market is the KRX/NXT union (absent only if both close); its single_price_auction_end is NXT-based and omitted if NXT closes. KR pre/post closing-price sessions excluded; US includes day_market.",
+			Category: "market", Summary: "KR/US previous/today/next business-day sessions and holiday flag.",
+			Notes: "KR after_market is the KRX/NXT union (absent only if both close); its single_price_auction_end is NXT-based and omitted if NXT closes. KR pre/post closing-price sessions excluded; US includes day_market.",
 			Params: []Param{
 				{Name: "country", Type: "string", Required: true, Desc: `"KR" or "US"`},
 				{Name: "date", Type: "string", Desc: "reference date YYYY-MM-DD (default: today)"},
