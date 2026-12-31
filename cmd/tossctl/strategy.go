@@ -72,8 +72,8 @@ func newStrategyShowCmd(opts *rootOptions) *cobra.Command {
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := strings.TrimSpace(args[0])
-			if id == "" {
-				return invalidInputf("strategy-id is required")
+			if id == "" || id == "." || id == ".." {
+				return invalidInputf("invalid strategy-id")
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
@@ -98,8 +98,8 @@ func newStrategyRunsCmd(opts *rootOptions) *cobra.Command {
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := strings.TrimSpace(args[0])
-			if id == "" {
-				return invalidInputf("strategy-id is required")
+			if id == "" || id == "." || id == ".." {
+				return invalidInputf("invalid strategy-id")
 			}
 			if filter.Limit < 0 || filter.Limit > 100 {
 				return invalidInputf("limit must be between 1 and 100, got %d", filter.Limit)

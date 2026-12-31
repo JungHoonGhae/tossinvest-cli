@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -94,5 +95,31 @@ func TestStrategyRunsOperationForwardsFilters(t *testing.T) {
 	runs, ok := res.(domain.StrategyRunList)
 	if !ok || len(runs.Runs) != 1 || runs.Runs[0].Status != "TRIGGERED" {
 		t.Fatalf("unexpected result: %#v", res)
+	}
+}
+
+func TestStrategyOperationsReturnInvalidInputOnBadParams(t *testing.T) {
+	deps := newStrategyOpsDeps(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected HTTP request %s", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	cat := NewCatalog()
+	cases := []struct {
+		op   string
+		args map[string]any
+	}{
+		{"strategies", map[string]any{"status": "INVALID"}},
+		{"strategies", map[string]any{"limit": 101}},
+		{"strategies", map[string]any{"limit": -1}},
+		{"strategy", map[string]any{"strategy_id": "  "}},
+		{"strategy", map[string]any{"strategy_id": ".."}},
+		{"strategy_runs", map[string]any{"strategy_id": "."}},
+		{"strategy_runs", map[string]any{"strategy_id": "strat-1", "limit": 101}},
+	}
+	for _, tc := range cases {
+		_, err := cat.Call(context.Background(), deps, tc.op, tc.args)
+		if !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s(%v): want ErrInvalidInput, got %v", tc.op, tc.args, err)
+		}
 	}
 }

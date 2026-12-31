@@ -31,7 +31,7 @@ func WriteStrategies(w io.Writer, format Format, page domain.StrategyList) error
 		if len(page.Strategies) == 0 {
 			key := "output.strategy.empty"
 			if page.HasNext {
-				key = "output.ledger.emptyPage"
+				key = "output.strategy.emptyPage"
 			}
 			if _, err := fmt.Fprint(w, i18n.T(key)); err != nil {
 				return err
@@ -84,7 +84,7 @@ func WriteStrategy(w io.Writer, format Format, s domain.StrategyDetail) error {
 			strconv.Itoa(len(s.TradingRules.Rules)), string(rulesJSON),
 		}})
 	case FormatTable:
-		rows := [][]string{
+		fields := [][2]string{
 			{i18n.T("output.strategy.header.id"), s.StrategyID},
 			{i18n.T("output.strategy.header.name"), s.Name},
 			{i18n.T("output.strategy.header.status"), s.Status},
@@ -93,8 +93,10 @@ func WriteStrategy(w io.Writer, format Format, s domain.StrategyDetail) error {
 			{i18n.T("output.strategy.header.createdAt"), s.CreatedAt},
 			{i18n.T("output.strategy.detail.rules"), strconv.Itoa(len(s.TradingRules.Rules))},
 		}
-		if err := renderTable(w, nil, rows, AlignLeft, AlignLeft); err != nil {
-			return err
+		for _, f := range fields {
+			if _, err := fmt.Fprintf(w, "%s: %s\n", f[0], f[1]); err != nil {
+				return err
+			}
 		}
 		rulesText, err := json.MarshalIndent(s.TradingRules, "", "  ")
 		if err != nil {
@@ -139,7 +141,7 @@ func WriteStrategyRuns(w io.Writer, format Format, page domain.StrategyRunList) 
 		if len(page.Runs) == 0 {
 			key := "output.strategy.runs.empty"
 			if page.HasNext {
-				key = "output.ledger.emptyPage"
+				key = "output.strategy.runs.emptyPage"
 			}
 			if _, err := fmt.Fprint(w, i18n.T(key)); err != nil {
 				return err

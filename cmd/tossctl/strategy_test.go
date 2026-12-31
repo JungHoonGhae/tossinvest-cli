@@ -15,7 +15,10 @@ func TestStrategyCommandsValidateFlagsBeforeAPI(t *testing.T) {
 		{"strategy", "list", "--limit", "101"},
 		{"strategy", "show"},
 		{"strategy", "show", "   "},
+		{"strategy", "show", "."},
+		{"strategy", "show", ".."},
 		{"strategy", "runs"},
+		{"strategy", "runs", ".."},
 		{"strategy", "runs", "strat-1", "--limit", "101"},
 	}
 	for _, args := range cases {

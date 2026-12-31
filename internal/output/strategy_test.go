@@ -89,9 +89,19 @@ func TestWriteStrategiesFormats(t *testing.T) {
 	if err := WriteStrategies(&emptyBuf, FormatTable, domain.StrategyList{HasNext: true, NextCursor: "cur-next"}); err != nil {
 		t.Fatalf("empty page: %v", err)
 	}
-	if !strings.Contains(emptyBuf.String(), "--cursor cur-next") {
-		t.Errorf("empty page with has_next must print cursor:\n%s", emptyBuf.String())
+	if !strings.Contains(emptyBuf.String(), "no strategies") || !strings.Contains(emptyBuf.String(), "--cursor cur-next") {
+		t.Errorf("empty page with has_next must print strategy empty-page message and cursor:\n%s", emptyBuf.String())
 	}
+
+	i18n.SetLang("ko")
+	var koEmptyBuf bytes.Buffer
+	if err := WriteStrategies(&koEmptyBuf, FormatTable, domain.StrategyList{HasNext: true, NextCursor: "cur-next"}); err != nil {
+		t.Fatalf("ko empty page: %v", err)
+	}
+	if !strings.Contains(koEmptyBuf.String(), "전략이 없지만") || strings.Contains(koEmptyBuf.String(), "거래가 없지만") {
+		t.Errorf("ko empty page must mention strategies, not transactions:\n%s", koEmptyBuf.String())
+	}
+	i18n.SetLang("en")
 
 	var csvBuf bytes.Buffer
 	if err := WriteStrategies(&csvBuf, FormatCSV, strategyListFixture()); err != nil {
@@ -120,11 +130,21 @@ func TestWriteStrategyFormats(t *testing.T) {
 	if err := WriteStrategy(&tableBuf, FormatTable, strategyDetailFixture()); err != nil {
 		t.Fatalf("table: %v", err)
 	}
-	for _, want := range []string{"strat-1", "Dummy RSI", `"rules"`, `"000001"`} {
+	for _, want := range []string{"ID: strat-1", "Name: Dummy RSI", "End Date: 2027-05-31", "Created: 2026-11-25T09:00:00+09:00", `"rules"`, `"000001"`} {
 		if !strings.Contains(tableBuf.String(), want) {
 			t.Errorf("table missing %q:\n%s", want, tableBuf.String())
 		}
 	}
+
+	i18n.SetLang("ko")
+	var koBuf bytes.Buffer
+	if err := WriteStrategy(&koBuf, FormatTable, strategyDetailFixture()); err != nil {
+		t.Fatalf("ko table: %v", err)
+	}
+	if !strings.Contains(koBuf.String(), "생성시각: 2026-11-25T09:00:00+09:00") {
+		t.Errorf("ko detail must separate label and value:\n%s", koBuf.String())
+	}
+	i18n.SetLang("en")
 
 	var csvBuf bytes.Buffer
 	if err := WriteStrategy(&csvBuf, FormatCSV, strategyDetailFixture()); err != nil {
@@ -154,6 +174,16 @@ func TestWriteStrategyRunsFormats(t *testing.T) {
 			t.Errorf("table missing %q:\n%s", want, tableBuf.String())
 		}
 	}
+
+	i18n.SetLang("ko")
+	var koEmptyRuns bytes.Buffer
+	if err := WriteStrategyRuns(&koEmptyRuns, FormatTable, domain.StrategyRunList{HasNext: true, NextCursor: "run-next"}); err != nil {
+		t.Fatalf("ko empty runs page: %v", err)
+	}
+	if !strings.Contains(koEmptyRuns.String(), "실행 이력이 없지만") || strings.Contains(koEmptyRuns.String(), "거래가 없지만") {
+		t.Errorf("ko empty runs page must mention runs, not transactions:\n%s", koEmptyRuns.String())
+	}
+	i18n.SetLang("en")
 
 	var csvBuf bytes.Buffer
 	if err := WriteStrategyRuns(&csvBuf, FormatCSV, strategyRunListFixture()); err != nil {

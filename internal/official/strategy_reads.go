@@ -114,9 +114,9 @@ func (c *Client) Strategies(ctx context.Context, filter StrategiesFilter) (domai
 // Strategy fetches one strategy's metadata and trading rules by id.
 // Uses a fresh account check (same as ConditionalOrder).
 func (c *Client) Strategy(ctx context.Context, id string) (domain.StrategyDetail, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return domain.StrategyDetail{}, fmt.Errorf("strategy_id is required")
+	id, err := validateStrategyID(id)
+	if err != nil {
+		return domain.StrategyDetail{}, err
 	}
 	var raw apiStrategyDetail
 	if err := c.getAcctFresh(ctx, "/api/v1/strategies/"+url.PathEscape(id), nil, &raw); err != nil {
@@ -143,9 +143,9 @@ func (c *Client) Strategy(ctx context.Context, id string) (domain.StrategyDetail
 
 // StrategyRuns fetches one page of execution history for a strategy.
 func (c *Client) StrategyRuns(ctx context.Context, id string, filter StrategyRunsFilter) (domain.StrategyRunList, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return domain.StrategyRunList{}, fmt.Errorf("strategy_id is required")
+	id, err := validateStrategyID(id)
+	if err != nil {
+		return domain.StrategyRunList{}, err
 	}
 	q, err := filter.query()
 	if err != nil {
@@ -171,6 +171,9 @@ func (c *Client) StrategyRuns(ctx context.Context, id string, filter StrategyRun
 		out.NextCursor = *raw.NextCursor
 	}
 	for _, r := range raw.Runs {
+		if r.Orders == nil {
+			return domain.StrategyRunList{}, fmt.Errorf("official strategy runs response has no orders list")
+		}
 		orders := make([]domain.StrategyRunOrder, 0, len(r.Orders))
 		for _, o := range r.Orders {
 			orders = append(orders, domain.StrategyRunOrder{
@@ -189,6 +192,17 @@ func (c *Client) StrategyRuns(ctx context.Context, id string, filter StrategyRun
 		})
 	}
 	return out, nil
+}
+
+func validateStrategyID(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", fmt.Errorf("strategy_id is required")
+	}
+	if id == "." || id == ".." {
+		return "", fmt.Errorf("strategy_id must not be a dot segment")
+	}
+	return id, nil
 }
 
 func adaptStrategyFailReason(r *apiStrategyFailReason) *domain.StrategyFailReason {

@@ -160,8 +160,13 @@ func TestStrategyValidationAndErrors(t *testing.T) {
 	if _, err := c.Strategy(context.Background(), "  "); err == nil {
 		t.Fatal("empty strategy_id must error")
 	}
+	for _, bad := range []string{".", ".."} {
+		if _, err := c.Strategy(context.Background(), bad); err == nil {
+			t.Fatalf("dot-segment strategy_id %q must error", bad)
+		}
+	}
 	if *reqs != 0 {
-		t.Fatalf("empty strategy_id sent %d requests", *reqs)
+		t.Fatalf("invalid strategy_id sent %d requests", *reqs)
 	}
 
 	_, err := c.Strategy(context.Background(), "missing")
@@ -250,6 +255,11 @@ func TestStrategyRunsValidationAndMissingList(t *testing.T) {
 	if _, err := c.StrategyRuns(context.Background(), "", StrategyRunsFilter{}); err == nil {
 		t.Fatal("empty id must fail")
 	}
+	for _, bad := range []string{".", ".."} {
+		if _, err := c.StrategyRuns(context.Background(), bad, StrategyRunsFilter{}); err == nil {
+			t.Fatalf("dot-segment id %q must fail", bad)
+		}
+	}
 	if _, err := c.StrategyRuns(context.Background(), "strat-1", StrategyRunsFilter{Limit: 101}); err == nil {
 		t.Fatal("limit > 100 must fail")
 	}
@@ -261,5 +271,12 @@ func TestStrategyRunsValidationAndMissingList(t *testing.T) {
 	}
 	if _, err := c.StrategyRuns(context.Background(), "strat-1", StrategyRunsFilter{}); err == nil {
 		t.Fatal("missing runs list must fail")
+	}
+
+	cNilOrders, _ := newStrategyTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"result":{"runs":[{"runDate":"2026-11-26","status":"NOT_TRIGGERED","reason":null}],"hasNext":false}}`))
+	})
+	if _, err := cNilOrders.StrategyRuns(context.Background(), "strat-1", StrategyRunsFilter{}); err == nil {
+		t.Fatal("missing orders list inside run must fail")
 	}
 }

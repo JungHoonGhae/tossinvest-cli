@@ -258,8 +258,12 @@ func readOperations() []Operation {
 				if err != nil {
 					return nil, err
 				}
+				status = strings.ToUpper(strings.TrimSpace(status))
 				if status == "" {
 					status = "OPEN"
+				}
+				if status != "OPEN" && status != "CLOSED" {
+					return nil, &callError{fmt.Sprintf("status must be OPEN or CLOSED, got %q", status), ErrInvalidInput}
 				}
 				cursor, err := argString(args, "cursor")
 				if err != nil {
@@ -268,6 +272,9 @@ func readOperations() []Operation {
 				limit, err := argInt(args, "limit")
 				if err != nil {
 					return nil, err
+				}
+				if limit < 0 || limit > 100 {
+					return nil, &callError{fmt.Sprintf("limit must be between 1 and 100, got %d", limit), ErrInvalidInput}
 				}
 				return d.Client.Strategies(ctx, official.StrategiesFilter{
 					Status: status,
@@ -284,6 +291,10 @@ func readOperations() []Operation {
 				id, err := argString(args, "strategy_id")
 				if err != nil {
 					return nil, err
+				}
+				id = strings.TrimSpace(id)
+				if id == "" || id == "." || id == ".." {
+					return nil, &callError{"invalid strategy_id", ErrInvalidInput}
 				}
 				return d.Client.Strategy(ctx, id)
 			},
@@ -303,6 +314,10 @@ func readOperations() []Operation {
 				if err != nil {
 					return nil, err
 				}
+				id = strings.TrimSpace(id)
+				if id == "" || id == "." || id == ".." {
+					return nil, &callError{"invalid strategy_id", ErrInvalidInput}
+				}
 				triggeredOnly, err := argBool(args, "triggered_only")
 				if err != nil {
 					return nil, err
@@ -314,6 +329,9 @@ func readOperations() []Operation {
 				limit, err := argInt(args, "limit")
 				if err != nil {
 					return nil, err
+				}
+				if limit < 0 || limit > 100 {
+					return nil, &callError{fmt.Sprintf("limit must be between 1 and 100, got %d", limit), ErrInvalidInput}
 				}
 				return d.Client.StrategyRuns(ctx, id, official.StrategyRunsFilter{
 					TriggeredOnly: triggeredOnly,
