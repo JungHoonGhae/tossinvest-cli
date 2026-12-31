@@ -433,7 +433,7 @@ func (s *Server) handleToolsList() any {
 		},
 	}
 	if s.readOnly {
-		tools[0].Description = "List available read-only Toss Securities operations. Each compact item shows id, product domain, category, summary, backend, and required parameter names. Optionally filter with a query in Korean or English. Call this first to discover operation ids."
+		tools[0].Description = "List available read-only Toss Securities operations. Each compact item shows id, category, summary, backend, and required parameter names. Optionally filter with a query in Korean or English. Call this first to discover operation ids."
 		tools[2].Description = "Call a read-only Toss Securities operation by id with its parameters. State-changing operations are refused."
 	}
 	return map[string]any{"tools": tools}

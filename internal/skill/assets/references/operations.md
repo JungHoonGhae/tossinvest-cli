@@ -17,16 +17,16 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `account_overview` | wts |  |  | All-account asset rollup, including minor accounts and pending-order counts. Account numbers are masked unless full=true. |
 | `account_receivable` | wts |  |  | Receivable (미수금) and forced-liquidation warning state for one currency: amount owed, payment deadline, liquidation time, and any trading-suspension window. All timestamps are null on a healthy account. |
 | `account_summary` | wts |  |  | Account summary (balance, holdings valuation, P&L). |
-| `accounts` | wts |  |  | List brokerage accounts. |
-| `buying_power` | wts |  | currency | Cash buying power for a currency. |
-| `holdings` | wts |  |  | Current stock holdings; optionally filter by symbol. |
+| `accounts` | official |  |  | List brokerage accounts. |
+| `buying_power` | official |  | currency | Cash buying power for a currency. |
+| `holdings` | official |  |  | Current stock holdings; optionally filter by symbol. |
 | `lending_expected` | wts |  |  | Projected share-lending (대주) income for the account — monthly/yearly USD totals plus per-stock breakdown. Works even without an active lending agreement (zeros). |
 | `lending_top_revenue` | wts |  |  | Anonymized share-lending revenue ranking in server order. |
 | `positions` | wts |  |  | Current holdings with valuation and unrealized P&L (works without an official key). |
 | `prime_status` | wts |  |  | Toss Prime subscription status and this month's fee/interest benefits. |
 | `securities_transfer_accounts` | wts |  |  | Own and recent destination accounts from the Securities stock-transfer flow. Read-only; account numbers are masked unless full=true. WTS-only; not general Toss Banking. |
 | `tax_ria` | wts |  |  | RIA (해외주식 양도세 절세 계좌) report: estimated capital-gains tax before/after the deduction, quarterly components, sell limit, remaining saving. Complements tax_overseas. Mobile-app-only. |
-| `transaction_ledger` | wts |  |  | One page of the KR+US transaction ledger, unsettled first; from/to are settlement dates. Unsigned decimal amounts; type and is_cancellation give direction. Pages can be empty: follow has_next. |
+| `transaction_ledger` | official |  |  | One page of the KR+US transaction ledger, unsettled first; from/to are settlement dates. Unsigned decimal amounts; type and is_cancellation give direction. Pages can be empty: follow has_next. |
 | `transactions` | wts |  |  | Detailed transaction list (deposits/withdrawals/trades) aggregated across pages over a date range. |
 | `transactions_overview` | wts |  | market | Transaction history overview (deposits/withdrawals/trades summary). |
 
@@ -60,7 +60,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | --- | --- | --- | --- | --- |
 | `ai_signal_detail` | wts |  | symbol | Current AI reasoning for a stock, equity ETF or index, including evidence and source news. |
 | `ai_signals` | wts |  |  | Toss AI trading signals. |
-| `candles` | wts |  | symbol, interval | OHLC candles for a symbol, normalized to oldest-first chronological order (latest close last), unlike the newest-first official response. |
+| `candles` | official |  | symbol, interval | OHLC candles for a symbol, normalized to oldest-first chronological order (latest close last), unlike the newest-first official response. |
 | `commissions` | auto |  | symbol | Commission/fee schedule for a symbol. Served by either backend (official first, web-session fallback). |
 | `community_boards` | wts |  |  | Toss community lounges ranked by follower count, with comment counts and whether this account has joined. Server order is the ranking. |
 | `community_rankings` | wts |  | type | Toss community rankings (influencer / profit / followers). |
@@ -69,26 +69,26 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `earning_call_transcript` | wts |  | event_id | Earnings paragraphs with timestamps, original text, nullable translation and summary. |
 | `earning_calls` | wts |  |  | Upcoming earnings-call schedule. |
 | `earnings_major` | wts |  |  | Curated major-company earnings calls. |
-| `exchange_rate` | wts |  | base, quote | Exchange rate between two currencies. |
+| `exchange_rate` | official |  | base, quote | Exchange rate between two currencies. |
 | `index_detail` | wts |  | query | Index detail quote (OHLC, 52w range, session hours/open state, realtime or delayed feed) by code or name. |
 | `investor_rankings` | wts |  |  | Top net-buy stocks by investor type, with names and quotes. investor_trading_rankings adds net-sell. |
-| `investor_trading_rankings` | wts |  |  | KR net-buy and net-sell leaders per investor type, latest business day. Amounts are positive KRW; no names or quotes. |
+| `investor_trading_rankings` | official |  |  | KR net-buy and net-sell leaders per investor type, latest business day. Amounts are positive KRW; no names or quotes. |
 | `market_anomalies` | wts |  |  | Indices Toss flagged as moving unusually, each with its AI signal title, keyword and z-score (how far the move sits from that index's own recent distribution). |
-| `market_calendar` | wts |  | country | KR/US previous/today/next business-day sessions and holiday flag. KR after_market is the KRX/NXT union (absent only if both close); its single_price_auction_end is NXT-based and omitted if NXT closes. KR pre/post closing-price sessions excluded; US includes day_market. |
+| `market_calendar` | official |  | country | KR/US previous/today/next business-day sessions and holiday flag. KR after_market is the KRX/NXT union (absent only if both close); its single_price_auction_end is NXT-based and omitted if NXT closes. KR pre/post closing-price sessions excluded; US includes day_market. |
 | `market_events` | wts |  |  | One month of market events: economic releases (forecast, actual, prior), KR/US earnings with symbol and call time, holidays. month is YYYY-MM (default: current). Weekly AI summary only for the present month. |
 | `market_halt` | wts |  |  | Whether a circuit breaker (서킷브레이커) or sidecar (사이드카) is currently firing on KOSPI/KOSDAQ. Returns all four switches with an activated flag, so a normal market is distinguishable from a failed call. |
 | `market_indices` | wts |  |  | Major market indices (KOSPI/KOSDAQ/NASDAQ/S&P500/VIX etc). |
-| `market_investor_trading` | wts |  | symbol | Market-wide investor trading for an index (KOSPI/KOSDAQ) over time — individual, foreigner, institution, other. For a single stock's supply use stock_supply instead. |
+| `market_investor_trading` | official |  | symbol | Market-wide investor trading for an index (KOSPI/KOSDAQ) over time — individual, foreigner, institution, other. For a single stock's supply use stock_supply instead. |
 | `market_issues` | wts |  |  | Ranked market topics, rank movement (UP/DOWN), article counts and articles. Unlike market_news headlines or news_briefing AI groups, this returns topic rankings. No parameters. |
 | `market_key_events` | wts |  |  | Current curated earnings and economic releases, including estimates and actual/forecast/historical values. |
 | `market_news` | wts |  |  | Market news and related-stock moves. Scopes: all (no stock linkage), watchlist, holdings, soaring, recommended, latest. Maximum 50 items; no pagination or keyword search. |
 | `market_news_briefing` | wts |  | market | Latest non-personalized AI briefing for the Korean or US market. |
 | `market_option_hours` | wts |  |  | US options session windows for the previous, current, and next business day. Equity hours are market_trading_hours; the two can diverge around holidays. |
-| `market_stocks` | wts |  | market | Every tradable stock on one market, sorted by symbol — thousands of rows, no pagination, refreshed daily: cache it. Symbols feed the per-symbol operations. |
+| `market_stocks` | official |  | market | Every tradable stock on one market, sorted by symbol — thousands of rows, no pagination, refreshed daily: cache it. Symbols feed the per-symbol operations. |
 | `news_briefing` | wts |  |  | Personalized AI briefing enriched with the related holding/watchlist asset, return, signal direction, reasoning title, and source headlines. |
 | `orderbook` | auto |  | symbol | Order book (bids/asks) for a symbol. Served by either backend (official first, web-session fallback). |
 | `price_limits` | auto |  | symbol | Upper/lower price limits for a symbol. Served by either backend (official first, web-session fallback). |
-| `prices` | wts |  | symbols | Latest prices for one or more symbols. |
+| `prices` | official |  | symbols | Latest prices for one or more symbols. |
 | `quote_crypto` | wts |  | symbols | KRW crypto prices (BTC/ETH/SOL/XRP) — OHLC, 52-week range, and the premium gap against the global market at the current USD/KRW rate. A volume-weighted average across aggregated exchanges, not one venue. |
 | `quote_option_chain` | wts |  | symbol, expiry | Call/put option chain for one expiration: every strike with the contract identifiers and open interest on each side. Carries no prices. Get valid expiry values from quote_option_expiries. |
 | `quote_option_expiries` | wts |  | symbol | Listed expiration dates for a US underlying's options, with each one's liquidation time. Pick one and pass it to quote_option_chain. |
@@ -97,16 +97,16 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `screener_filter_ranges` | wts |  | filter_ids | Min/max span and base date for screener filters so thresholds come from the live universe. Filter ids from market_screener presets. |
 | `screener_presets` | wts |  |  | Screener presets (value/dividend/growth condition searches). |
 | `search_stocks` | wts |  | query | Unified search over Toss's catalog by name or ticker, returning product codes usable by every other operation. |
-| `sector_catalog` | wts |  |  | Official sector taxonomy: all sectors with depth (0–2) and parent id; ids feed the other sector_* ops. Not the WTS TICS tree. |
-| `sector_constituents` | wts |  | sector_id | Common stocks in an official sector (sub-sectors included), market cap desc. Today's volume/amount null without a quote. |
+| `sector_catalog` | official |  |  | Official sector taxonomy: all sectors with depth (0–2) and parent id; ids feed the other sector_* ops. Not the WTS TICS tree. |
+| `sector_constituents` | official |  | sector_id | Common stocks in an official sector (sub-sectors included), market cap desc. Today's volume/amount null without a quote. |
 | `sector_detail` | wts |  | id | One TICS sector's overview plus the server-default first page of constituent stocks, related ETFs, and news, with total counts. |
-| `sector_etfs` | wts |  | sector_id | ETFs under an official sector (sub-sectors excluded): symbol and name only. |
-| `sector_profile` | wts |  | sector_id | One official sector's summary and 1d–1y change rates (decimal ratio, null = no constituents on that market). |
-| `sector_rankings` | wts |  | type | Top-100 official sectors (depth 0–1) by change rate or trading amount. Rates are decimal ratios; KRW amounts null without data. |
+| `sector_etfs` | official |  | sector_id | ETFs under an official sector (sub-sectors excluded): symbol and name only. |
+| `sector_profile` | official |  | sector_id | One official sector's summary and 1d–1y change rates (decimal ratio, null = no constituents on that market). |
+| `sector_rankings` | official |  | type | Top-100 official sectors (depth 0–1) by change rate or trading amount. Rates are decimal ratios; KRW amounts null without data. |
 | `sectors` | wts |  |  | Sector movement (39 top-level sectors, 1d/1mo/1y returns). |
 | `stock_ranking` | wts |  |  | Realtime popularity ranking (most-viewed stocks). |
-| `stock_supply` | wts |  | symbol | KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades; cursor pagination. Unavailable fields are omitted, distinct from zero. Short rates are decimal ratios of daily totals including pre/post-market closing-price sessions and after-market. |
-| `stocks` | wts |  | symbols | Stock metadata/quotes for one or more symbols. |
+| `stock_supply` | official |  | symbol | KR daily investor flows (7-way institutions, foreign holdings, CFD), short selling, credit, lending or program trades; cursor pagination. Unavailable fields are omitted, distinct from zero. Short rates are decimal ratios of daily totals including pre/post-market closing-price sessions and after-market. |
+| `stocks` | official |  | symbols | Stock metadata/quotes for one or more symbols. |
 | `theme_rankings` | wts |  |  | Theme movement ranking (top-moving Toss themes today). |
 | `trades` | auto |  | symbol | Recent trades for a symbol. Served by either backend (official first, web-session fallback). |
 | `trading_flows` | wts |  | symbol | Per-stock investor net-buy flows (individual/foreign/institution, KRX only). |
@@ -117,19 +117,19 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | id | backend | write | required | summary |
 | --- | --- | --- | --- | --- |
 | `auto_trades` | wts |  |  | Automated-trading rules armed on the account (STOP_LOSS, PROFIT_RATE, OCO, OTO) with trigger/order prices. Read-only — arm/cancel in the app. status is the enum name, status_code the raw code. |
-| `cancel_conditional_order` | wts | yes | conditional_order_id | Cancel a conditional order. Gated; preview unless execute=true. |
-| `cancel_order` | wts | yes | order_id, symbol | Cancel a pending order. Gated; preview unless execute=true. |
+| `cancel_conditional_order` | official | yes | conditional_order_id | Cancel a conditional order. Gated; preview unless execute=true. |
+| `cancel_order` | official | yes | order_id, symbol | Cancel a pending order. Gated; preview unless execute=true. |
 | `completed_orders` | wts |  |  | Completed orders, including canceled orders, with average execution price and executed quantity. Defaults to the current month; all_dates reads unified history without a date filter. |
-| `conditional_order` | wts |  | conditional_order_id | Fetch one conditional order by id. |
-| `conditional_orders` | wts |  |  | List conditional orders. Returns one page; pass next_cursor back as cursor when has_next is true. |
-| `modify_conditional_order` | wts | yes | conditional_order_id, quantity, expire_date, first_side, first_trigger | Modify a WATCHING/PAUSED conditional order. Gated; preview unless execute=true. Returns a new id; the old one stops working. |
-| `modify_order` | wts | yes | order_id | Modify a pending order's quantity/price. Gated; preview unless execute=true. |
-| `order` | wts |  | order_id | One Open API-supported order by id. Unsupported types, including pre/post-market closing-price orders, are absent as in the list. |
+| `conditional_order` | official |  | conditional_order_id | Fetch one conditional order by id. |
+| `conditional_orders` | official |  |  | List conditional orders. Returns one page; pass next_cursor back as cursor when has_next is true. |
+| `modify_conditional_order` | official | yes | conditional_order_id, quantity, expire_date, first_side, first_trigger | Modify a WATCHING/PAUSED conditional order. Gated; preview unless execute=true. Returns a new id; the old one stops working. |
+| `modify_order` | official | yes | order_id | Modify a pending order's quantity/price. Gated; preview unless execute=true. |
+| `order` | official |  | order_id | One Open API-supported order by id. Unsupported types, including pre/post-market closing-price orders, are absent as in the list. |
 | `order_funding` | wts |  |  | Whether buying is possible right now and, when blocked, the deposit or exchange amount still required. Reports the gap, unlike account_summary which reports what is already orderable. |
-| `orders` | wts |  |  | One page of Open API-supported orders. While has_next, pass next_cursor as cursor. Unsupported types, including pre/post-market closing-price orders, are absent from lists and detail; empty results do not prove no orders exist. |
+| `orders` | official |  |  | One page of Open API-supported orders. While has_next, pass next_cursor as cursor. Unsupported types, including pre/post-market closing-price orders, are absent from lists and detail; empty results do not prove no orders exist. |
 | `pending_orders` | wts |  |  | Open (unfilled) pending orders (works without an official key). |
-| `place_conditional_order` | wts | yes | symbol, quantity, expire_date, first_side, first_trigger | Place a conditional order. Gated; preview unless execute=true. |
-| `place_order` | wts | yes | symbol, side | Place a new order (US/KR, limit or US fractional market). Gated; preview unless execute=true. |
+| `place_conditional_order` | official | yes | symbol, quantity, expire_date, first_side, first_trigger | Place a conditional order. Gated; preview unless execute=true. |
+| `place_order` | official | yes | symbol, side | Place a new order (US/KR, limit or US fractional market). Gated; preview unless execute=true. |
 | `sellable_quantity` | auto |  | symbol | Sellable quantity for a symbol. Served by either backend (official first, web-session fallback). |
 
 ## portfolio
