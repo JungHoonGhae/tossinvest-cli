@@ -14,8 +14,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
 )
 
 // accountServer is a loopback stand-in for the official API. accounts is what
@@ -26,7 +24,9 @@ type accountServer struct {
 	accounts []int
 	closed   map[int]bool // sequences the account-scoped endpoints refuse
 	lookups  int
-	scoped   []string // "METHOD path account"
+	// lookupStatus, when set, makes the account lookup fail with that status.
+	lookupStatus int
+	scoped       []string // "METHOD path account"
 }
 
 func newAccountServer(t *testing.T, accounts ...int) *accountServer {
@@ -41,6 +41,10 @@ func newAccountServer(t *testing.T, accounts ...int) *accountServer {
 			return
 		case "/api/v1/accounts":
 			s.lookups++
+			if s.lookupStatus != 0 {
+				w.WriteHeader(s.lookupStatus)
+				return
+			}
 			rows := make([]string, 0, len(s.accounts))
 			for _, seq := range s.accounts {
 				rows = append(rows, fmt.Sprintf(`{"accountNo":"000-0%d","accountSeq":%d,"accountType":"BROKERAGE"}`, seq, seq))
@@ -142,34 +146,11 @@ func TestParallelReadsLookUpTheAccountOnce(t *testing.T) {
 // Every order write, and the lookups that guard it, must use an account this
 // process resolved itself, never one remembered from an earlier command.
 func TestOrdersNeverUseTheCachedAccount(t *testing.T) {
-	price := 100.0
 	ctx := context.Background()
-	writes := map[string]func(*Client) error{
-		"place": func(c *Client) error {
-			_, err := c.PlaceOrder(ctx, orderintent.PlaceIntent{Symbol: "TSLA", Market: "us", Side: "buy", OrderType: "limit", Quantity: 1, Price: price, CurrencyMode: "USD"})
-			return err
-		},
-		"cancel": func(c *Client) error {
-			_, err := c.CancelOrder(ctx, orderintent.CancelIntent{OrderID: "o1", Symbol: "TSLA"})
-			return err
-		},
-		"amend": func(c *Client) error {
-			_, err := c.ModifyOrder(ctx, orderintent.AmendIntent{OrderID: "o1", Price: &price, CurrencyMode: "USD"})
-			return err
-		},
-		"conditional place": func(c *Client) error {
-			_, err := c.CreateConditionalOrder(ctx, ConditionalCreateBody{})
-			return err
-		},
-		"conditional modify": func(c *Client) error {
-			_, err := c.ModifyConditionalOrder(ctx, "c1", ConditionalModifyBody{})
-			return err
-		},
-		"conditional cancel": func(c *Client) error { return c.CancelConditionalOrder(ctx, "c1") },
-		"order lookup":       func(c *Client) error { _, err := c.OrderByID(ctx, "o1"); return err },
-		"conditional lookup": func(c *Client) error { _, err := c.ConditionalOrder(ctx, "c1"); return err },
-	}
-	for name, write := range writes {
+	calls := orderWrites()
+	calls["order lookup"] = func(c *Client) error { _, err := c.OrderByID(ctx, "o1"); return err }
+	calls["conditional lookup"] = func(c *Client) error { _, err := c.ConditionalOrder(ctx, "c1"); return err }
+	for name, write := range calls {
 		t.Run(name, func(t *testing.T) {
 			s := newAccountServer(t, 1)
 			tokenFile := filepath.Join(t.TempDir(), "t.json")
@@ -182,12 +163,7 @@ func TestOrdersNeverUseTheCachedAccount(t *testing.T) {
 
 			seed()
 			s.set(2) // the key now belongs to another account
-			c := s.run(tokenFile, testCreds)
-			if err := read(c); err != nil { // a cached read earlier in the same process
-				t.Fatal(err)
-			}
-			s.set(2)
-			if err := write(c); err != nil {
+			if err := write(s.run(tokenFile, testCreds)); err != nil {
 				t.Fatal(err)
 			}
 			wantAccount(t, s, "2")

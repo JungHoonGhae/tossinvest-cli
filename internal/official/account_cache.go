@@ -27,7 +27,7 @@ const accountSeqLockWait = maxAccountLookupWait + 2*time.Second
 // CLI runs do not each spend the 1 request/second ACCOUNT limit.
 //
 // Only reads use it. Orders, and the lookups that guard them, always resolve
-// the account themselves (see ensureAccountSeq): a stale value there could
+// the account themselves (see orderAccountSeq): a stale value there could
 // send an order to another account.
 type cachedAccountSeq struct {
 	AccountSeq     int       `json:"account_seq"`
@@ -90,6 +90,7 @@ func (c *Client) readAccountSeq(ctx context.Context) (seq int, cached bool, err 
 		return c.accountSeq, false, nil
 	}
 	if seq, ok := c.loadAccountSeq(); ok {
+		c.noteFirstSeqLocked(seq)
 		return seq, true, nil
 	}
 	lockCtx, cancel := context.WithTimeout(ctx, accountSeqLockWait)
@@ -98,6 +99,7 @@ func (c *Client) readAccountSeq(ctx context.Context) (seq int, cached bool, err 
 	if unlock, err := filelock.Lock(lockCtx, c.accountSeqFile()); err == nil {
 		defer unlock()
 		if seq, ok := c.loadAccountSeq(); ok {
+			c.noteFirstSeqLocked(seq)
 			return seq, true, nil
 		}
 	}
@@ -130,8 +132,7 @@ func (c *Client) getAcct(ctx context.Context, path string, q url.Values, out any
 	return c.getForAccount(ctx, fresh, path, q, out)
 }
 
-// getAcctFresh is getAcct without the disk cache. Order lookups use it because
-// cancel and amend verify the live order through them before writing.
+// getAcctFresh is getAcct without the disk cache, for looking up one order.
 func (c *Client) getAcctFresh(ctx context.Context, path string, q url.Values, out any) error {
 	seq, err := c.ensureAccountSeq(ctx)
 	if err != nil {
@@ -141,5 +142,5 @@ func (c *Client) getAcctFresh(ctx context.Context, path string, q url.Values, ou
 }
 
 func (c *Client) getForAccount(ctx context.Context, seq int, path string, q url.Values, out any) error {
-	return c.getWithHeaders(ctx, path, q, map[string]string{"X-Tossinvest-Account": strconv.Itoa(seq)}, out)
+	return c.getWithHeaders(ctx, path, q, accountHeader(seq), out)
 }
