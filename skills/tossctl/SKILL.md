@@ -121,11 +121,13 @@ and realized amounts are private.
 | Current holdings / account value | `holdings`, `account_summary`, `account_overview` |
 | A grouped, fee-aware portfolio | `portfolio_folders`, `portfolio_performance`, `portfolio_snapshot`, `portfolio_snapshots` |
 | Realized profit / dividends / tax | `profit_overview`, `profit_period`, `profit_daily`, `dividends`, `tax_overseas` |
-| A price / quote / order book | `prices`, `stocks`, `quote_*`, `orderbook`, `candles`, `trades` |
-| Market structure (sectors, themes, rankings) | `sectors`, `sector_*`, `theme_rankings`, `stock_ranking`, `investor_rankings` |
+| A price / quote / order book | `quote`, `prices`, `stocks`, `quote_*`, `orderbook`, `trades` |
+| A chart | `quote_chart` (intraday), `candles` (daily, paged), `market_indicator_candles` (index, bond yield) |
+| Market structure (sectors, themes, rankings) | `sectors`, `sector_*`, `theme_rankings`, `stock_ranking`, `market_rankings`, `investor_rankings` |
+| Market open / holidays | `market_trading_hours`, `market_calendar` |
 | AI signals / reasoning | `ai_signals`, `ai_signal_detail`, `quote_reasoning`, `news_briefing` |
 | Watchlist (관심종목) | `watchlist`, `watchlist_groups`, `watchlist_news` |
-| Screening | `screener_presets`, `screener_filter_ranges` |
+| Screening | `screener_presets` → `market_screener`, `screener_filter_ranges` |
 | Securities lending (대주) | `lending_expected`, `lending_top_revenue` |
 | Stock accumulation (주식모으기) | `accumulation_plans`, `accumulation_status` |
 | Place/cancel/modify an order | `place_order`, `cancel_order`, `modify_order` (gated; preview first) |

@@ -495,6 +495,48 @@ func wtsOperations() []Operation {
 			},
 		},
 		{
+			ID: "market_screener", Method: "POST", Path: "wts:market/screener/run", Backend: "wts",
+			Category: "market", Summary: "Stocks matching one screener_presets condition set, or your own filters.",
+			Params: []Param{
+				{Name: "preset", Type: "string", Desc: "preset id from screener_presets; give this or filters"},
+				{Name: "filters", Type: "string", Desc: "JSON array of filters, shaped like a preset's filters"},
+				{Name: "nation", Type: "string", Desc: `"kr" (default) or "us"`},
+				{Name: "size", Type: "integer", Desc: "max stocks (default 30)"},
+			},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				preset, err := argString(args, "preset")
+				if err != nil {
+					return nil, err
+				}
+				filters, err := argString(args, "filters")
+				if err != nil {
+					return nil, err
+				}
+				if (preset == "") == (filters == "") {
+					return nil, fmt.Errorf("give exactly one of preset and filters")
+				}
+				nation, err := argString(args, "nation")
+				if err != nil {
+					return nil, err
+				}
+				if nation != "" && nation != "kr" && nation != "us" {
+					return nil, fmt.Errorf(`nation must be "kr" or "us"`)
+				}
+				size, err := argInt(args, "size")
+				if err != nil {
+					return nil, err
+				}
+				if preset != "" {
+					return d.WTS.RunScreener(ctx, preset, nation, size)
+				}
+				var list []json.RawMessage
+				if json.Unmarshal([]byte(filters), &list) != nil || len(list) == 0 {
+					return nil, fmt.Errorf("filters must be a non-empty JSON array")
+				}
+				return d.WTS.RunScreenerRaw(ctx, filters, nation, size)
+			},
+		},
+		{
 			ID: "trading_flows", Method: "GET", Path: "wts:stock/trading-trend", Backend: "wts",
 			Category: "market", Summary: "Per-stock investor net-buy flows (individual/foreign/institution, KRX only).",
 			Params: []Param{
@@ -1206,7 +1248,7 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "screener_filter_ranges", Method: "GET", Path: "wts:market/filters", Backend: "wts",
-			Category: "market", Summary: "Min/max span and base date for screener filters so thresholds come from the live universe. Filter ids from market_screener presets.",
+			Category: "market", Summary: "Min/max span and base date for screener filters so thresholds come from the live universe. Filter ids from screener_presets.",
 			Params: []Param{
 				{Name: "filter_ids", Type: "string", Required: true, Desc: `comma-separated filter ids, e.g. "PER,PBR"`},
 				{Name: "nation", Type: "string", Desc: `"kr" (default) or "us"`},
@@ -1268,6 +1310,16 @@ func wtsOperations() []Operation {
 			},
 		},
 		{
+			ID: "market_trading_hours", Method: "GET", Path: "wts:market/hours", Backend: "wts",
+			Category: "market", Summary: "KR and US equity session times, today and next. For holidays use market_calendar.",
+			Probe: &ProbeSpec{Name: "market-trading-hours", Method: "GET",
+				URL:   probeAPI + "/api/v2/system/trading-hours/integrated",
+				Check: statusAndPath("result.kr", "object")},
+			handler: func(ctx context.Context, d *Deps, _ map[string]any) (any, error) {
+				return d.WTS.GetTradingHours(ctx)
+			},
+		},
+		{
 			ID: "market_option_hours", Method: "GET", Path: "wts:market/option-hours", Backend: "wts",
 			Category: "market", Summary: "US options session windows for the previous, current, and next business day. Equity hours are market_trading_hours; the two can diverge around holidays.",
 			handler: func(ctx context.Context, d *Deps, _ map[string]any) (any, error) {
@@ -1309,7 +1361,7 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "account_interest", Method: "GET", Path: "wts:account/interest", Backend: "wts",
-			Category: "account", Summary: "Deposit-interest (예탁금 이용료) payments for a year: date, pre-tax, tax, net, accrual period, estimate flag. profit_summary type=account-interest is the period total.",
+			Category: "account", Summary: "Deposit-interest (예탁금 이용료) payments for a year: date, pre-tax, tax, net, accrual period, estimate flag. profit_period type=account-interest is the period total.",
 			Params: []Param{
 				{Name: "year", Type: "integer", Desc: "Year to report (default: current year)"},
 			},
@@ -1369,7 +1421,7 @@ func wtsOperations() []Operation {
 		},
 		{
 			ID: "account_commission", Method: "GET", Path: "wts:account/commission", Backend: "wts",
-			Category: "account", Summary: "Commission schedule this account is charged, per market (KR equities, US equities, US options). Distinct from quote_commission, which is per-symbol.",
+			Category: "account", Summary: "Commission schedule this account is charged, per market (KR equities, US equities, US options). Per-symbol rates: commissions.",
 			Probe: &ProbeSpec{Name: "account-commission-info", Method: "GET",
 				URL: probeAPI + "/api/v2/trading/commission-info",
 				Check: func(status int, body []byte) error {

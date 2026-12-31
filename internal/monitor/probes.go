@@ -57,7 +57,6 @@ type Result struct {
 // adding/removing unrelated fields.
 func Probes(enabledExperiments ...string) []Probe {
 	const (
-		api  = "https://wts-api.tossinvest.com"
 		info = "https://wts-info-api.tossinvest.com"
 	)
 	var out []Probe
@@ -66,41 +65,6 @@ func Probes(enabledExperiments ...string) []Probe {
 	}
 	// CLI-surface probes without a registry operation (covered by cmd quote/market).
 	out = append(out,
-		Probe{
-			Name:   "quote-product-prices",
-			Method: "GET",
-			URL:    info + "/api/v1/product/stock-prices?meta=true&productCodes=A005930",
-			Check: func(status int, body []byte) error {
-				if err := expectStatus(status, 200); err != nil {
-					return err
-				}
-				for _, field := range []struct{ path, typ string }{
-					{"result", "array"},
-					{"result.0.productCode", "string"},
-					{"result.0.close", "number"},
-					{"result.0.currency", "string"},
-				} {
-					if err := expectPath(body, field.path, field.typ); err != nil {
-						return err
-					}
-				}
-				return nil
-			},
-		},
-		Probe{
-			Name:   "quote-stock-infos",
-			Method: "GET",
-			URL:    info + "/api/v2/stock-infos/A005930",
-			Check: func(status int, body []byte) error {
-				if err := expectStatus(status, 200); err != nil {
-					return err
-				}
-				if err := expectPath(body, "result.symbol", "string"); err != nil {
-					return err
-				}
-				return expectPath(body, "result.currency", "string")
-			},
-		},
 		Probe{
 			Name:   "quote-trades",
 			Method: "GET",
@@ -118,12 +82,6 @@ func Probes(enabledExperiments ...string) []Probe {
 			Method: "GET",
 			URL:    info + "/api/v2/stock-prices/A005930/upper-lower",
 			Check:  statusAndPath("result.upperLimit", "number"),
-		},
-		Probe{
-			Name:   "market-trading-hours",
-			Method: "GET",
-			URL:    api + "/api/v2/system/trading-hours/integrated",
-			Check:  statusAndPath("result.kr", "object"),
 		},
 	)
 	return out
