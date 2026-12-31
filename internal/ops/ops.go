@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -311,31 +312,32 @@ func (c *Catalog) visible(o Operation) bool {
 	return o.Experimental == "" || c.enabledExperiments[o.Experimental]
 }
 
-// List returns operations whose searchable text contains query (case-insensitive).
-// An empty query returns all operations. The result is capped at limit (<=0 means
-// the default of 200).
+// List returns operations whose searchable text contains every word of query
+// (case-insensitive, any order). Operations containing the whole phrase come
+// first; otherwise catalog order is kept. An empty query returns all operations.
+// The result is capped at limit (<=0 means the default of 200).
 func (c *Catalog) List(query string, limit int) []Operation {
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
-	q := strings.ToLower(strings.TrimSpace(query))
+	words := strings.Fields(strings.ToLower(query))
+	phrase := strings.Join(words, " ")
 	out := make([]Operation, 0, len(c.ops))
+	var wordsOnly []Operation
 	for _, o := range c.ops {
 		if !c.visible(o) {
 			continue
 		}
-		if q != "" {
-			hay := strings.ToLower(o.ID + " " + strings.Join(o.Aliases, " ") + " " + o.Path + " " + o.Domain + " " + o.Environment + " " + o.Experimental + " " + o.Category + " " + o.Summary)
-			if !strings.Contains(hay, q) {
-				continue
-			}
-		}
-		out = append(out, o)
-		if len(out) >= limit {
-			break
+		text := o.searchText()
+		switch {
+		case strings.Contains(text, phrase):
+			out = append(out, o)
+		case !slices.ContainsFunc(words, func(w string) bool { return !matchesWord(text, w) }):
+			wordsOnly = append(wordsOnly, o)
 		}
 	}
-	return out
+	out = append(out, wordsOnly...)
+	return out[:min(limit, len(out))]
 }
 
 // ListItems returns the compact, adapter-independent discovery projection.

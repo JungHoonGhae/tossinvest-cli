@@ -45,7 +45,7 @@ exposes **just 3 fixed tools** up front and keeps every operation behind them, f
 
 | Tool | Role |
 |---|---|
-| `list_operations` | Fetch a compact discovery index (id, domain, environment, experimental gate, summary, `backend`, write flag, required parameter names); filter with `query` |
+| `list_operations` | Fetch a compact discovery index (id, environment, experimental gate, category, summary, `backend`, write flag, required parameter names); `query` takes Korean or English words and every word must match |
 | `describe_operation` | Fetch one operation's method/path, full parameters, and mutation risk/approval/recovery policy **on demand** |
 | `call_operation` | Invoke by id + params |
 

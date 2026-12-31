@@ -409,9 +409,9 @@ func (s *Server) handleToolsList() any {
 	tools := []toolDef{
 		{
 			Name:        "list_operations",
-			Description: "List available Toss operations — the official Open API plus WTS reads and safely gated writes. Each compact item shows id, product domain, execution environment, experimental gate, category, summary, write flag, backend, and required parameter names. Method, path, full parameters, and mutation policy live in describe_operation; always describe a write before calling it. Optionally filter with a case-insensitive query. Call this first to discover operation ids.",
+			Description: "List available Toss operations — the official Open API plus WTS reads and safely gated writes. Each compact item shows id, execution environment, experimental gate, category, summary, write flag, backend, and required parameter names. Method, path, product domain, full parameters, and mutation policy live in describe_operation; always describe a write before calling it. Optionally filter with a query in Korean or English. Call this first to discover operation ids.",
 			InputSchema: obj(map[string]any{
-				"query": map[string]any{"type": "string", "description": "case-insensitive substring filter over canonical id/aliases/path/domain/category/summary"},
+				"query": map[string]any{"type": "string", "description": "words to look for, Korean or English, e.g. \"dividend\" or \"관심종목\"; every word must match, in any order"},
 				"limit": map[string]any{"type": "integer", "description": "max results (default 200)"},
 			}),
 		},
@@ -433,7 +433,7 @@ func (s *Server) handleToolsList() any {
 		},
 	}
 	if s.readOnly {
-		tools[0].Description = "List available read-only Toss Securities operations. Each compact item shows id, product domain, category, summary, backend, and required parameter names. Optionally filter with a case-insensitive query. Call this first to discover operation ids."
+		tools[0].Description = "List available read-only Toss Securities operations. Each compact item shows id, category, summary, backend, and required parameter names. Optionally filter with a query in Korean or English. Call this first to discover operation ids."
 		tools[2].Description = "Call a read-only Toss Securities operation by id with its parameters. State-changing operations are refused."
 	}
 	return map[string]any{"tools": tools}
@@ -776,7 +776,17 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (a
 }
 
 func (s *Server) listOperationsPayload(query string, limit int) any {
-	items := s.catalog.ListItems(query, limit)
+	// Nearly every operation is in the securities domain, so the index leaves it
+	// to describe_operation. The outer Domain hides the embedded one.
+	type item struct {
+		ops.OperationListItem
+		Domain string `json:"domain,omitempty"`
+	}
+	found := s.catalog.ListItems(query, limit)
+	items := make([]item, len(found))
+	for i := range found {
+		items[i].OperationListItem = found[i]
+	}
 	return map[string]any{"count": len(items), "operations": items}
 }
 

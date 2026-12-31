@@ -64,7 +64,8 @@ func newOpsListCmd(opts *rootOptions) *cobra.Command {
 		Use:   "list",
 		Short: "List available API operations, optionally filtered",
 		Long: "List the operations in the registry as JSON. Filter with --query, which " +
-			"matches the canonical id, compatibility aliases, path, product domain, category, and summary.\n\n" +
+			"matches the canonical id, compatibility aliases, path, product domain, category, summary, " +
+			"and Korean and English keywords. Every word must match, in any order.\n\n" +
 			"The list is a compact discovery index. Run `ops describe <id>` for the HTTP method/path, " +
 			"full parameter schema, and mutation policy before calling an operation.\n\n" +
 			"Needs no credentials: the catalog is a local declaration, not an API call. " +
@@ -86,7 +87,7 @@ func newOpsListCmd(opts *rootOptions) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&query, "query", "", "Filter by id, alias, path, product domain, category, or summary")
+	cmd.Flags().StringVar(&query, "query", "", "Filter by words in Korean or English; every word must match")
 	return cmd
 }
 

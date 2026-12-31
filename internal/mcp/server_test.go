@@ -342,26 +342,34 @@ func TestListOperationsKeepsWriteDetailsInDescribe(t *testing.T) {
 }
 
 func TestUnfilteredListOperationsFitsWithoutOmission(t *testing.T) {
-	c := dummyClient(t, nil)
-	resps := runServer(t, c,
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_operations","arguments":{}}}`,
-	)
-	text, isErr := toolText(t, resps[0])
-	if isErr {
-		t.Fatalf("list_operations failed: %s", text)
-	}
-	var payload struct {
-		Count      int              `json:"count"`
-		Operations []map[string]any `json:"operations"`
-	}
-	if err := json.Unmarshal([]byte(text), &payload); err != nil {
-		t.Fatal(err)
-	}
-	if payload.Count != NewCatalog().Count() || len(payload.Operations) != payload.Count {
-		t.Fatalf("catalog was truncated: count=%d operations=%d bytes=%d", payload.Count, len(payload.Operations), len(text))
-	}
-	if strings.Contains(text, omittedKey) || len(text) > maxResultBytes {
-		t.Fatalf("catalog should fit without omission: bytes=%d", len(text))
+	for name, experiments := range map[string][]string{"default": nil, "paper trading": {"paper-trading"}} {
+		t.Run(name, func(t *testing.T) {
+			server := NewServer(nil, nil, Services{Experiments: experiments}, "test", "0.0.0")
+			res, rerr := server.handleToolsCall(context.Background(), json.RawMessage(`{"name":"list_operations","arguments":{}}`))
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			text := res.(map[string]any)["content"].([]map[string]any)[0]["text"].(string)
+			var payload struct {
+				Count      int              `json:"count"`
+				Operations []map[string]any `json:"operations"`
+			}
+			if err := json.Unmarshal([]byte(text), &payload); err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%d operations in %d bytes", payload.Count, len(text))
+			if payload.Count != NewCatalog(experiments...).Count() || len(payload.Operations) != payload.Count {
+				t.Fatalf("catalog was truncated: count=%d operations=%d bytes=%d", payload.Count, len(payload.Operations), len(text))
+			}
+			if strings.Contains(text, omittedKey) || len(text) > maxResultBytes {
+				t.Fatalf("catalog should fit without omission: bytes=%d", len(text))
+			}
+			for _, op := range payload.Operations {
+				if op["domain"] != nil || op["id"] == nil || op["summary"] == nil || op["category"] == nil {
+					t.Fatalf("index item = %v", op)
+				}
+			}
+		})
 	}
 }
 

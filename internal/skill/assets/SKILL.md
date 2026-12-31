@@ -26,8 +26,8 @@ Two surfaces expose the **same operation catalog**:
 
 - **MCP** (preferred for agents): three tools — `list_operations`,
   `describe_operation`, `call_operation`.
-- **CLI**: `tossctl <group> <command>` (e.g. `tossctl portfolio holdings`), plus
-  `tossctl ops list|describe|call` for the raw catalog.
+- **CLI**: typed commands such as `tossctl portfolio positions`, plus
+  `tossctl ops` (`list`, `describe`, `call`) for the raw catalog.
 
 Prefer the catalog over guessing endpoints or paths. The catalog is the single
 source of truth for what exists and how to call it.
@@ -37,8 +37,8 @@ source of truth for what exists and how to call it.
 Every task starts by confirming which credentials are connected, because most
 operations need one.
 
-- MCP: `call_operation` with `{"operation":"auth_status"}`.
-- CLI: `tossctl auth status`.
+- MCP: `call_operation {"operation":"auth_status"}`
+- CLI: `tossctl auth status`
 
 Credential channels (an operation's `backend` field says which it needs):
 
@@ -59,16 +59,22 @@ in on this device" during approval.
 
 Do not hardcode endpoints. Find the operation id, read its schema, then call it.
 
-1. **Find it** — `list_operations` (optionally with a `query` to filter), or
-   `tossctl ops list`. The MCP result may be truncated (it notes
-   `_omitted_items`); when you need the complete list, use `tossctl ops list`,
-   which is authoritative.
-2. **Read its schema** — `describe_operation {"operation":"<id>"}` or
-   `tossctl ops describe <id>` for required/optional params, backend, and
+1. **Find it** — `list_operations {"query":"배당"}` or
+   `tossctl ops list --query "order book"`. Queries work in Korean and English,
+   and every word must match. Leave the query out for the whole catalog. If an
+   MCP result carries `_omitted_items`, `tossctl ops list` has the complete list.
+2. **Read its schema** — `describe_operation {"operation":"prices"}` or
+   `tossctl ops describe prices` for required/optional params, backend, and
    whether it is a write.
-3. **Call it** — `call_operation {"operation":"<id>", ...params}` or
-   `tossctl ops call <id> --param value`. `call_operation` accepts optional
-   fields to select result JSON paths before size limits.
+3. **Call it** — operation parameters go inside `params`, never next to
+   `operation`:
+   - MCP: `call_operation {"operation":"prices","params":{"symbols":["005930"]}}`
+   - CLI: `tossctl ops call prices --params '{"symbols":["005930"]}'`
+
+   Results over the MCP size limit lose rows and say so in `_omitted_items`.
+   `next_cursor` continues after the lost rows, so repeat the same request with a
+   smaller `limit` before following it. Optional `fields` keeps only the JSON
+   paths you need: `call_operation {"operation":"orders","params":{"status":"OPEN","limit":20},"fields":["orders.symbol","next_cursor"]}`
 
 See `references/operations.md` for the full catalog grouped by area (generated
 from the live registry — treat it as a map, but confirm each operation's current
@@ -133,7 +139,7 @@ and realized amounts are private.
 | The user wants… | Start with |
 |---|---|
 | Current holdings / account value | `holdings`, `account_summary`, `account_overview` |
-| A grouped, fee-aware portfolio | `portfolio_folders`, `portfolio_performance`, `portfolio_snapshot(s)` |
+| A grouped, fee-aware portfolio | `portfolio_folders`, `portfolio_performance`, `portfolio_snapshot`, `portfolio_snapshots` |
 | Realized profit / dividends / tax | `profit_overview`, `profit_period`, `profit_daily`, `dividends`, `tax_overseas` |
 | A price / quote / order book | `prices`, `stocks`, `quote_*`, `orderbook`, `candles`, `trades` |
 | Market structure (sectors, themes, rankings) | `sectors`, `sector_*`, `theme_rankings`, `stock_ranking`, `investor_rankings` |
@@ -145,8 +151,8 @@ and realized amounts are private.
 | Place/cancel/modify an order | `place_order`, `cancel_order`, `modify_order` (gated; preview first) |
 | Search a stock by name/ticker | `search_stocks` → feed the product code to other ops |
 
-When unsure which operation fits, `list_operations` with a `query` (e.g.
-`"dividend"`, `"order book"`, `"관심종목"`) narrows it fast.
+When unsure which operation fits, search: `list_operations {"query":"관심종목"}`
+narrows it fast.
 
 ## Caveats
 
