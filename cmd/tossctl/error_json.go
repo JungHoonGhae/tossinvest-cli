@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/featuregate"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/telemetry"
@@ -152,6 +154,9 @@ func nextStep(cmd *cobra.Command, err error, code telemetry.Error) string {
 	case telemetry.ErrIPNotAllowed:
 		return "Preview `tossctl openapi ip replace-current` and apply it only if the user approves."
 	case telemetry.ErrAccountAmbiguous:
+		if errors.Is(failureCause(err), official.ErrAccountChanged) {
+			return "Nothing was sent. Ask the user to check which account to use, restart the running tossctl process, and start again from a new preview."
+		}
 		return "Ask the user which account to use and set `openapi.account_seq` in config.json."
 	case telemetry.ErrTradingGate:
 		return "Nothing was sent. Run the matching preview and let the user decide; do not change trading settings or guess the confirm token."

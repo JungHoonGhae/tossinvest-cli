@@ -376,7 +376,7 @@ func classifyFailure(err error) (telemetry.Error, int) {
 		return telemetry.ErrRateLimited, 429
 	case is(official.ErrServer):
 		return telemetry.ErrServerStatus, 0
-	case is(official.ErrAccountAmbiguous):
+	case is(official.ErrAccountAmbiguous, official.ErrAccountChanged):
 		return telemetry.ErrAccountAmbiguous, 0
 	case is(ops.ErrInvalidInput):
 		return telemetry.ErrUsage, 0

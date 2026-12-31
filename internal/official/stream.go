@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
 	"github.com/coder/websocket"
 )
@@ -49,7 +50,8 @@ var ErrStreamUnauthorized = errors.New("official: websocket handshake unauthoriz
 var ErrStreamAuthRevoked = errors.New("official: stream token revoked (auth-revoked)")
 
 // Subscription 은 구독 선언 배열의 항목 하나다. Type 은 "trade:us" · "orderbook:kr" ·
-// "personal:order", Codes 는 심볼 목록(주문 채널은 accountSeq 를 문자열로).
+// "personal:order" · "personal:conditional-order", Codes 는 심볼 목록(personal
+// 채널은 accountSeq 를 문자열로).
 type Subscription struct {
 	Type  string   `json:"type"`
 	Codes []string `json:"codes"`
@@ -274,9 +276,13 @@ func (c *Client) streamURLOrDefault() string {
 }
 
 // StreamSubscriptions builds the declaration array from per-channel symbol
-// lists. Numeric-leading six-character alphanumeric codes are inferred as KR;
+// lists. Numeric-leading six-character alphanumeric codes, with or without the
+// "A" prefix (sent without it), are inferred as KR;
 // other symbols are treated as US tickers. Server subscription support may vary.
-func StreamSubscriptions(trade, orderbook []string, accountSeqs []string) []Subscription {
+//
+// orderAccounts and conditionalOrderAccounts are accountSeq values for the
+// own-order and own-conditional-order channels; empty leaves the channel out.
+func StreamSubscriptions(trade, orderbook, orderAccounts, conditionalOrderAccounts []string) []Subscription {
 	var subs []Subscription
 	for _, ch := range []struct {
 		prefix  string
@@ -284,11 +290,12 @@ func StreamSubscriptions(trade, orderbook []string, accountSeqs []string) []Subs
 	}{{"trade", trade}, {"orderbook", orderbook}} {
 		byMarket := map[string][]string{}
 		for _, s := range ch.symbols {
-			s = strings.TrimSpace(s)
+			s = orderintent.TrimKRPrefix(strings.ToUpper(strings.TrimSpace(s)))
 			if s == "" {
 				continue
 			}
-			byMarket[marketOf(s)] = append(byMarket[marketOf(s)], strings.ToUpper(s))
+			market := orderintent.InferMarketFromStockCode(s)
+			byMarket[market] = append(byMarket[market], s)
 		}
 		for _, m := range []string{"kr", "us"} {
 			if codes := byMarket[m]; len(codes) > 0 {
@@ -296,16 +303,45 @@ func StreamSubscriptions(trade, orderbook []string, accountSeqs []string) []Subs
 			}
 		}
 	}
-	if len(accountSeqs) > 0 {
-		subs = append(subs, Subscription{Type: "personal:order", Codes: accountSeqs})
+	if len(orderAccounts) > 0 {
+		subs = append(subs, Subscription{Type: "personal:order", Codes: orderAccounts})
+	}
+	if len(conditionalOrderAccounts) > 0 {
+		subs = append(subs, Subscription{Type: conditionalOrderChannel, Codes: conditionalOrderAccounts})
 	}
 	return subs
 }
 
-// marketOf expects the bare symbols the official API uses (no "A" prefix).
-func marketOf(symbol string) string {
-	if orderintent.IsKRStockCode(symbol) {
-		return "kr"
+const conditionalOrderChannel = "personal:conditional-order"
+
+// ConditionalOrderEvent is one own-conditional-order status change. Event and
+// the order's statuses are passed through as sent: the spec requires clients
+// to accept unknown codes.
+type ConditionalOrderEvent struct {
+	Event      string
+	AccountSeq string
+	Order      domain.ConditionalOrder
+}
+
+// ConditionalOrderEvent decodes a conditional-order message. ok is false for
+// every other frame and for a payload that does not name an order.
+func (f StreamFrame) ConditionalOrderEvent() (event ConditionalOrderEvent, ok bool) {
+	if f.Type != "message" || !IsConditionalOrderTopic(f.Topic) {
+		return event, false
 	}
-	return "us"
+	var raw struct {
+		Event            string              `json:"event"`
+		AccountSeq       string              `json:"accountSeq"`
+		ConditionalOrder apiConditionalOrder `json:"conditionalOrder"`
+	}
+	if err := json.Unmarshal(f.Data, &raw); err != nil || raw.ConditionalOrder.ConditionalOrderID == "" {
+		return event, false
+	}
+	return ConditionalOrderEvent{Event: raw.Event, AccountSeq: raw.AccountSeq, Order: adaptConditionalOrder(raw.ConditionalOrder)}, true
+}
+
+// IsConditionalOrderTopic reports whether a message topic or a rejected target
+// belongs to the own-conditional-order channel.
+func IsConditionalOrderTopic(topic string) bool {
+	return strings.HasPrefix(topic, conditionalOrderChannel+":")
 }

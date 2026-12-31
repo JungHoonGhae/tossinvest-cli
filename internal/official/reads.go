@@ -3,6 +3,7 @@ package official
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 )
@@ -23,11 +24,14 @@ type apiAccount struct {
 // Accounts fetches the authenticated user's account list from the official API
 // and adapts it to []domain.Account.
 func (c *Client) Accounts(ctx context.Context) ([]domain.Account, error) {
+	requestedAt := time.Now()
 	var raw []apiAccount
 	if err := c.get(ctx, "/api/v1/accounts", nil, &raw); err != nil {
 		return nil, err
 	}
-	return adaptAccounts(raw), nil
+	accts := adaptAccounts(raw)
+	c.rememberAccounts(accts, requestedAt)
+	return accts, nil
 }
 
 // adaptAccounts converts a slice of official API account records to the
