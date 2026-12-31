@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
 )
 
 // sessionToss is a fake Toss web API that records which session each request
@@ -82,12 +84,15 @@ type mcpProcess struct {
 	out *bufio.Reader
 }
 
-func startMCP(t *testing.T, backend, sessionJSON string) *mcpProcess {
+func startMCP(t *testing.T, backend, sessionJSON string, setup ...func(dir string)) *mcpProcess {
 	t.Helper()
 	cmd := cliProcess(t, backend, "", "mcp")
 	p := &mcpProcess{t: t, dir: cmd.Args[2]}
 	if sessionJSON != "" {
 		p.writeSession(sessionJSON)
+	}
+	for _, f := range setup {
+		f(p.dir)
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -337,5 +342,34 @@ func TestMCPDoesNotReloadTradingConfig(t *testing.T) {
 	text, isErr := p.call("place_order", orderParams)
 	if isErr || !strings.Contains(text, `"mutation_ready": true`) {
 		t.Fatalf("trading config changed with the session: %s", text)
+	}
+}
+
+// Update notices start with the login, even when the server was up before it.
+func TestMCPChecksForUpdatesAfterLateLogin(t *testing.T) {
+	toss := newSessionToss(t)
+	p := startMCP(t, toss.URL, "", func(dir string) {
+		cfg := fmt.Sprintf(`{"schema_version":%d,"update_check":{"enabled":true}}`, config.SchemaVersion)
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	checks := func() int {
+		n := 0
+		for _, r := range toss.take() {
+			if strings.Contains(r, "/releases") {
+				n++
+			}
+		}
+		return n
+	}
+	p.call("auth_status", "")
+	if n := checks(); n != 0 {
+		t.Errorf("checked %d times without any credential", n)
+	}
+	p.writeSession(dummySession("session-a", time.Now().Add(time.Hour)))
+	p.call("auth_status", "")
+	if checks() == 0 {
+		t.Error("no update check after login")
 	}
 }
