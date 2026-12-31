@@ -278,3 +278,17 @@ hybrid 라우터는 세션이 없어도 구성되므로(임베드된 WTS 클라�
 
 **상태 코드** — `account/detail` 의 `status` 는 의미를 모르는 코드다(관측값 `"00"`).
 사람이 읽는 출력에는 넣지 않고 JSON 에만 남긴다.
+
+## 자동 주문 전략 (auto-order strategies)
+
+공식 Open API 1.2.33 에 추가된 규칙 기반 자동 주문 전략(`GET /api/v1/strategies`,
+`GET /api/v1/strategies/{strategyId}`, `GET /api/v1/strategies/{strategyId}/runs`)이다.
+대응하는 WTS 계약이 없으므로 **official 전용**이며 폴백하지 않는다.
+
+- **조회 범위 (`strategy list|show|runs`, MCP `strategies`·`strategy`·`strategy_runs`)** —
+  목록은 `status=OPEN`(ACTIVE·PAUSED) 또는 `CLOSED`(FINISHED·DELETED)가 필수이며 한 번에
+  한 페이지씩 `next_cursor`/`has_next` 로 반환한다. 상세의 `trading_rules` 는 임의 깊이의
+  `IF`/`ORDER` 노드 트리를 그대로 보존하고, 실행 이력의 상태·실패 사유 코드는 서버가 새 값을
+  추가해도 깨지지 않게 원문 문자열 그대로 통과시킨다.
+- **쓰기 제외** — 전략 생성(`POST /api/v1/strategies`)과 삭제(`DELETE /api/v1/strategies/{strategyId}`)는
+  거래일마다 반복 주문을 만드는 금융 변경이므로 별도 설정 게이트·확인 토큰 검토 전에는 노출하지 않는다.

@@ -205,6 +205,7 @@ func newRootCmd() *cobra.Command {
 		newSectorCmd(opts),
 		newCommunityCmd(opts),
 		newOrderCmd(opts),
+		newStrategyCmd(opts),
 		paperCmd,
 		newExportCmd(opts),
 		newPushCmd(opts),

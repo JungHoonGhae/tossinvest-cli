@@ -185,6 +185,24 @@ func TestJSONOutputLanguageInvariant(t *testing.T) {
 				})
 			},
 		},
+		{
+			name: "strategies",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategies(w, FormatJSON, strategyListFixture())
+			},
+		},
+		{
+			name: "strategy",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategy(w, FormatJSON, strategyDetailFixture())
+			},
+		},
+		{
+			name: "strategyRuns",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategyRuns(w, FormatJSON, strategyRunListFixture())
+			},
+		},
 	}
 
 	for _, r := range renderers {
@@ -355,6 +373,24 @@ func TestCSVOutputLanguageInvariant(t *testing.T) {
 			name: "ledgerTransactions",
 			render: func(w *bytes.Buffer) error {
 				return WriteLedgerTransactions(w, FormatCSV, ledgerFixture())
+			},
+		},
+		{
+			name: "strategies",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategies(w, FormatCSV, strategyListFixture())
+			},
+		},
+		{
+			name: "strategy",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategy(w, FormatCSV, strategyDetailFixture())
+			},
+		},
+		{
+			name: "strategyRuns",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategyRuns(w, FormatCSV, strategyRunListFixture())
 			},
 		},
 		{

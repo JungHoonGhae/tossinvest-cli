@@ -34,6 +34,7 @@ document 입니다. issue [#31](https://github.com/JungHoonGhae/tossinvest-cli/i
   | `order amend` | `POST /api/v1/orders/{orderId}/modify` |
   | `order cancel` | `POST /api/v1/orders/{orderId}/cancel` |
   | `orders official` / (ops `order`) | `GET /api/v1/orders` · `/orders/{orderId}` |
+  | `strategy list/show/runs` | `GET /api/v1/strategies` · `/strategies/{strategyId}` · `/strategies/{strategyId}/runs` |
   | (신규) | `buying-power` · `sellable-quantity` · `commissions` · `exchange-rate` · `market-calendar/{KR,US}` · `price-limits` |
 
 - **미검증:** client_id/secret 발급 콘솔 절차, 거래 권한 scope 모델, candle 이 1분봉·일봉만이라 기존 tossctl 의 3/5/15/30/60분봉과 차이 있음 (rate limit 은 [공식 문서에 명시 + 실측 검증 완료 ↓](#rate-limit-실측))
@@ -166,6 +167,7 @@ web 을 주력으로 두고 공식 API 를 **선택적 보완 fallback** 으로�
 |---|---|---|---|
 | watchlist · push(SSE) · 시장별 거래내역·현금 overview (`transactions list/overview`) | ✅ | ❌ | **web 전용** (선택 불가) |
 | 결제일 기준 국내·미국 통합 거래내역 (`transactions ledger`) | 다른 계약 | ✅ (1.2.28~) | **공식 전용** — 날짜 기준·필드·페이지 방식이 달라 web 목록과 서로 대체하지 않음 |
+| 자동 주문 전략 조회 (`strategy list/show/runs`) | ❌ | ✅ (1.2.33~) | **공식 전용** — 전략 목록·규칙·실행 이력 읽기 전용 (생성·삭제 미노출) |
 | 분봉 5종(3/5/15/30/60m) · 체결강도 등 풍부한 시세 | ✅ | 일부(1m·일봉만) | **web 우선** |
 | account · holdings · quote · orders · candle(겹침) | ✅ | ✅ | **모드로 결정 ↓** |
 | 선물옵션 · 해외 깊이 · 채권 | ❌ | ❌(토스) | 둘 다 없음 (KIS future) |
@@ -212,6 +214,7 @@ web 을 주력으로 두고 공식 API 를 **선택적 보완 fallback** 으로�
 - **2026-06-03a** — **이주·deprecation 계획 철회.** 공식 API 가 상위호환이 아니라 다른 trade-off (표면 좁고 rate limit 있음) 임이 spec 으로 확인됨. tossctl 이 공식으로 갈아타면 고유 강점(transactions·watchlist·push·무제한)을 스스로 버림. → web session 영구 주력.
 - **2026-06-03b** — **단일 레포 하이브리드로 확정 (별도 레포 보류).** 같은 날 잠깐 "공식은 별도 investctl 레포로" 를 적었으나 (06-03a 후속), 재검토 끝에 **이 레포 안에서 web 주력 + 공식 보완 fallback** 으로 정정. 이유: ① 공식이 좁아 별도 제품화 동인 약함 ② 공식 토큰의 진짜 가치는 "통합"이 아니라 **무인 자가갱신**(24h no-refresh 지만 client_secret 로 사람 없이 재발급 → cron/agent 가 web 의 QR+폰 재인증 없이 영구 운영) + 안정성 fallback. 이 둘은 별도 레포가 아니라 tossctl 안 hybrid 로 흡수가 맞음. multi-broker/investctl 분리는 **"별도 사유 생기기 전까지" 보류** ([multi-broker.md](./multi-broker.md) = future-option). 착수는 토스 토큰 승인 후.
 - **2026-11-09** — 공식 스펙 1.2.28(2026-11-04 스냅샷, 버전 문자열은 그대로)에 계좌 거래내역 `GET /api/v1/transactions` 가 추가됨 ([분석](../reverse-engineering/change-analysis/2026-11-04.md)). "공식에는 transactions ledger 없음" 전제가 깨져 위 표를 고쳤다. 결제일 기준·국내·미국 통합·불투명 커서라 WTS `transactions list` 와 계약이 달라 합치지 않고 `transactions ledger`(MCP `transaction_ledger`)로 따로 노출한다. 현금 overview 와 history 동기화는 계속 web 이다(공식 응답에 거래 ID 가 없고 미결제 1건이 결제 후 여러 건으로 바뀌어 키를 만들 수 없다).
+- **2027-01-01** — 공식 스펙 1.2.33(2026-12-31 스냅샷)에 자동 주문 전략 API 5종이 추가됨 ([분석](../reverse-engineering/change-analysis/2026-12-31.md)). 대응 WTS 경로가 없으므로 읽기 3종(`GET /api/v1/strategies`, `/{strategyId}`, `/{strategyId}/runs`)을 official 전용 `strategy list/show/runs` 및 MCP `strategies`·`strategy`·`strategy_runs` 로 먼저 구현한다. 전략 생성(`POST`)·삭제(`DELETE`)는 반복 자동 주문을 만드는 금융 변경이므로 별도 게이트·확인 토큰 검토 뒤 다룬다.
 
 ## 외부 contributor / 사용자에게 부탁
 

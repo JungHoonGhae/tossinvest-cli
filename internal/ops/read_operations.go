@@ -246,6 +246,83 @@ func readOperations() []Operation {
 			},
 		},
 		{
+			ID: "strategies", Method: "GET", Path: "/api/v1/strategies",
+			Category: "order", Summary: "List auto-order strategies (OPEN or CLOSED), newest first. Returns one page; pass next_cursor as cursor while has_next.",
+			Params: []Param{
+				{Name: "status", Type: "string", Desc: `"OPEN" (default: ACTIVE, PAUSED) or "CLOSED" (FINISHED, DELETED)`},
+				{Name: "cursor", Type: "string", Desc: "next_cursor from a previous response"},
+				{Name: "limit", Type: "integer", Desc: "strategies per page, 1-100 (0 = API default 20)"},
+			},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				status, err := argString(args, "status")
+				if err != nil {
+					return nil, err
+				}
+				if status == "" {
+					status = "OPEN"
+				}
+				cursor, err := argString(args, "cursor")
+				if err != nil {
+					return nil, err
+				}
+				limit, err := argInt(args, "limit")
+				if err != nil {
+					return nil, err
+				}
+				return d.Client.Strategies(ctx, official.StrategiesFilter{
+					Status: status,
+					Cursor: cursor,
+					Limit:  limit,
+				})
+			},
+		},
+		{
+			ID: "strategy", Method: "GET", Path: "/api/v1/strategies/{strategyId}",
+			Category: "order", Summary: "Fetch one auto-order strategy and its trading_rules by strategy_id.",
+			Params: []Param{{Name: "strategy_id", Type: "string", Required: true}},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				id, err := argString(args, "strategy_id")
+				if err != nil {
+					return nil, err
+				}
+				return d.Client.Strategy(ctx, id)
+			},
+		},
+		{
+			ID: "strategy_runs", Method: "GET", Path: "/api/v1/strategies/{strategyId}/runs",
+			Category: "order", Summary: "List execution runs and generated orders for a strategy. Returns one page; pass next_cursor as cursor while has_next.",
+			Notes: "Each order's order_id can be looked up via order; order_id is null before placement or on failure.",
+			Params: []Param{
+				{Name: "strategy_id", Type: "string", Required: true},
+				{Name: "triggered_only", Type: "boolean", Desc: "when true, return only TRIGGERED runs"},
+				{Name: "cursor", Type: "string", Desc: "next_cursor from a previous response"},
+				{Name: "limit", Type: "integer", Desc: "runs per page, 1-100 (0 = API default 20)"},
+			},
+			handler: func(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+				id, err := argString(args, "strategy_id")
+				if err != nil {
+					return nil, err
+				}
+				triggeredOnly, err := argBool(args, "triggered_only")
+				if err != nil {
+					return nil, err
+				}
+				cursor, err := argString(args, "cursor")
+				if err != nil {
+					return nil, err
+				}
+				limit, err := argInt(args, "limit")
+				if err != nil {
+					return nil, err
+				}
+				return d.Client.StrategyRuns(ctx, id, official.StrategyRunsFilter{
+					TriggeredOnly: triggeredOnly,
+					Cursor:        cursor,
+					Limit:         limit,
+				})
+			},
+		},
+		{
 			ID: "sellable_quantity", Method: "GET", Path: "/api/v1/sellable-quantity", Backend: "auto",
 			Category: "order", Summary: "Sellable quantity for a symbol.",
 			Params: []Param{{Name: "symbol", Type: "string", Required: true}},

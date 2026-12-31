@@ -212,6 +212,15 @@ func assertOfficialOnlyUnavailable(t *testing.T, c *Client) {
 		{"InvestorTradingRankings", func() error { _, err := c.InvestorTradingRankings(ctx, 0); return err }},
 		{"TransactionLedger", func() error { _, err := c.TransactionLedger(ctx, official.TransactionsFilter{}); return err }},
 		{"OfficialOrders", func() error { _, err := c.OfficialOrders(ctx, official.OrdersFilter{}); return err }},
+		{"Strategies", func() error {
+			_, err := c.Strategies(ctx, official.StrategiesFilter{Status: "OPEN"})
+			return err
+		}},
+		{"Strategy", func() error { _, err := c.Strategy(ctx, "strat-1"); return err }},
+		{"StrategyRuns", func() error {
+			_, err := c.StrategyRuns(ctx, "strat-1", official.StrategyRunsFilter{})
+			return err
+		}},
 		{"ListStocks", func() error { _, err := c.ListStocks(ctx, "KOSPI", "", "", false); return err }},
 	}
 	for _, tc := range calls {
@@ -245,6 +254,12 @@ func TestNewOfficialOnlyReadsDelegateToOfficial(t *testing.T) {
 				t.Errorf("account header = %q, want 7", got)
 			}
 			_, _ = io.WriteString(w, `{"result":{"transactions":[{"transactionType":"DEPOSIT","isCancellation":false,"settled":true,"settlementDate":"2026-09-01","transactionTime":"2026-09-01T10:00:00+09:00","marketCountry":"KR","currency":"KRW","assetClass":null,"symbol":null,"isinCode":null,"quantity":null,"filledPrice":null,"amount":"10000","commission":"0","tax":"0","netAmount":"10000","exchangeRate":null}],"nextCursor":null,"hasNext":false}}`)
+		case "/api/v1/strategies":
+			_, _ = io.WriteString(w, `{"result":{"strategies":[{"strategyId":"strat-1","name":"Dummy","status":"ACTIVE","baseMarket":"KR","endDate":"2027-05-31","createdAt":"2026-11-25T09:00:00+09:00"}],"nextCursor":null,"hasNext":false}}`)
+		case "/api/v1/strategies/strat-1":
+			_, _ = io.WriteString(w, `{"result":{"strategyId":"strat-1","name":"Dummy","status":"ACTIVE","baseMarket":"KR","endDate":"2027-05-31","createdAt":"2026-11-25T09:00:00+09:00","tradingRules":{"rules":[]}}}`)
+		case "/api/v1/strategies/strat-1/runs":
+			_, _ = io.WriteString(w, `{"result":{"runs":[{"runDate":"2026-11-26","status":"NOT_TRIGGERED","reason":null,"orders":[]}],"nextCursor":null,"hasNext":false}}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -275,6 +290,18 @@ func TestNewOfficialOnlyReadsDelegateToOfficial(t *testing.T) {
 	ledger, err := c.TransactionLedger(context.Background(), official.TransactionsFilter{})
 	if err != nil || len(ledger.Transactions) != 1 || ledger.Transactions[0].TransactionType != "DEPOSIT" {
 		t.Fatalf("TransactionLedger delegation = %+v, %v", ledger, err)
+	}
+	strategies, err := c.Strategies(context.Background(), official.StrategiesFilter{Status: "OPEN"})
+	if err != nil || len(strategies.Strategies) != 1 || strategies.Strategies[0].StrategyID != "strat-1" {
+		t.Fatalf("Strategies delegation = %+v, %v", strategies, err)
+	}
+	strategy, err := c.Strategy(context.Background(), "strat-1")
+	if err != nil || strategy.StrategyID != "strat-1" {
+		t.Fatalf("Strategy delegation = %+v, %v", strategy, err)
+	}
+	runs, err := c.StrategyRuns(context.Background(), "strat-1", official.StrategyRunsFilter{})
+	if err != nil || len(runs.Runs) != 1 || runs.Runs[0].Status != "NOT_TRIGGERED" {
+		t.Fatalf("StrategyRuns delegation = %+v, %v", runs, err)
 	}
 }
 

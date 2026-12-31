@@ -2171,3 +2171,75 @@ type StockUniverse struct {
 	Stocks    []ListedStock `json:"stocks"`
 	FetchedAt time.Time     `json:"fetched_at"`
 }
+
+// StrategySummary is one entry in the official auto-order strategy list
+// (GET /api/v1/strategies). Rules are returned only by StrategyDetail.
+type StrategySummary struct {
+	StrategyID string `json:"strategy_id"`
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	BaseMarket string `json:"base_market"`
+	EndDate    string `json:"end_date"`
+	CreatedAt  string `json:"created_at"`
+}
+
+// StrategyList is one page of official auto-order strategies.
+type StrategyList struct {
+	Strategies []StrategySummary `json:"strategies"`
+	NextCursor string            `json:"next_cursor,omitempty"`
+	HasNext    bool              `json:"has_next"`
+	FetchedAt  time.Time         `json:"fetched_at"`
+}
+
+// StrategyTradingRules holds the ordered execution rule tree (IF / ORDER nodes)
+// returned by GET /api/v1/strategies/{strategyId}. Keeping nodes as maps
+// preserves arbitrary nesting and future node types without losing fields.
+type StrategyTradingRules struct {
+	Rules []map[string]any `json:"rules"`
+}
+
+// StrategyDetail is one official auto-order strategy with its current rules.
+type StrategyDetail struct {
+	StrategyID   string               `json:"strategy_id"`
+	Name         string               `json:"name"`
+	Status       string               `json:"status"`
+	BaseMarket   string               `json:"base_market"`
+	EndDate      string               `json:"end_date"`
+	CreatedAt    string               `json:"created_at"`
+	TradingRules StrategyTradingRules `json:"trading_rules"`
+	FetchedAt    time.Time            `json:"fetched_at"`
+}
+
+// StrategyFailReason is the failure code and message returned on a failed
+// strategy run or failed strategy order. Code is kept as a raw string so newer
+// server codes pass through untouched.
+type StrategyFailReason struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// StrategyRunOrder is one order generated (or attempted) by a strategy run.
+// OrderID is nil before placement or on failure; Reason is non-nil on FAILED.
+type StrategyRunOrder struct {
+	OrderID   *string             `json:"order_id"`
+	Symbol    string              `json:"symbol"`
+	OrderSide string              `json:"order_side"`
+	Status    string              `json:"status"`
+	Reason    *StrategyFailReason `json:"reason"`
+}
+
+// StrategyRun is one trading-day execution record for a strategy.
+type StrategyRun struct {
+	RunDate string              `json:"run_date"`
+	Status  string              `json:"status"`
+	Reason  *StrategyFailReason `json:"reason"`
+	Orders  []StrategyRunOrder  `json:"orders"`
+}
+
+// StrategyRunList is one page of strategy execution history.
+type StrategyRunList struct {
+	Runs       []StrategyRun `json:"runs"`
+	NextCursor string        `json:"next_cursor,omitempty"`
+	HasNext    bool          `json:"has_next"`
+	FetchedAt  time.Time     `json:"fetched_at"`
+}

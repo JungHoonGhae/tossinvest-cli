@@ -2,7 +2,7 @@
 
 # tossctl operations
 
-137 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
+140 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
 
 Columns: **backend** = credential channel (`wts` web session · `official` Open API · `auto` either · `none` local); **write** = mutates state (preview-then-confirm, gated); **required** = params you must pass.
 
@@ -141,6 +141,9 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `place_conditional_order` | official | yes | symbol, quantity, expire_date, first_side, first_trigger | Place a conditional order. Gated; preview unless execute=true. |
 | `place_order` | official | yes | symbol, side | Place a new order (US/KR, limit or US fractional market). Gated; preview unless execute=true. |
 | `sellable_quantity` | auto |  | symbol | Sellable quantity for a symbol. |
+| `strategies` | official |  |  | List auto-order strategies (OPEN or CLOSED), newest first. Returns one page; pass next_cursor as cursor while has_next. |
+| `strategy` | official |  | strategy_id | Fetch one auto-order strategy and its trading_rules by strategy_id. |
+| `strategy_runs` | official |  | strategy_id | List execution runs and generated orders for a strategy. Returns one page; pass next_cursor as cursor while has_next. |
 
 ## portfolio
 
