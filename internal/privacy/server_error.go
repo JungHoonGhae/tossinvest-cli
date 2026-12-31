@@ -57,16 +57,31 @@ func ServerError(body string) string {
 // ServerMessage makes one sentence from the server safe to print: identifiers are
 // masked, control characters and line breaks become spaces, and it is kept short.
 func ServerMessage(message string) string {
-	message = strings.TrimSpace(message)
+	message = strings.TrimSpace(PrintableText(message)) // before masking, so nothing hidden splits a number
 	if strings.HasPrefix(message, "{") || strings.HasPrefix(message, "[{") || strings.HasPrefix(message, "<") {
 		return "" // an embedded payload, not a sentence
 	}
-	message = Text(message)
-	message = strings.Join(strings.FieldsFunc(message, func(r rune) bool {
-		return unicode.IsSpace(r) || !unicode.IsPrint(r)
-	}), " ")
+	message = strings.Join(strings.Fields(Text(message)), " ")
 	if runes := []rune(message); len(runes) > maxServerMessageRunes {
 		message = string(runes[:maxServerMessageRunes]) + "…"
 	}
 	return message
+}
+
+// PrintableText makes text from the server safe for a terminal. Control
+// characters and line separators become spaces; bidirectional controls and other
+// invisible format characters, which have no width, are dropped. The joiners
+// that emoji are built with stay.
+func PrintableText(text string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r), r == '\u2028', r == '\u2029':
+			return ' '
+		case r == '\u200c', r == '\u200d':
+			return r
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		}
+		return r
+	}, text)
 }
