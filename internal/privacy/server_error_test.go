@@ -31,3 +31,29 @@ func TestErrorTextKeepsOnlyAShownRequestID(t *testing.T) {
 		t.Errorf("a server message must not borrow the exemption: %q", got)
 	}
 }
+
+// Tables and error messages must agree on which characters are unsafe to print.
+func TestPrintableText(t *testing.T) {
+	for in, want := range map[string]string{
+		"가\x1b]52;c;AA\a나\r\n다\t\u009b1A\u2028\u2029": "가 ]52;c;AA 나  다  1A  ",
+		"승\u202e인\u2066됨\u200b\ufeff\u00ad":           "승인됨", // no width: dropped, not spaced
+		"👨‍👩‍👧 ❤️ 　\u00a0é":                           "👨‍👩‍👧 ❤️ 　\u00a0é",
+	} {
+		if got := PrintableText(in); got != want {
+			t.Errorf("PrintableText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestServerMessageCleansBeforeMasking(t *testing.T) {
+	for in, want := range map[string]string{
+		"사유\x1b[31m\n 두 줄\u202e":       "사유 [31m 두 줄",
+		"계좌 1234\u202e5678\u200b90 오류": "계좌 *** 오류", // hidden characters must not split a number
+		"\u200b{\"a\":1}":              "",
+		"주문 👨‍👩‍👧 불가":                  "주문 👨‍👩‍👧 불가",
+	} {
+		if got := ServerMessage(in); got != want {
+			t.Errorf("ServerMessage(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
