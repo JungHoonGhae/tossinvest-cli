@@ -55,13 +55,7 @@ func commandEffect(cmd *cobra.Command) effect {
 	if cmd.Annotations["writes_state"] == "possible" { // ops call: the operation decides
 		if args := cmd.Flags().Args(); len(args) > 0 {
 			if op, ok := ops.NewCatalog(featuregate.PaperTrading).Get(args[0]); ok {
-				switch {
-				case op.Mutation != nil && op.Mutation.RiskLevel == ops.MutationRiskFinancial:
-					return effectOrder
-				case op.Mutation != nil || op.Write:
-					return effectState
-				}
-				return effectNone
+				return operationEffect(op)
 			}
 		}
 	}
@@ -74,9 +68,21 @@ func commandEffect(cmd *cobra.Command) effect {
 	return effectNone
 }
 
+func operationEffect(op ops.Operation) effect {
+	switch {
+	case op.Mutation != nil && op.Mutation.RiskLevel == ops.MutationRiskFinancial:
+		return effectOrder
+	case op.Mutation != nil || op.Write:
+		return effectState
+	}
+	return effectNone
+}
+
 const (
 	checkOrdersFirst = "The request may have reached the broker. Do not resend it. First check `tossctl orders list` and `tossctl orders completed` (with only an Open API key: `tossctl orders official`; for conditional orders: `tossctl order conditional list`), then ask the user."
-	checkStateFirst  = "The change may already have been applied. Read the current state back before trying again."
+	// checkOrdersFirstMCP is the same advice in terms of catalog operations.
+	checkOrdersFirstMCP = "The request may have reached the broker. Do not resend it. First check pending_orders and completed_orders (with only an Open API key: orders; for conditional orders: conditional_orders), then ask the user."
+	checkStateFirst     = "The change may already have been applied. Read the current state back before trying again."
 )
 
 // describeFailure adds what a caller may safely do next to the shared failure
@@ -85,32 +91,65 @@ const (
 func describeFailure(cmd *cobra.Command, err error, started bool) errorReport {
 	code, status := classifyCommandFailure(cmd, err, started)
 	report := errorReport{Code: code, Message: errorMessage(err), HTTPStatus: status, Next: nextStep(cmd, err, code)}
+	return report.settle(commandEffect(cmd), readsAPI(cmd), checkOrdersFirst)
+}
 
-	switch code {
+// describeOperationFailure is describeFailure for an MCP call. op is nil when
+// the call never reached an operation. A write without execute=true is a preview
+// and changes nothing, but it is not marked retryable either.
+func describeOperationFailure(op *ops.Operation, args map[string]any, err error) errorReport {
+	code, status := classifyFailure(err)
+	report := errorReport{Code: code, Message: errorMessage(err), HTTPStatus: status}
+	if code == telemetry.ErrUsage {
+		report.Next = "Correct the operation id or its params. See describe_operation."
+	} else {
+		report.Next = nextStep(nil, err, code)
+	}
+	what, reads := effectNone, false
+	if op != nil {
+		reads = !op.Write && op.Mutation == nil && op.Backend != "none"
+		if execute, _ := args["execute"].(bool); execute {
+			what = operationEffect(*op)
+		}
+	}
+	if code == telemetry.ErrOrderUnconfirmed {
+		report.Next = checkOrdersFirstMCP
+	}
+	return report.settle(what, reads, checkOrdersFirstMCP)
+}
+
+func reportOperationFailure(op *ops.Operation, args map[string]any, err error) any {
+	return describeOperationFailure(op, args, err)
+}
+
+// settle decides whether a repeat is safe, given what the failed call may have
+// changed.
+func (report errorReport) settle(what effect, readsAPI bool, checkOrders string) errorReport {
+	switch report.Code {
 	case telemetry.ErrUsage, telemetry.ErrTradingGate, telemetry.ErrNoSession, telemetry.ErrOfficialRequired,
 		telemetry.ErrAccountAmbiguous, telemetry.ErrBrokerRejected:
 		return report // raised before anything was submitted, or refused outright
 	}
-	switch commandEffect(cmd) {
+	switch what {
 	case effectOrder:
-		switch code {
+		switch report.Code {
 		case telemetry.ErrTimeout, telemetry.ErrNetwork, telemetry.ErrCanceled, telemetry.ErrDecode,
 			telemetry.ErrServerStatus, telemetry.ErrUnexpectedStatus:
 			// None of these prove that the broker refused the order.
 			report.Code = telemetry.ErrOrderUnconfirmed
 		}
 		if report.Code == telemetry.ErrOrderUnconfirmed {
-			report.Next = checkOrdersFirst
+			report.Next = checkOrders
 		} else {
-			report.Next = checkOrdersFirst + " " + report.Next
+			report.Next = checkOrders + " " + report.Next
 		}
 	case effectState:
 		report.Next = checkStateFirst + " " + report.Next
 	default:
-		if isRetryable(cmd, code) {
+		if readsAPI && passing(report.Code) {
 			report.Retryable = true
 			report.Next = "Wait a moment, then retry a few times at most."
-			if code == telemetry.ErrRateLimited {
+			if report.Code == telemetry.ErrRateLimited {
 				report.Next = "Wait at least several seconds, back off between attempts, and send fewer requests."
 			}
 		}
@@ -118,17 +157,21 @@ func describeFailure(cmd *cobra.Command, err error, started bool) errorReport {
 	return report
 }
 
-// isRetryable allows a repeat only for API reads that failed in passing. Login
-// commands are left out because each attempt asks the user for an approval.
-func isRetryable(cmd *cobra.Command, code telemetry.Error) bool {
+// readsAPI reports whether a command only reads an API, so repeating it is
+// harmless. Login commands are left out because each attempt asks the user for
+// an approval.
+func readsAPI(cmd *cobra.Command) bool {
 	switch cmd.Annotations["source"] {
 	case "official", "wts", "both":
 	default:
 		return false
 	}
-	if _, group, _ := reportedName(cmd); group == "auth" || group == "openapi" {
-		return false
-	}
+	_, group, _ := reportedName(cmd)
+	return group != "auth" && group != "openapi"
+}
+
+// passing reports whether a failure may go away by itself.
+func passing(code telemetry.Error) bool {
 	switch code {
 	case telemetry.ErrTimeout, telemetry.ErrNetwork, telemetry.ErrRateLimited, telemetry.ErrServerStatus:
 		return true

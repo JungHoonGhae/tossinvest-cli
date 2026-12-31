@@ -231,6 +231,8 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 			server.SetAuthStatus(sessions.auth(sess))
 			server.SetBeforeCall(func() { sessions.refresh(server) })
 
+			server.SetErrorReporter(reportOperationFailure)
+
 			if configDir, ok := telemetryConfigDir(cmd.Root()); ok {
 				server.SetCallObserver(mcpTelemetry(configDir))
 			}

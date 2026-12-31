@@ -93,7 +93,9 @@ TOSSCTL_ERROR_FORMAT=json tossctl portfolio positions --output json
 | `order_unconfirmed` | 접수됐을 수도 있음. **재전송 금지**, `orders list`·`orders completed` 먼저 확인 | 아니요 |
 | `canceled` · `other` | 중단됨, 분류하지 못한 오류 | 아니요 |
 
-토큰·쿠키·계좌번호·이메일처럼 보이는 값은 `message`에서 `***`로 가립니다. MCP 오류 형식에는 적용되지 않습니다.
+토큰·쿠키·계좌번호·이메일처럼 보이는 값은 `message`에서 `***`로 가립니다.
+
+MCP에서는 설정 없이 실패한 도구 호출의 `structuredContent`에 같은 `error` 객체가 들어 있습니다. 첫 텍스트 블록은 기존 문구 그대로이고, 두 번째 블록에 같은 JSON이 한 번 더 있습니다. 첫 블록의 문구는 가리지 않습니다.
 
 ## 하지 말 것
 

@@ -290,7 +290,7 @@ func StreamSubscriptions(trade, orderbook, orderAccounts, conditionalOrderAccoun
 	}{{"trade", trade}, {"orderbook", orderbook}} {
 		byMarket := map[string][]string{}
 		for _, s := range ch.symbols {
-			s = orderintent.TrimKRPrefix(strings.ToUpper(strings.TrimSpace(s)))
+			s = orderintent.OfficialSymbol(s)
 			if s == "" {
 				continue
 			}
