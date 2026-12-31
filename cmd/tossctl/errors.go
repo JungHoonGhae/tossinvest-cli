@@ -13,11 +13,18 @@ import (
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/hybrid"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
-
 	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 )
+
+// invalidInput marks err as caused by what the caller typed. The text stays.
+func invalidInput(err error) error { return explain(err, ops.ErrInvalidInput) }
+
+func invalidInputf(format string, args ...any) error {
+	return invalidInput(fmt.Errorf(format, args...))
+}
 
 func userFacingCommandError(err error) (friendly error) {
 	defer func() { friendly = explain(friendly, err) }()

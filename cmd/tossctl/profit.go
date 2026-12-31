@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
@@ -46,7 +45,7 @@ func newProfitSummaryCmd(opts *rootOptions) *cobra.Command {
 			// Validated locally: the server returns 400 for an unknown type, and
 			// the set is small and stable enough to name in the error.
 			if !containsString(tossclient.ProfitTypes, profitType) {
-				return fmt.Errorf("--type: %q 는 지원되지 않습니다 — %s 중 하나여야 합니다",
+				return invalidInputf("--type: %q 는 지원되지 않습니다 — %s 중 하나여야 합니다",
 					profitType, strings.Join(tossclient.ProfitTypes, ", "))
 			}
 			f, t, err := tossclient.ParseProfitRange(from, to)
@@ -88,7 +87,7 @@ func newProfitDailyCmd(opts *rootOptions) *cobra.Command {
 			if currency != "" {
 				basis = strings.ToUpper(currency)
 				if !containsString(tossclient.ProfitCurrencies, basis) {
-					return fmt.Errorf("--currency: %q 는 지원되지 않습니다 — %s 중 하나여야 합니다",
+					return invalidInputf("--currency: %q 는 지원되지 않습니다 — %s 중 하나여야 합니다",
 						currency, strings.Join(tossclient.ProfitCurrencies, ", "))
 				}
 			}

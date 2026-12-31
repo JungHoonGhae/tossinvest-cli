@@ -35,7 +35,7 @@ func newVersionCmd(opts *rootOptions) *cobra.Command {
 					"update_available": updateAvailable,
 				})
 			case output.FormatCSV:
-				return fmt.Errorf("csv output is not supported for version")
+				return invalidInputf("csv output is not supported for version")
 			default:
 				if _, err := fmt.Fprintf(
 					cmd.OutOrStdout(),

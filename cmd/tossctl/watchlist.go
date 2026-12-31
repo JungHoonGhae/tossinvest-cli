@@ -61,14 +61,14 @@ func folderResolverFor(cmd *cobra.Command) folderIntentResolver {
 func specificFolderIntent(rawID string) (folderIntent, error) {
 	id, err := strconv.ParseInt(rawID, 10, 64)
 	if err != nil {
-		return folderIntent{}, fmt.Errorf("folder id must be a number: %s", rawID)
+		return folderIntent{}, invalidInputf("folder id must be a number: %s", rawID)
 	}
 	return folderIntent{mode: folderIntentSpecific, id: id}, nil
 }
 
 func (r folderIntentResolver) list(rawID string, all bool) (folderIntent, error) {
 	if all && rawID != "" {
-		return folderIntent{}, fmt.Errorf("cannot specify both a folder id and --all")
+		return folderIntent{}, invalidInputf("cannot specify both a folder id and --all")
 	}
 	if rawID != "" {
 		return specificFolderIntent(rawID)
@@ -84,7 +84,7 @@ func (r folderIntentResolver) required(rawID string) (folderIntent, error) {
 		return specificFolderIntent(rawID)
 	}
 	if !r.interactive {
-		return folderIntent{}, fmt.Errorf("specify a folder id, or run in an interactive terminal")
+		return folderIntent{}, invalidInputf("specify a folder id, or run in an interactive terminal")
 	}
 	return folderIntent{mode: folderIntentInteractive}, nil
 }
@@ -283,7 +283,7 @@ func newWatchlistAddRemoveCmd(opts *rootOptions, verb, short string) *cobra.Comm
 				return err
 			}
 			if groupID == 0 {
-				return fmt.Errorf("--group <folder-id> is required (see `watchlist groups`)")
+				return invalidInputf("--group <folder-id> is required (see `watchlist groups`)")
 			}
 			plan, err := watchlistservice.NewService(app.client).ChangeItem(
 				cmd.Context(), action, groupID, strings.Join(args, " "),

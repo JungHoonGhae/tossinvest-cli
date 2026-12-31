@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/hybrid"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/output"
@@ -35,7 +36,7 @@ func newStreamCmd(opts *rootOptions) *cobra.Command {
 			}
 			client := app.client.Official()
 			if client == nil {
-				return fmt.Errorf("stream requires official Open API credentials; run `tossctl openapi login` first")
+				return explain(fmt.Errorf("stream requires official Open API credentials; run `tossctl openapi login` first"), hybrid.ErrOfficialAccessRequired)
 			}
 
 			// JSON 라인이 스트림의 기본 출력이라, 전역 기본값(table)이 아니라
@@ -87,7 +88,7 @@ func runStream(ctx context.Context, client *official.Client, req streamRequest, 
 
 	subs := official.StreamSubscriptions(req.trade, req.orderbook, orderAccounts, conditionalAccounts)
 	if len(subs) == 0 {
-		return fmt.Errorf("nothing to subscribe: pass --trade, --orderbook, --order or --conditional-order")
+		return invalidInputf("nothing to subscribe: pass --trade, --orderbook, --order or --conditional-order")
 	}
 
 	handler := newStreamPrinter(req, out, errOut)

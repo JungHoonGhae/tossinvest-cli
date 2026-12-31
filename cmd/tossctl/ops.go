@@ -108,7 +108,7 @@ func newOpsDescribeCmd(opts *rootOptions) *cobra.Command {
 			}
 			op, ok := catalog.Get(args[0])
 			if !ok {
-				return fmt.Errorf("unknown operation %q; run `tossctl ops list` to see the available ids", args[0])
+				return invalidInputf("unknown operation %q; run `tossctl ops list` to see the available ids", args[0])
 			}
 			return output.WriteJSON(cmd.OutOrStdout(), op)
 		},
@@ -145,10 +145,10 @@ func newOpsCallCmd(opts *rootOptions) *cobra.Command {
 			callArgs := map[string]any{}
 			if cmd.Flags().Changed("params") {
 				if err := jsoninput.Decode([]byte(params), &callArgs); err != nil {
-					return fmt.Errorf("--params is not a JSON object: %w", err)
+					return invalidInputf("--params is not a JSON object: %w", err)
 				}
 				if callArgs == nil {
-					return fmt.Errorf("--params is not a JSON object: got null")
+					return invalidInputf("--params is not a JSON object: got null")
 				}
 			}
 
@@ -161,7 +161,7 @@ func newOpsCallCmd(opts *rootOptions) *cobra.Command {
 				if raw, exists := ops.NewCatalog(featuregate.PaperTrading).Get(args[0]); exists && raw.Experimental != "" {
 					return experimentalDisabledError(raw.Experimental)
 				}
-				return fmt.Errorf("unknown operation %q; run `tossctl ops list` to see the available ids", args[0])
+				return invalidInputf("unknown operation %q; run `tossctl ops list` to see the available ids", args[0])
 			}
 			officialClient := app.client.Official()
 			historyFile, err := historyPath(opts)

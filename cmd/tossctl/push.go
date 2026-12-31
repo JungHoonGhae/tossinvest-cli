@@ -9,6 +9,7 @@ import (
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/push"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
 	"github.com/spf13/cobra"
 )
 
@@ -30,7 +31,7 @@ func newPushCmd(opts *rootOptions) *cobra.Command {
 				return err
 			}
 			if app.session == nil {
-				return fmt.Errorf("no active session; run `tossctl auth login` first")
+				return explain(fmt.Errorf("no active session; run `tossctl auth login` first"), session.ErrNoSession)
 			}
 
 			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
