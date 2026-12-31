@@ -141,10 +141,15 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 // openapi.account_seq explicitly. The resolved value is cached; the mu field
 // serialises concurrent first-call resolution so /accounts is called at most
 // once. Callers that set WithAccountSeq at construction time skip the fetch
-// entirely.
+// entirely. It never reads the disk cache, so orders can rely on it.
 func (c *Client) ensureAccountSeq(ctx context.Context) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.resolveAccountSeqLocked(ctx)
+}
+
+// resolveAccountSeqLocked is ensureAccountSeq's body; c.mu must be held.
+func (c *Client) resolveAccountSeqLocked(ctx context.Context) (int, error) {
 	if c.accountSeq != 0 {
 		return c.accountSeq, nil
 	}
@@ -171,8 +176,8 @@ func (c *Client) ensureAccountSeq(ctx context.Context) (int, error) {
 }
 
 // accountsWaitingOutRateLimit is Accounts with one retry after a short 429.
-// Every CLI run is a new process that repeats this lookup, so back-to-back
-// commands exceed the 1 request/second ACCOUNT limit. Only this read is
+// Every order command repeats this lookup (reads can use the disk cache), so
+// back-to-back commands exceed the 1 request/second ACCOUNT limit. Only this read is
 // retried; the account-scoped request that follows is sent once as before.
 func (c *Client) accountsWaitingOutRateLimit(ctx context.Context) ([]domain.Account, error) {
 	accts, err := c.Accounts(ctx)
@@ -189,24 +194,13 @@ func (c *Client) accountsWaitingOutRateLimit(ctx context.Context) ([]domain.Acco
 }
 
 // ResolveAccountSeq reports the X-Tossinvest-Account sequence this client
-// sends: the configured value, or the lazily resolved single account. It
+// sends on reads: the configured value, or the single account (possibly from
+// the disk cache). It is for display only; orders resolve their own. It
 // exists so surfaces (e.g. `openapi status`) can show which account is in
 // use without duplicating the resolution logic.
 func (c *Client) ResolveAccountSeq(ctx context.Context) (int, error) {
-	return c.ensureAccountSeq(ctx)
-}
-
-// getAcct is like get but also resolves the account sequence (lazily if needed)
-// and sets the X-Tossinvest-Account header. Used by account-scoped endpoints
-// such as BuyingPower, Holdings, and Orders that require the header per the
-// official API spec.
-func (c *Client) getAcct(ctx context.Context, path string, q url.Values, out any) error {
-	seq, err := c.ensureAccountSeq(ctx)
-	if err != nil {
-		return err
-	}
-	extra := map[string]string{"X-Tossinvest-Account": strconv.Itoa(seq)}
-	return c.getWithHeaders(ctx, path, q, extra, out)
+	seq, _, err := c.readAccountSeq(ctx)
+	return seq, err
 }
 
 // postAcct is like post but injects the X-Tossinvest-Account header (lazy seq).

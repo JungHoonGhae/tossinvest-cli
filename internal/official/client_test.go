@@ -365,7 +365,7 @@ func TestBackToBackClientsSurviveAccountRateLimit(t *testing.T) {
 	tokenFile := filepath.Join(t.TempDir(), "t.json")
 	for run := 1; run <= 2; run++ {
 		c := New(Credentials{APIKey: "k", SecretKey: "s"}, tokenFile, WithBaseURL(srv.URL), WithHTTPClient(srv.Client()))
-		if err := c.getAcct(context.Background(), "/api/v1/orders", nil, nil); err != nil {
+		if err := c.getAcctFresh(context.Background(), "/api/v1/orders", nil, nil); err != nil {
 			t.Fatalf("run %d: %v", run, err)
 		}
 	}

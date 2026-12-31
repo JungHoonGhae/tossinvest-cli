@@ -79,7 +79,7 @@ func (c *Client) ConditionalOrders(ctx context.Context, status, symbol, cursor s
 // ConditionalOrder fetches one conditional order by id (account-scoped).
 func (c *Client) ConditionalOrder(ctx context.Context, id string) (domain.ConditionalOrder, error) {
 	var raw apiConditionalOrder
-	if err := c.getAcct(ctx, "/api/v1/conditional-orders/"+url.PathEscape(id), nil, &raw); err != nil {
+	if err := c.getAcctFresh(ctx, "/api/v1/conditional-orders/"+url.PathEscape(id), nil, &raw); err != nil {
 		return domain.ConditionalOrder{}, err
 	}
 	return adaptConditionalOrder(raw), nil
