@@ -20,6 +20,8 @@ type opsPriceAlertClient struct {
 func (c *opsPriceAlertClient) ResolveProductCode(_ context.Context, symbol string) (string, error) {
 	return symbol, nil
 }
+func (*opsPriceAlertClient) ConfirmationKey(string) []byte { return []byte("dummy-session") }
+
 func (c *opsPriceAlertClient) ListPriceAlerts(_ context.Context, code string) (domain.PriceAlerts, error) {
 	return domain.PriceAlerts{ProductCode: code, Alerts: append([]domain.PriceAlert(nil), c.alerts...)}, nil
 }

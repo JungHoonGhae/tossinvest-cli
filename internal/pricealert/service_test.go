@@ -24,6 +24,8 @@ func (f *fakeClient) ResolveProductCode(_ context.Context, symbol string) (strin
 	return symbol, nil
 }
 
+func (*fakeClient) ConfirmationKey(string) []byte { return []byte("dummy-session") }
+
 func (f *fakeClient) ListPriceAlerts(_ context.Context, productCode string) (domain.PriceAlerts, error) {
 	return domain.PriceAlerts{ProductCode: productCode, Alerts: append([]domain.PriceAlert(nil), f.alerts...)}, nil
 }

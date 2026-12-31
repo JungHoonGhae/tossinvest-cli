@@ -43,3 +43,20 @@ func TestTimeBoundTokenIsKeyedExactAndExpires(t *testing.T) {
 		t.Fatal("missing key was accepted")
 	}
 }
+
+func TestSessionTokenIsBoundToTheSession(t *testing.T) {
+	t.Parallel()
+	a, err := SessionToken([]byte("session-a"), "state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := SessionToken([]byte("session-b"), "state"); err != nil || b == a {
+		t.Fatalf("token does not depend on the session: %q %v", b, err)
+	}
+	if again, _ := SessionToken([]byte("session-a"), "state"); again != a {
+		t.Fatal("token is not reproducible")
+	}
+	if _, err := SessionToken(nil, "state"); err == nil {
+		t.Fatal("missing key was accepted")
+	}
+}
