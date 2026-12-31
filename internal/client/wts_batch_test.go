@@ -271,6 +271,43 @@ func TestGetIndexDetailHandlesZeroBaseAndLabelsDependencyFailure(t *testing.T) {
 		}
 	})
 
+	for name, tc := range map[string]struct {
+		info    string
+		wantErr string
+	}{
+		"closed market has no session times": {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":false}}`, ""},
+		"open market needs session times":    {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":""},"isMarketOpen":true}}`, "tradingStartAt, tradingEndAt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.Contains(r.URL.Path, "/indicator/index"):
+					_, _ = w.Write([]byte(`{"result":{"majorIndicatorInfos":[{"code":"SESSION.IDX","displayName":"Session","nation":"kr","price":{"latestPrice":100,"basePrice":90}}]}}`))
+				case strings.Contains(r.URL.Path, "/api/v1/index-prices/SESSION.IDX"):
+					_, _ = w.Write([]byte(`{"result":{"open":90,"high":100,"low":90,"close":100,"base":90}}`))
+				case strings.Contains(r.URL.Path, "/api/v2/index-infos/SESSION.IDX"):
+					_, _ = w.Write([]byte(tc.info))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			got, err := testClientFor(srv).GetIndexDetail(context.Background(), "SESSION.IDX")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error=%v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Close != 100 || got.TradingStartAt != "" || got.TradingEndAt != "" || got.MarketOpen {
+				t.Fatalf("closed-market quote=%#v", got)
+			}
+		})
+	}
+
 	t.Run("price dependency fails first", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(r.URL.Path, "/indicator/index") {

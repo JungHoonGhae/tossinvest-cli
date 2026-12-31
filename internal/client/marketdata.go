@@ -552,14 +552,16 @@ func (c *Client) GetIndexDetail(ctx context.Context, query string) (domain.Index
 	if info.PriceFeed == nil || info.PriceFeed.Description == nil {
 		missing = append(missing, "priceFeedType.description")
 	}
-	if info.TradingStartAt == nil {
-		missing = append(missing, "tradingStartAt")
-	}
-	if info.TradingEndAt == nil {
-		missing = append(missing, "tradingEndAt")
-	}
 	if info.MarketOpen == nil {
 		missing = append(missing, "isMarketOpen")
+	} else if *info.MarketOpen {
+		// A response for a closed market can come without session times.
+		if info.TradingStartAt == nil {
+			missing = append(missing, "tradingStartAt")
+		}
+		if info.TradingEndAt == nil {
+			missing = append(missing, "tradingEndAt")
+		}
 	}
 	if len(missing) > 0 {
 		return domain.IndexQuote{}, fmt.Errorf("index session metadata missing required fields: %s", strings.Join(missing, ", "))
@@ -570,8 +572,8 @@ func (c *Client) GetIndexDetail(ctx context.Context, query string) (domain.Index
 		Open: *r.Open, High: *r.High, Low: *r.Low, Close: *r.Close, Base: *r.Base,
 		Volume: r.Volume, High52w: r.High52w, Low52w: r.Low52w,
 		PriceFeed:      domain.IndexPriceFeed{Code: *info.PriceFeed.Code, Description: *info.PriceFeed.Description},
-		TradingStartAt: *info.TradingStartAt,
-		TradingEndAt:   *info.TradingEndAt,
+		TradingStartAt: optionalStringValue(info.TradingStartAt),
+		TradingEndAt:   optionalStringValue(info.TradingEndAt),
 		MarketOpen:     *info.MarketOpen,
 		FetchedAt:      time.Now().UTC(),
 	}

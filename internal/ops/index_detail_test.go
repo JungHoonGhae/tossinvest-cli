@@ -31,4 +31,20 @@ func TestIndexDetailOperationMonitorsPriceAndSessionMetadata(t *testing.T) {
 	if err := probe.Check(http.StatusOK, []byte(`{"result":{"code":"KGG01P"}}`)); err == nil {
 		t.Fatal("incomplete index session schema was accepted")
 	}
+	for name, tc := range map[string]struct {
+		body string
+		ok   bool
+	}{
+		"closed without session times":      {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"},"isMarketOpen":false}}`, true},
+		"closed without start time":         {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"},"tradingEndAt":"2026-09-03T15:20:00+09:00","isMarketOpen":false}}`, true},
+		"closed with null session times":    {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"},"tradingStartAt":null,"tradingEndAt":null,"isMarketOpen":false}}`, true},
+		"open without start time":           {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"},"tradingEndAt":"2026-09-03T15:20:00+09:00","isMarketOpen":true}}`, false},
+		"open without end time":             {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"},"tradingStartAt":"2026-09-03T09:00:00+09:00","isMarketOpen":true}}`, false},
+		"closed with a different time type": {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"},"tradingStartAt":1,"tradingEndAt":"2026-09-03T15:20:00+09:00","isMarketOpen":false}}`, false},
+		"unknown open state":                {`{"result":{"priceFeedType":{"code":"REAL_TIME","description":"실시간"}}}`, false},
+	} {
+		if err := probe.Check(http.StatusOK, []byte(tc.body)); (err == nil) != tc.ok {
+			t.Errorf("%s: err=%v, want ok=%v", name, err, tc.ok)
+		}
+	}
 }
