@@ -349,7 +349,7 @@ func TestMCPDoesNotReloadTradingConfig(t *testing.T) {
 func TestMCPChecksForUpdatesAfterLateLogin(t *testing.T) {
 	toss := newSessionToss(t)
 	p := startMCP(t, toss.URL, "", func(dir string) {
-		cfg := fmt.Sprintf(`{"schema_version":%d,"update_check":{"enabled":true}}`, config.SchemaVersion)
+		cfg := fmt.Sprintf(`{"schema_version":%d,"openapi":{"enabled":false},"update_check":{"enabled":true}}`, config.SchemaVersion)
 		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(cfg), 0o600); err != nil {
 			t.Fatal(err)
 		}
