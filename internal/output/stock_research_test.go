@@ -71,3 +71,19 @@ func TestWriteStockTargetPriceShowsNotice(t *testing.T) {
 		t.Errorf("table = %s", out.String())
 	}
 }
+
+func TestStockListTablesDropTerminalControls(t *testing.T) {
+	bad := "a\x1b]52;c;ZHVtbXk=\x07b\u009b31mc\x7f\nd"
+	news := domain.StockNews{Items: []domain.StockNewsItem{{Title: bad, Source: &bad, CreatedAt: "2026-01-02T00:00:00"}}}
+	filings := domain.StockFilings{Items: []domain.StockFiling{{Title: bad, Summary: bad, Source: bad}}}
+	var out bytes.Buffer
+	if err := WriteStockNews(&out, FormatTable, news); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteStockFilings(&out, FormatTable, filings); err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(out.String(), "\x1b\x07\x7f\u009b") || !strings.Contains(out.String(), "a ]52;") {
+		t.Errorf("table = %q", out.String())
+	}
+}
