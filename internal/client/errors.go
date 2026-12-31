@@ -3,6 +3,9 @@ package client
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 )
@@ -13,6 +16,7 @@ type StatusError struct {
 	StatusCode int
 	Endpoint   string
 	Body       string
+	RetryAfter time.Duration // Retry-After header; 0 when absent
 }
 
 func (e *StatusError) Error() string {
@@ -21,6 +25,32 @@ func (e *StatusError) Error() string {
 		text += " (" + reason + ")"
 	}
 	return text
+}
+
+// RateLimited reports whether err is a 429 and how long the server asked
+// callers to wait (0 when it did not say).
+func RateLimited(err error) (time.Duration, bool) {
+	var status *StatusError
+	if !errors.As(err, &status) || status.StatusCode != http.StatusTooManyRequests {
+		return 0, false
+	}
+	return status.RetryAfter, true
+}
+
+// newResponseError is newStatusError plus the response's Retry-After, given in
+// seconds or as an HTTP date.
+func newResponseError(resp *http.Response, endpoint string, body []byte) error {
+	err := newStatusError(resp.StatusCode, endpoint, body)
+	var status *StatusError
+	if errors.As(err, &status) {
+		header := resp.Header.Get("Retry-After")
+		if secs, convErr := strconv.Atoi(header); convErr == nil {
+			status.RetryAfter = max(0, time.Duration(secs)*time.Second)
+		} else if at, dateErr := http.ParseTime(header); dateErr == nil {
+			status.RetryAfter = max(0, time.Until(at))
+		}
+	}
+	return err
 }
 
 // AuthError intentionally does not carry the response body: 401/403 bodies

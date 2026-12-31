@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
@@ -25,7 +26,7 @@ func WriteQuote(w io.Writer, format Format, quote domain.Quote) error {
 }
 
 func writeQuoteJSON(w io.Writer, quote domain.Quote) error {
-	return writeJSON(w, quote)
+	return writeJSON(w, newQuoteJSON(quote))
 }
 
 func writeQuoteCSV(w io.Writer, quote domain.Quote) error {
@@ -57,14 +58,14 @@ func writeQuoteCSV(w io.Writer, quote domain.Quote) error {
 		quote.MarketCode,
 		quote.Market,
 		quote.Currency,
-		formatFloat(quote.ReferencePrice),
-		formatFloat(quote.Last),
-		formatFloat(quote.Change),
-		formatFloat(quote.ChangeRate),
-		formatFloat(quote.Volume),
+		known(quote, domain.QuoteReferencePrice, formatFloat(quote.ReferencePrice)),
+		known(quote, domain.QuoteLast, formatFloat(quote.Last)),
+		known(quote, domain.QuoteChange, formatFloat(quote.Change)),
+		known(quote, domain.QuoteChangeRate, formatFloat(quote.ChangeRate)),
+		known(quote, domain.QuoteVolume, formatFloat(quote.Volume)),
 		quote.Status,
-		strconv.Itoa(quote.BadgeCount),
-		strconv.Itoa(quote.NoticeCount),
+		known(quote, domain.QuoteBadgeCount, strconv.Itoa(quote.BadgeCount)),
+		known(quote, domain.QuoteNoticeCount, strconv.Itoa(quote.NoticeCount)),
 		quote.FetchedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}); err != nil {
 		return err
@@ -75,22 +76,25 @@ func writeQuoteCSV(w io.Writer, quote domain.Quote) error {
 }
 
 func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
-	changeStr := formatFloat(quote.Change)
-	changeRateStr := fmt.Sprintf("%.2f%%", quote.ChangeRate*100)
+	changeStr := known(quote, domain.QuoteChange, formatFloat(quote.Change))
+	changeRateStr := known(quote, domain.QuoteChangeRate, formatPct(quote.ChangeRate))
+	market := quote.Market
+	if quote.MarketCode != "" {
+		market += " (" + quote.MarketCode + ")"
+	}
 	if _, err := fmt.Fprintf(
 		w,
 		i18n.T("output.quote.summary"),
 		quote.ProductCode,
 		quote.Symbol,
 		quote.Name,
-		quote.Market,
-		quote.MarketCode,
+		market,
 		quote.Currency,
-		formatFloat(quote.ReferencePrice),
-		formatFloat(quote.Last),
+		known(quote, domain.QuoteReferencePrice, formatFloat(quote.ReferencePrice)),
+		known(quote, domain.QuoteLast, formatFloat(quote.Last)),
 		profitText(changeStr, quote.Change, enabled),
 		profitText(changeRateStr, quote.ChangeRate, enabled),
-		formatFloat(quote.Volume),
+		known(quote, domain.QuoteVolume, formatFloat(quote.Volume)),
 	); err != nil {
 		return err
 	}
@@ -99,12 +103,12 @@ func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
 	// populated when the v3 details endpoint filled them in).
 	if quote.Open != 0 || quote.High != 0 || quote.Low != 0 {
 		if _, err := fmt.Fprintf(w, i18n.T("output.quote.ohlc"),
-			formatFloat(quote.Open), formatFloat(quote.High), formatFloat(quote.Low), formatFloat(quote.Last)); err != nil {
+			known(quote, domain.QuoteOpen, formatFloat(quote.Open)), known(quote, domain.QuoteHigh, formatFloat(quote.High)), known(quote, domain.QuoteLow, formatFloat(quote.Low)), known(quote, domain.QuoteLast, formatFloat(quote.Last))); err != nil {
 			return err
 		}
 	}
 	if quote.High52w != 0 || quote.Low52w != 0 {
-		if _, err := fmt.Fprintf(w, i18n.T("output.quote.week52"), formatFloat(quote.High52w), formatFloat(quote.Low52w)); err != nil {
+		if _, err := fmt.Fprintf(w, i18n.T("output.quote.week52"), known(quote, domain.QuoteHigh52w, formatFloat(quote.High52w)), known(quote, domain.QuoteLow52w, formatFloat(quote.Low52w))); err != nil {
 			return err
 		}
 	}
@@ -124,13 +128,15 @@ func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
 		}
 	}
 	if quote.UpperLimit != 0 || quote.LowerLimit != 0 {
-		if _, err := fmt.Fprintf(w, i18n.T("output.quote.limits"), formatFloat(quote.UpperLimit), formatFloat(quote.LowerLimit)); err != nil {
+		if _, err := fmt.Fprintf(w, i18n.T("output.quote.limits"), known(quote, domain.QuoteUpperLimit, formatFloat(quote.UpperLimit)), known(quote, domain.QuoteLowerLimit, formatFloat(quote.LowerLimit))); err != nil {
 			return err
 		}
 	}
 
 	_, err := fmt.Fprintf(w, i18n.T("output.quote.footer"),
-		quote.Status, quote.BadgeCount, quote.NoticeCount,
+		quote.Status,
+		known(quote, domain.QuoteBadgeCount, strconv.Itoa(quote.BadgeCount)),
+		known(quote, domain.QuoteNoticeCount, strconv.Itoa(quote.NoticeCount)),
 		quote.FetchedAt.Format("2006-01-02 15:04:05Z07:00"))
 	return err
 }
@@ -142,13 +148,17 @@ func WriteQuotes(w io.Writer, format Format, quotes []domain.Quote) error {
 func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, charts []domain.Chart) error {
 	switch format {
 	case FormatJSON:
-		return writeJSON(w, quotes)
+		views := make([]quoteJSON, len(quotes))
+		for i, q := range quotes {
+			views[i] = newQuoteJSON(q)
+		}
+		return writeJSON(w, views)
 	case FormatCSV:
 		var csvRows [][]string
 		for _, q := range quotes {
 			csvRows = append(csvRows, []string{
 				q.Symbol, q.Name, q.Market, q.Currency,
-				formatFloat(q.Last), formatFloat(q.Change), formatFloat(q.ChangeRate), formatFloat(q.Volume),
+				known(q, domain.QuoteLast, formatFloat(q.Last)), known(q, domain.QuoteChange, formatFloat(q.Change)), known(q, domain.QuoteChangeRate, formatFloat(q.ChangeRate)), known(q, domain.QuoteVolume, formatFloat(q.Volume)),
 			})
 		}
 		return writeCSV(w, []string{
@@ -169,15 +179,15 @@ func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, ch
 		}
 		var coloredRows [][]string
 		for i, q := range quotes {
-			changeStr := formatKRW(q.Change)
+			changeStr := known(q, domain.QuoteChange, formatKRW(q.Change))
 			if q.Change > 0 {
 				changeStr = "+" + changeStr
 			}
-			rateStr := formatPct(q.ChangeRate)
+			rateStr := known(q, domain.QuoteChangeRate, formatPct(q.ChangeRate))
 			colored := []string{
 				q.Symbol,
 				q.Name,
-				formatKRW(q.Last),
+				known(q, domain.QuoteLast, formatKRW(q.Last)),
 				profitText(changeStr, q.Change, enabled),
 				profitText(rateStr, q.ChangeRate, enabled),
 			}
@@ -194,6 +204,88 @@ func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, ch
 	default:
 		return fmt.Errorf("unsupported output format: %s", format)
 	}
+}
+
+// quoteJSON is domain.Quote as `quote get` and `quote batch` print it: same
+// names, order and types, but a real 0 is printed and only unknown values are
+// omitted. domain.Quote keeps its plain omitempty because MCP and `ops call`
+// also emit it straight from the official API, where Unknown is not set.
+type quoteJSON struct {
+	ProductCode     string    `json:"product_code,omitempty"`
+	Symbol          string    `json:"symbol"`
+	Name            string    `json:"name,omitempty"`
+	MarketCode      string    `json:"market_code,omitempty"`
+	Market          string    `json:"market,omitempty"`
+	Currency        string    `json:"currency,omitempty"`
+	ReferencePrice  *float64  `json:"reference_price,omitempty"`
+	Last            *float64  `json:"last,omitempty"`
+	Change          *float64  `json:"change,omitempty"`
+	ChangeRate      *float64  `json:"change_rate,omitempty"`
+	Volume          *float64  `json:"volume,omitempty"`
+	Open            *float64  `json:"open,omitempty"`
+	High            *float64  `json:"high,omitempty"`
+	Low             *float64  `json:"low,omitempty"`
+	High52w         *float64  `json:"high_52w,omitempty"`
+	Low52w          *float64  `json:"low_52w,omitempty"`
+	MarketCap       *float64  `json:"market_cap,omitempty"`
+	TradingValue    *float64  `json:"trading_value,omitempty"`
+	TradingStrength *float64  `json:"trading_strength,omitempty"`
+	PrevVolume      *float64  `json:"prev_volume,omitempty"`
+	UpperLimit      *float64  `json:"upper_limit,omitempty"`
+	LowerLimit      *float64  `json:"lower_limit,omitempty"`
+	Status          string    `json:"status,omitempty"`
+	BadgeCount      *int      `json:"badge_count,omitempty"`
+	NoticeCount     *int      `json:"notice_count,omitempty"`
+	Source          string    `json:"source,omitempty"`
+	FetchedAt       time.Time `json:"fetched_at"`
+}
+
+func newQuoteJSON(q domain.Quote) quoteJSON {
+	return quoteJSON{
+		ProductCode:     q.ProductCode,
+		Symbol:          q.Symbol,
+		Name:            q.Name,
+		MarketCode:      q.MarketCode,
+		Market:          q.Market,
+		Currency:        q.Currency,
+		ReferencePrice:  knownValue(q, domain.QuoteReferencePrice, q.ReferencePrice),
+		Last:            knownValue(q, domain.QuoteLast, q.Last),
+		Change:          knownValue(q, domain.QuoteChange, q.Change),
+		ChangeRate:      knownValue(q, domain.QuoteChangeRate, q.ChangeRate),
+		Volume:          knownValue(q, domain.QuoteVolume, q.Volume),
+		Open:            knownValue(q, domain.QuoteOpen, q.Open),
+		High:            knownValue(q, domain.QuoteHigh, q.High),
+		Low:             knownValue(q, domain.QuoteLow, q.Low),
+		High52w:         knownValue(q, domain.QuoteHigh52w, q.High52w),
+		Low52w:          knownValue(q, domain.QuoteLow52w, q.Low52w),
+		MarketCap:       knownValue(q, domain.QuoteMarketCap, q.MarketCap),
+		TradingValue:    knownValue(q, domain.QuoteTradingValue, q.TradingValue),
+		TradingStrength: knownValue(q, domain.QuoteTradingStrength, q.TradingStrength),
+		PrevVolume:      knownValue(q, domain.QuotePrevVolume, q.PrevVolume),
+		UpperLimit:      knownValue(q, domain.QuoteUpperLimit, q.UpperLimit),
+		LowerLimit:      knownValue(q, domain.QuoteLowerLimit, q.LowerLimit),
+		Status:          q.Status,
+		BadgeCount:      knownValue(q, domain.QuoteBadgeCount, q.BadgeCount),
+		NoticeCount:     knownValue(q, domain.QuoteNoticeCount, q.NoticeCount),
+		Source:          q.Source,
+		FetchedAt:       q.FetchedAt,
+	}
+}
+
+func knownValue[T any](q domain.Quote, field domain.QuoteField, value T) *T {
+	if q.Unknown&field != 0 {
+		return nil
+	}
+	return &value
+}
+
+// known returns text, or "" when the backend did not provide field: a blank
+// must not be mistaken for a real 0.
+func known(quote domain.Quote, field domain.QuoteField, text string) string {
+	if quote.Unknown&field != 0 {
+		return ""
+	}
+	return text
 }
 
 func formatFloat(value float64) string {
