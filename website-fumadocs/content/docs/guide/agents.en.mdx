@@ -95,7 +95,9 @@ TOSSCTL_ERROR_FORMAT=json tossctl portfolio positions --output json
 | `order_unconfirmed` | May have been accepted. **Do not resend**; check `orders list` and `orders completed` first | No |
 | `canceled` · `other` | Interrupted, unclassified | No |
 
-Values that look like tokens, cookies, account numbers, or emails are replaced with `***` in `message`. MCP errors are not affected.
+Values that look like tokens, cookies, account numbers, or emails are replaced with `***` in `message`.
+
+Over MCP, a failed tool call carries the same `error` object in `structuredContent`, with nothing to turn on. The first text block stays the plain message, and the second repeats the JSON. The first block is not masked.
 
 ## Don't
 
