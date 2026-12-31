@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/JungHoonGhae/tossinvest-cli/internal/hybrid"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/i18n"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/spf13/cobra"
@@ -35,7 +36,7 @@ func newStreamCmd(opts *rootOptions) *cobra.Command {
 			}
 			client := app.client.Official()
 			if client == nil {
-				return fmt.Errorf("stream requires official Open API credentials; run `tossctl openapi login` first")
+				return explain(fmt.Errorf("stream requires official Open API credentials; run `tossctl openapi login` first"), hybrid.ErrOfficialAccessRequired)
 			}
 
 			var accounts []string
@@ -54,7 +55,7 @@ func newStreamCmd(opts *rootOptions) *cobra.Command {
 
 			subs := official.StreamSubscriptions(trade, orderbook, accounts)
 			if len(subs) == 0 {
-				return fmt.Errorf("nothing to subscribe: pass --trade, --orderbook or --order")
+				return invalidInputf("nothing to subscribe: pass --trade, --orderbook or --order")
 			}
 
 			ctx, cancel := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)

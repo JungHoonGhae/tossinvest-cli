@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 	"unicode"
+
+	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 )
 
 var ErrNoSession = errors.New("no active session")
@@ -20,7 +21,7 @@ type StatusError struct {
 
 func (e *StatusError) Error() string {
 	text := fmt.Sprintf("unexpected status %d for %s", e.StatusCode, e.Endpoint)
-	if reason := serverErrorSummary(e.Body); reason != "" {
+	if reason := ServerErrorSummary(e.Body); reason != "" {
 		text += " (" + reason + ")"
 	}
 	return text
@@ -30,15 +31,13 @@ const maxServerMessageRunes = 120
 
 var (
 	serverErrorCode = regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}$`)
-	// Emails, account-number-like digit runs, and token-like strings.
-	sensitiveText = regexp.MustCompile(`\S*@\S*|\d[\d-]{6,}\d|[A-Za-z0-9_+/=-]{24,}`)
-	longDigits    = regexp.MustCompile(`\d{7,}`)
+	longDigits      = regexp.MustCompile(`\d{7,}`)
 )
 
-// serverErrorSummary picks only the error code and a short message out of an
+// ServerErrorSummary picks only the error code and a short message out of an
 // error body. The body itself may hold account data, so anything outside those
 // two fields is dropped and identifier-like text in the message is masked.
-func serverErrorSummary(body string) string {
+func ServerErrorSummary(body string) string {
 	var fields map[string]any
 	if json.Unmarshal([]byte(body), &fields) != nil {
 		return ""
@@ -70,12 +69,7 @@ func shortServerMessage(message string) string {
 	if strings.HasPrefix(message, "{") || strings.HasPrefix(message, "[{") || strings.HasPrefix(message, "<") {
 		return "" // an embedded payload, not a sentence
 	}
-	message = sensitiveText.ReplaceAllStringFunc(message, func(match string) string {
-		if _, err := time.Parse(time.DateOnly, match); err == nil {
-			return match
-		}
-		return "***"
-	})
+	message = privacy.Text(message)
 	message = strings.Join(strings.FieldsFunc(message, func(r rune) bool {
 		return unicode.IsSpace(r) || !unicode.IsPrint(r)
 	}), " ")

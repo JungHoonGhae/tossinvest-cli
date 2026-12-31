@@ -66,26 +66,26 @@ func newRootCmd() *cobra.Command {
 			if len(opts.fields) > 0 || opts.compact {
 				for current := cmd; current != nil; current = current.Parent() {
 					if current.Name() == "mcp" || current.Name() == "push" || current.Name() == "stream" {
-						return fmt.Errorf("--fields and --compact apply to one-shot JSON output, not %s", current.Name())
+						return invalidInputf("--fields and --compact apply to one-shot JSON output, not %s", current.Name())
 					}
 				}
 				settings := output.JSONOptions{Fields: opts.fields, Compact: opts.compact}
 				if err := settings.Validate(); err != nil {
-					return err
+					return invalidInput(err)
 				}
 				selectedFormat, parseErr := output.ParseFormat(opts.outputFormat)
 				if parseErr != nil {
-					return parseErr
+					return invalidInput(parseErr)
 				}
 				if cmd.Flags().Changed("output") && selectedFormat != output.FormatJSON {
-					return fmt.Errorf("--fields and --compact require --output json")
+					return invalidInputf("--fields and --compact require --output json")
 				}
 				opts.outputFormat = "json"
 				cmd.SetOut(output.WithJSONOptions(cmd.OutOrStdout(), settings))
 			}
 			format, err := output.ParseFormat(opts.outputFormat)
 			if err != nil {
-				return err
+				return invalidInput(err)
 			}
 			if cmd.Parent() != nil && cmd.Parent().Name() == "history" && cmd.Name() != "sync" {
 				opts.outputFormat = string(format)
@@ -113,14 +113,19 @@ func newRootCmd() *cobra.Command {
 				configGate = checker.ShouldNotifyConfig
 				configMark = checker.MarkConfigNotified
 			}
-			writeExpiryWarningIfNeeded(cmd.ErrOrStderr(), sess, cmd.Name(), format, time.Now(), gate, mark)
+			// Courtesy notices stay out of stderr when a program reads it.
+			noticeFormat := format
+			if jsonErrorsRequested(os.Getenv) {
+				noticeFormat = output.FormatJSON
+			}
+			writeExpiryWarningIfNeeded(cmd.ErrOrStderr(), sess, cmd.Name(), noticeFormat, time.Now(), gate, mark)
 			if status, err := loadConfigStatus(opts); err == nil {
-				writeConfigLegacyWarningIfNeeded(cmd.ErrOrStderr(), status, cmd.Name(), format, configGate, configMark)
+				writeConfigLegacyWarningIfNeeded(cmd.ErrOrStderr(), status, cmd.Name(), noticeFormat, configGate, configMark)
 			}
 
 			// First-run hint: nudge users with no auth at all toward `tossctl init`.
 			// Never blocks; suppressed in non-interactive and JSON/CSV modes.
-			if format == output.FormatTable {
+			if noticeFormat == output.FormatTable {
 				hasOfficialCreds := false
 				if credFile, _, err := resolveOpenAPIPaths(opts); err == nil {
 					if creds, err := official.LoadCredentials(os.Getenv, credFile); err == nil && creds != nil {
@@ -566,7 +571,7 @@ func resolveBackend(cfg config.OpenAPI, flag string) (routing.Preference, error)
 	if prefer, ok := routing.ParsePreference(value); ok {
 		return prefer, nil
 	}
-	return "", fmt.Errorf("invalid %s value %q: must be one of auto, wts, openapi", source, value)
+	return "", invalidInputf("invalid %s value %q: must be one of auto, wts, openapi", source, value)
 }
 
 func humanizeDuration(d time.Duration) string {

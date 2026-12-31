@@ -30,18 +30,26 @@ import (
 
 const telemetryDocsURL = "https://github.com/" + version.Repo + "/blob/main/docs/telemetry.md"
 
-// executeWithTelemetry runs the command tree and, once the command's own work
-// and output are finished, reports the outcome if the user opted in.
-func executeWithTelemetry(root *cobra.Command) error {
+// execute runs the command tree and, once the command's own work and output are
+// finished, reports the outcome if the user opted in. cobra prints the error
+// itself unless the caller asked for the machine-readable form.
+func execute(root *cobra.Command) error {
 	started := false
 	preRun := root.PersistentPreRunE
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		started = true
 		return preRun(cmd, args)
 	}
+	jsonErrors := jsonErrorsRequested(os.Getenv)
+	if jsonErrors {
+		root.SilenceErrors = true
+	}
 	begin := time.Now()
 	cmd, err := root.ExecuteC()
 	reportCommand(cmd, err, started, time.Since(begin))
+	if err != nil && jsonErrors {
+		writeJSONError(os.Stderr, describeFailure(cmd, err, started))
+	}
 	return err
 }
 
@@ -74,10 +82,7 @@ func reportCommand(cmd *cobra.Command, err error, started bool, elapsed time.Dur
 
 	failure, status := telemetry.Error(""), 0
 	if err != nil {
-		failure, status = classifyFailure(err)
-		if !started || cmd.ValidateRequiredFlags() != nil {
-			failure, status = telemetry.ErrUsage, 0
-		}
+		failure, status = classifyCommandFailure(cmd, err, started)
 	}
 	event := telemetry.New(version.Version, telemetry.CLI, name, commandBackend(cmd, configDir, err), failure, status, elapsed)
 
@@ -274,6 +279,15 @@ func failedBackend(err error) (telemetry.Backend, bool) {
 	return "", false
 }
 
+// classifyCommandFailure is classifyFailure for a CLI command: whatever stopped
+// it before it started is a usage error.
+func classifyCommandFailure(cmd *cobra.Command, err error, started bool) (telemetry.Error, int) {
+	if !started || cmd.ValidateRequiredFlags() != nil {
+		return telemetry.ErrUsage, 0
+	}
+	return classifyFailure(err)
+}
+
 // classifyFailure maps an error to a predefined category by type only. Error
 // text is never read, let alone sent.
 func classifyFailure(err error) (telemetry.Error, int) {
@@ -330,6 +344,8 @@ func classifyFailure(err error) (telemetry.Error, int) {
 		return telemetry.ErrServerStatus, 0
 	case is(official.ErrAccountAmbiguous):
 		return telemetry.ErrAccountAmbiguous, 0
+	case is(ops.ErrInvalidInput):
+		return telemetry.ErrUsage, 0
 	case is(hybrid.ErrOfficialAccessRequired):
 		return telemetry.ErrOfficialRequired, 0
 	case is(session.ErrNoSession, tossclient.ErrNoSession):
