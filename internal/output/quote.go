@@ -57,14 +57,14 @@ func writeQuoteCSV(w io.Writer, quote domain.Quote) error {
 		quote.MarketCode,
 		quote.Market,
 		quote.Currency,
-		formatFloat(quote.ReferencePrice),
-		formatFloat(quote.Last),
-		formatFloat(quote.Change),
-		formatFloat(quote.ChangeRate),
-		formatFloat(quote.Volume),
+		known(quote, domain.QuoteReferencePrice, formatFloat(quote.ReferencePrice)),
+		known(quote, domain.QuoteLast, formatFloat(quote.Last)),
+		known(quote, domain.QuoteChange, formatFloat(quote.Change)),
+		known(quote, domain.QuoteChangeRate, formatFloat(quote.ChangeRate)),
+		known(quote, domain.QuoteVolume, formatFloat(quote.Volume)),
 		quote.Status,
-		strconv.Itoa(quote.BadgeCount),
-		strconv.Itoa(quote.NoticeCount),
+		known(quote, domain.QuoteBadgeCount, strconv.Itoa(quote.BadgeCount)),
+		known(quote, domain.QuoteNoticeCount, strconv.Itoa(quote.NoticeCount)),
 		quote.FetchedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}); err != nil {
 		return err
@@ -75,22 +75,25 @@ func writeQuoteCSV(w io.Writer, quote domain.Quote) error {
 }
 
 func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
-	changeStr := formatFloat(quote.Change)
-	changeRateStr := fmt.Sprintf("%.2f%%", quote.ChangeRate*100)
+	changeStr := known(quote, domain.QuoteChange, formatFloat(quote.Change))
+	changeRateStr := known(quote, domain.QuoteChangeRate, formatPct(quote.ChangeRate))
+	market := quote.Market
+	if quote.MarketCode != "" {
+		market += " (" + quote.MarketCode + ")"
+	}
 	if _, err := fmt.Fprintf(
 		w,
 		i18n.T("output.quote.summary"),
 		quote.ProductCode,
 		quote.Symbol,
 		quote.Name,
-		quote.Market,
-		quote.MarketCode,
+		market,
 		quote.Currency,
-		formatFloat(quote.ReferencePrice),
-		formatFloat(quote.Last),
+		known(quote, domain.QuoteReferencePrice, formatFloat(quote.ReferencePrice)),
+		known(quote, domain.QuoteLast, formatFloat(quote.Last)),
 		profitText(changeStr, quote.Change, enabled),
 		profitText(changeRateStr, quote.ChangeRate, enabled),
-		formatFloat(quote.Volume),
+		known(quote, domain.QuoteVolume, formatFloat(quote.Volume)),
 	); err != nil {
 		return err
 	}
@@ -99,12 +102,12 @@ func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
 	// populated when the v3 details endpoint filled them in).
 	if quote.Open != 0 || quote.High != 0 || quote.Low != 0 {
 		if _, err := fmt.Fprintf(w, i18n.T("output.quote.ohlc"),
-			formatFloat(quote.Open), formatFloat(quote.High), formatFloat(quote.Low), formatFloat(quote.Last)); err != nil {
+			known(quote, domain.QuoteOpen, formatFloat(quote.Open)), known(quote, domain.QuoteHigh, formatFloat(quote.High)), known(quote, domain.QuoteLow, formatFloat(quote.Low)), known(quote, domain.QuoteLast, formatFloat(quote.Last))); err != nil {
 			return err
 		}
 	}
 	if quote.High52w != 0 || quote.Low52w != 0 {
-		if _, err := fmt.Fprintf(w, i18n.T("output.quote.week52"), formatFloat(quote.High52w), formatFloat(quote.Low52w)); err != nil {
+		if _, err := fmt.Fprintf(w, i18n.T("output.quote.week52"), known(quote, domain.QuoteHigh52w, formatFloat(quote.High52w)), known(quote, domain.QuoteLow52w, formatFloat(quote.Low52w))); err != nil {
 			return err
 		}
 	}
@@ -124,13 +127,15 @@ func writeQuoteTable(w io.Writer, quote domain.Quote, enabled bool) error {
 		}
 	}
 	if quote.UpperLimit != 0 || quote.LowerLimit != 0 {
-		if _, err := fmt.Fprintf(w, i18n.T("output.quote.limits"), formatFloat(quote.UpperLimit), formatFloat(quote.LowerLimit)); err != nil {
+		if _, err := fmt.Fprintf(w, i18n.T("output.quote.limits"), known(quote, domain.QuoteUpperLimit, formatFloat(quote.UpperLimit)), known(quote, domain.QuoteLowerLimit, formatFloat(quote.LowerLimit))); err != nil {
 			return err
 		}
 	}
 
 	_, err := fmt.Fprintf(w, i18n.T("output.quote.footer"),
-		quote.Status, quote.BadgeCount, quote.NoticeCount,
+		quote.Status,
+		known(quote, domain.QuoteBadgeCount, strconv.Itoa(quote.BadgeCount)),
+		known(quote, domain.QuoteNoticeCount, strconv.Itoa(quote.NoticeCount)),
 		quote.FetchedAt.Format("2006-01-02 15:04:05Z07:00"))
 	return err
 }
@@ -148,7 +153,7 @@ func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, ch
 		for _, q := range quotes {
 			csvRows = append(csvRows, []string{
 				q.Symbol, q.Name, q.Market, q.Currency,
-				formatFloat(q.Last), formatFloat(q.Change), formatFloat(q.ChangeRate), formatFloat(q.Volume),
+				known(q, domain.QuoteLast, formatFloat(q.Last)), known(q, domain.QuoteChange, formatFloat(q.Change)), known(q, domain.QuoteChangeRate, formatFloat(q.ChangeRate)), known(q, domain.QuoteVolume, formatFloat(q.Volume)),
 			})
 		}
 		return writeCSV(w, []string{
@@ -169,15 +174,15 @@ func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, ch
 		}
 		var coloredRows [][]string
 		for i, q := range quotes {
-			changeStr := formatKRW(q.Change)
+			changeStr := known(q, domain.QuoteChange, formatKRW(q.Change))
 			if q.Change > 0 {
 				changeStr = "+" + changeStr
 			}
-			rateStr := formatPct(q.ChangeRate)
+			rateStr := known(q, domain.QuoteChangeRate, formatPct(q.ChangeRate))
 			colored := []string{
 				q.Symbol,
 				q.Name,
-				formatKRW(q.Last),
+				known(q, domain.QuoteLast, formatKRW(q.Last)),
 				profitText(changeStr, q.Change, enabled),
 				profitText(rateStr, q.ChangeRate, enabled),
 			}
@@ -194,6 +199,15 @@ func WriteQuotesWithCharts(w io.Writer, format Format, quotes []domain.Quote, ch
 	default:
 		return fmt.Errorf("unsupported output format: %s", format)
 	}
+}
+
+// known returns text, or "" when the backend did not provide field: a blank
+// must not be mistaken for a real 0.
+func known(quote domain.Quote, field domain.QuoteField, text string) string {
+	if quote.Unknown&field != 0 {
+		return ""
+	}
+	return text
 }
 
 func formatFloat(value float64) string {

@@ -208,8 +208,14 @@ func (c *Client) officialQuotes(ctx context.Context, symbols []string, idx []int
 	}
 }
 
+// officialQuote labels a price-only official answer: everything it does not
+// carry is unknown, not 0.
 func officialQuote(q domain.Quote) domain.Quote {
 	q.Source = quoteSourceOfficial
+	q.Unknown = ^domain.QuoteLast
+	if q.Last == 0 { // a missing or unreadable price; nothing trades at 0
+		q.Unknown |= domain.QuoteLast
+	}
 	return q
 }
 
