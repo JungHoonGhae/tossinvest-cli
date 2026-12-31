@@ -80,7 +80,7 @@ func newConfigExperimentalCmd(opts *rootOptions) *cobra.Command {
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if enable == disable {
-				return fmt.Errorf("set exactly one of --enable or --disable")
+				return invalidInputf("set exactly one of --enable or --disable")
 			}
 			app, err := newAppContext(opts)
 			if err != nil {

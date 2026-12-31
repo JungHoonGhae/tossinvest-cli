@@ -58,7 +58,7 @@ func newStockListCmd(opts *rootOptions, name string, defaultSize int, run func(*
 		Annotations: map[string]string{"source": "wts", "domain": "securities"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := tossclient.ValidateStockListPage(page, size); err != nil {
-				return err
+				return invalidInput(err)
 			}
 			app, err := newAppContext(opts)
 			if err != nil {

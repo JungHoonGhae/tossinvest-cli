@@ -217,6 +217,7 @@ MCP와 `ops call`의 `transactions`는 인자 없이 부르면 최근 30일의 �
 | 명령 | 설명 |
 |------|------|
 | `tossctl stream --trade <symbol>` | 공식 WebSocket 체결 구독(공식 키 필요; MCP에는 스트림 미노출) |
+| `tossctl stream --conditional-order` | 본인 조건주문의 발동·완료·취소·수정 이벤트 구독(조회 전용, 공식 키 필요). 기본은 JSON 라인, `--output table`을 지정하면 조건주문 이벤트를 표로 출력. 끊긴 동안의 이벤트는 다시 오지 않으므로 다시 연결되면 `order conditional list --status OPEN`과 `--status CLOSED`로 확인 |
 | `tossctl update --check` | 읽기 전용 업데이트 확인 |
 | `tossctl push listen` | 실시간 푸시(주문/체결/보유 변경) 스트림(SSE) |
 | `tossctl monitor api` | 기본 82개 조회 probe, paper 옵트인 시 4개 추가; 성공 exit 0, 실패 exit 1 |

@@ -64,6 +64,37 @@ description: 에이전트가 안전·정확하게 쓰는 규칙
 - 성공 시 stdout 에 JSON, 실패 시 비정상 종료 코드 + stderr 메시지.
 - `tossctl monitor api`는 기본 86개 조회 endpoint를 점검한다. paper 옵트인 시 전용 4개가 추가된다. 모든 장애나 데이터 오류를 보장해서 탐지하지는 않는다.
 
+### 기계가 읽는 오류
+
+`TOSSCTL_ERROR_FORMAT=json` 환경 변수를 켜면 실패했을 때 stderr에 JSON 한 줄이 나옵니다. 없는 명령이나 잘못된 플래그처럼 실행 전에 나는 오류도 같습니다. 켜지 않으면 기존 문구 그대로이고, 성공 출력과 종료 코드(실패 시 `1`)는 켜도 바뀌지 않습니다.
+
+```bash
+TOSSCTL_ERROR_FORMAT=json tossctl portfolio positions --output json
+```
+
+```json
+{"error":{"code":"no_session","message":"no active session; run `tossctl auth login`","retryable":false,"next":"Ask the user to run `tossctl auth login`. An agent cannot approve the login."}}
+```
+
+- `code`는 안정된 값입니다. `message`와 `next`는 바뀔 수 있으니 문구로 분기하지 마세요. `http_status`는 알 수 있을 때만 있습니다.
+- `retryable`이 `true`일 때만 간격을 두고 다시 시도하세요. 주문·정정·취소와 설정 변경은 항상 `false`입니다.
+- 진행 안내나 백엔드 전환 알림이 앞에 나올 수 있으니, 종료 코드가 0이 아닐 때 stderr의 **마지막 줄**을 읽으세요.
+- 종료 코드가 0이어도 주문 결과가 `status=unknown`이면 접수 여부를 확인하지 못한 것입니다. 다시 주문하지 말고 주문 내역을 확인하세요.
+
+| `code` | 뜻 | `retryable` |
+|---|---|---|
+| `usage` | 없는 명령, 잘못된 플래그나 값 | 아니요 |
+| `no_session` · `auth_rejected` · `official_required` | 세션 없음, 인증 거절·만료, 공식 키 필요 | 아니요 |
+| `ip_not_allowed` · `account_ambiguous` | 허용되지 않은 IP, 계좌를 정해야 함 | 아니요 |
+| `rate_limited` · `timeout` · `network` · `http_5xx` | 호출 제한, 시간 초과, 연결 실패, 서버 오류 | 조회만 예 |
+| `http_4xx` · `http_other` · `decode` | 요청 거절, 예상 밖 응답, 응답 해석 실패 | 아니요 |
+| `trading_gate` | 설정이나 `--execute`·`--confirm` 확인에서 막힘. 전송되지 않음 | 아니요 |
+| `broker_action_required` · `broker_rejected` | 토스에서 추가 확인 필요, 주문 거절 | 아니요 |
+| `order_unconfirmed` | 접수됐을 수도 있음. **재전송 금지**, `orders list`·`orders completed` 먼저 확인 | 아니요 |
+| `canceled` · `other` | 중단됨, 분류하지 못한 오류 | 아니요 |
+
+토큰·쿠키·계좌번호·이메일처럼 보이는 값은 `message`에서 `***`로 가립니다. MCP 오류 형식에는 적용되지 않습니다.
+
 ## 하지 말 것
 
 - 실제 계좌 데이터를 공개 출력/커밋/로그에 남기기.

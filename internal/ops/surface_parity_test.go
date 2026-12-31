@@ -24,6 +24,7 @@ import (
 var opsOnlyByDesign = map[string]string{
 	"OrderByID": "WTS `order show` 와 식별자·status enum 이 달라 합칠 수 없다. 목록은 " +
 		"`orders official` 이 상태 원문으로 보여 주고, 단건은 `ops call order` 로 조회한다.",
+	"Prices": "CLI 의 `quote get`·`quote batch` 는 같은 API 를 나눠 부르는 PricesBatch 로 도달한다.",
 }
 
 var officialMethodRE = regexp.MustCompile(`func \(c \*Client\) ([A-Z]\w+)\(`)

@@ -682,7 +682,35 @@ type Chart struct {
 	FetchedAt   time.Time `json:"fetched_at"`
 }
 
+// QuoteField names the numeric Quote fields a backend may leave unanswered.
+type QuoteField uint32
+
+const (
+	QuoteReferencePrice QuoteField = 1 << iota
+	QuoteLast
+	QuoteChange
+	QuoteChangeRate
+	QuoteVolume
+	QuoteOpen
+	QuoteHigh
+	QuoteLow
+	QuoteHigh52w
+	QuoteLow52w
+	QuoteUpperLimit
+	QuoteLowerLimit
+	QuoteBadgeCount
+	QuoteNoticeCount
+	QuoteMarketCap
+	QuoteTradingValue
+	QuoteTradingStrength
+	QuotePrevVolume
+)
+
 type Quote struct {
+	// Unknown marks fields that hold 0 only because the backend did not say, so
+	// quote output can leave them out. A real 0 is not marked.
+	Unknown QuoteField `json:"-"`
+
 	ProductCode     string    `json:"product_code,omitempty"`
 	Symbol          string    `json:"symbol"`
 	Name            string    `json:"name,omitempty"`
@@ -708,6 +736,7 @@ type Quote struct {
 	Status          string    `json:"status,omitempty"`
 	BadgeCount      int       `json:"badge_count,omitempty"`
 	NoticeCount     int       `json:"notice_count,omitempty"`
+	Source          string    `json:"source,omitempty"` // "wts" or "official"
 	FetchedAt       time.Time `json:"fetched_at"`
 }
 
