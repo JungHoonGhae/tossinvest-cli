@@ -82,6 +82,8 @@ app/device header, request/response cipher를 처리하는 mobile connector가 �
 | 실적(어닝콜) 일정·상세 | `market earnings [event-id]` (`--major`: 주요 기업) | ❌ | ✅ |
 | 개인화 뉴스 브리핑 | `market briefing` (종목·수익률·AI 사유·뉴스) | ❌ | ✅ |
 | 시장·보유·관심종목 뉴스 | `market news --type <scope>` | ❌ | ✅ |
+| 🆕 국내 종목 뉴스·공시 | `quote news`, `quote filings` (제목과 링크만, 해외 종목 미지원) | ❌ | ✅ |
+| 🆕 국내 종목 증권사 목표가 | `quote target-price` (증권사 의견이며 투자 권유가 아님, 해외 종목 미지원) | ❌ | ✅ |
 | 핵심 실적·경제지표 | `market key-events` | ❌ | ✅ |
 | 🆕 증권 주식모으기 자금연결 상태 | `accumulate funding-status [--full]` (`banking status`는 deprecated alias; 일반 Banking/MyData 아님, 내부 ID 미출력) | ❌ | ✅ |
 | 🆕 알림 설정·상태 조회 | `notifications list`, `notifications status` (통합 설정·받은함·AI 분석 동의, 변경 없음) | ❌ | ✅ |
