@@ -71,8 +71,9 @@ account config or confirm tokens, and `paper order live-preview` never submits a
 
 ## Anonymous usage reports
 
-Off by default and only ever on with your consent. **Releases up to v0.59.0 have no collector, so
-they neither ask nor send anything.** In a release that has one, this is what consent covers:
+Off by default. **From v0.60.0, reports are sent only if you agree.** You are asked once, after a
+command finishes in a terminal, and never again if you decline. Releases up to v0.59.0 neither ask nor
+send anything. If you agree, this is what it covers:
 
 - **Purpose**: finding and fixing the commands that fail, and how they fail
 - **Fields**: version, OS and architecture, command name, surface (CLI or MCP), backend, success, a

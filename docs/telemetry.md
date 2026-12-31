@@ -1,15 +1,14 @@
 # 익명 사용·오류 텔레메트리
 
-> **v0.59.0까지의 배포판은 아무것도 보내지 않습니다.** 수집 주소가 들어 있지 않아 묻지도, 보내지도
-> 않습니다. 받는 쪽 코드는 준비됐지만 저장소 연결과 수집 주소 설정이 남아 있습니다. 설치한 버전의
-> 상태는 `tossctl telemetry status`로 볼 수 있습니다.
+> **v0.60.0부터 동의한 경우에만 보냅니다.** v0.59.0까지의 배포판은 수집 주소가 없어 묻지도 보내지도
+> 않습니다. 설치한 버전의 상태는 `tossctl telemetry status`로 볼 수 있습니다.
 
 증권 계좌를 다루는 도구라서 신뢰가 기능보다 먼저입니다. 텔레메트리는 기본으로 꺼져 있고,
 사용자가 직접 동의해야 켜집니다.
 
 ## 한눈에 보기
 
-수집 주소가 들어간 버전에서 동의한 경우에 적용됩니다.
+v0.60.0 이상에서 동의한 경우에 적용됩니다.
 
 | | |
 |---|---|
@@ -17,7 +16,7 @@
 | 항목 | 아래 [보내는 것](#보내는-것)의 필드가 전부 |
 | 수집처 | 이 프로젝트의 Vercel 웹사이트(`tossinvest-cli.vercel.app`)가 받아 Upstash Redis에 저장 |
 | 보관 | 날짜별 합계만 최대 180일. 개별 기록은 저장하지 않음 |
-| 처리 지역 | Vercel과 Upstash의 서버에서 처리하므로 한국 밖에서 처리될 수 있음 |
+| 처리 지역 | Upstash Redis는 미국 동부. Vercel 서버도 한국 밖일 수 있음 |
 | 거부 | 기본이 꺼짐. 거절하거나 나중에 꺼도 모든 기능을 그대로 쓸 수 있음 |
 | 삭제 요청 | 누가 보냈는지 구분할 값이 없어 특정인의 기록만 찾아 지울 수 없음. 180일이 지나면 모두 지워짐 |
 | 문의 | [GitHub 이슈](https://github.com/JungHoonGhae/tossinvest-cli/issues). 공개되므로 계좌 정보나 토큰은 적지 마세요 |
@@ -101,9 +100,9 @@ TOSSCTL_TELEMETRY_PREVIEW=1 tossctl quote get 005930   # 이 명령의 실제 �
 쓰지 않으려고 파일을 나눴습니다. 수집 항목이 늘면 `ConsentVersion`을 올립니다. 그러면 예전 동의는
 무효가 되어 다시 물을 때까지 꺼지고, 예전 거절은 그대로 유지됩니다.
 
-v0.59.0 뒤에 동의 화면에 목적·보관 기간·수집처·국외 처리 가능성을 더했지만 `ConsentVersion`은 1로
-둡니다. 보내는 항목은 그대로이고, 그 전 배포판은 수집 주소가 없어 `telemetry on`도 거절하므로 짧은
-문구에 동의한 사람이 없습니다. 수집을 시작한 뒤에 항목·목적·보관 기간·수집처를 바꾸면 올려야 합니다.
+v0.60.0에서 동의 화면에 목적·보관 기간·수집처·국외 처리 가능성을 더했지만 `ConsentVersion`은 1로
+둡니다. 보내는 항목은 그대로이고, v0.59.0까지의 배포판은 수집 주소가 없어 `telemetry on`도 거절하므로 짧은
+문구에 동의한 사람이 없습니다. 앞으로 항목·목적·보관 기간·수집처를 바꾸면 올려야 합니다.
 
 `--config-dir`를 읽기 전에 플래그 해석이 실패하면 어느 폴더의 선택을 따를지 알 수 없으므로 보내지
 않습니다.
@@ -127,7 +126,7 @@ User-Agent를 읽거나 저장하지 않습니다. Upstash에는 Vercel 서버�
   켜면 30일입니다. ([Observability Plus](https://vercel.com/docs/observability/observability-plus))
 - 방화벽 트래픽 화면은 클라이언트 IP별로 묶어 볼 수 있습니다.
   ([Firewall Observability](https://vercel.com/docs/vercel-firewall/firewall-observability))
-- 아래의 속도 제한을 켜면 Vercel 방화벽이 IP별로 요청 횟수를 셉니다.
+- [속도 제한](#운영) 때문에 Vercel 방화벽이 IP별로 요청 횟수를 셉니다.
 - Vercel은 고객 사이트 방문자의 IP와 IP에서 얻은 위치 정보를 수집한다고 밝힙니다. 보관 기간은
   “필요한 최소 기간”이라고만 적혀 있고 **구체적인 일수는 찾지 못했습니다.**
   ([Privacy Notice](https://vercel.com/legal/privacy-policy))
@@ -207,37 +206,22 @@ UPDATE_TELEMETRY_CONTRACT=1 go test ./cmd/tossctl -run TestTelemetryContract
 - **새 버전**: 웹사이트는 main에 병합될 때 배포되므로 새 명령이 릴리즈보다 먼저 목록에 들어갑니다.
 - 그래도 모르는 이름이 오면 400으로 버립니다. `tossctl`은 응답을 쓰지 않아 명령에는 영향이 없습니다.
 
-## 수집을 시작하는 순서
+## 운영
 
-연결 정보가 없으면 수집 API는 저장하지 않으므로 병합과 배포를 먼저 해도 됩니다.
+- **수집 주소**: GitHub Actions 변수 `TELEMETRY_ENDPOINT`(비밀 아님)의 값이 릴리즈 빌드에 들어갑니다. 변수를
+  지우면 다음 릴리즈부터 묻지도 보내지도 않는 빌드가 됩니다. 이미 배포된 버전에는 영향이 없습니다.
 
-1. Vercel 대시보드 → `tossinvest-cli` 프로젝트 → **Storage** → Marketplace의 **Upstash** → Redis.
-   약관을 직접 확인하고 무료 요금제와 지역을 고릅니다. 연결 환경은 **Production**만 고르고 환경 변수
-   접두사는 바꾸지 않습니다.
-2. **Settings → Environment Variables**에 `KV_REST_API_URL`과 `KV_REST_API_TOKEN`이 생겼는지 봅니다.
-   ([이름](https://upstash.com/docs/redis/howto/vercelintegration)) `KV_REST_API_READ_ONLY_TOKEN`은
-   아래 보고 스크립트에만 씁니다.
-3. **Firewall → Configure → New Rule**에서 Request Path가 `/api/telemetry`와 같으면 IP별로 60초에
-   100회까지 허용하는 Rate Limit 규칙을 만들고 **Publish**합니다. (숫자는 화면의 기본값입니다.)
-4. **Deployments**에서 최신 Production 배포를 **Redeploy**합니다. 환경 변수는 새 배포부터 적용됩니다.
-   ([환경 변수](https://vercel.com/docs/environment-variables))
-5. 이 문서 맨 위 안내와 웹사이트 설정 문서의 “아직 보내지 않는다”는 문구를 시작 버전에 맞게 고칩니다.
-6. GitHub 저장소 **Settings → Secrets and variables → Actions → Variables**에 아래 변수를 만듭니다.
-   비밀이 아닙니다. 다음 릴리즈부터 이 주소가 들어가고, 변수를 지우면 그다음 릴리즈는 다시 꺼진
-   빌드가 됩니다.
+  ```text
+  TELEMETRY_ENDPOINT=https://tossinvest-cli.vercel.app/api/telemetry
+  ```
 
-   ```text
-   TELEMETRY_ENDPOINT=https://tossinvest-cli.vercel.app/api/telemetry
-   ```
-
-   `tossctl`은 리다이렉트를 따르지 않습니다. 끝에 `/`를 붙이거나 `http://`로 쓰면 308 응답이 와서
-   기록이 버려집니다. 나중에 사이트를 다른 도메인으로 옮기더라도 이 주소는 리다이렉트로 바꾸지 말고
-   그대로 응답하게 둬야 합니다.
-7. 릴리즈 뒤 직접 동의하고 명령을 하나 실행해 보고서에 한 건이 보이는지, `telemetry off` 뒤에는 늘지
-   않는지 확인합니다.
-
-**멈추기**: Vercel 환경 변수에 `TELEMETRY_DISABLED=1`을 넣고 다시 배포합니다. 수집 API가 저장 없이
-204를 보내므로 이미 배포된 버전도 영향을 받지 않습니다. 연결 정보를 지워도 같습니다.
+  `tossctl`은 리다이렉트를 따르지 않습니다. 끝에 `/`를 붙이거나 `http://`로 쓰면 308 응답이 와서
+  기록이 버려집니다. 나중에 사이트를 다른 도메인으로 옮기더라도 이 주소는 리다이렉트로 바꾸지 말고
+  그대로 응답하게 둬야 합니다.
+- **멈추기**: Vercel **Settings → Environment Variables**에 `TELEMETRY_DISABLED=1`을 넣고
+  **Deployments**에서 최신 Production 배포를 **Redeploy**합니다. 수집 API가 저장 없이 204를 보내므로
+  이미 배포된 버전에도 적용됩니다. Redis 연결 정보를 지우고 다시 배포해도 같습니다.
+- **속도 제한**: Vercel 방화벽이 `/api/telemetry` 요청을 IP당 60초에 100회로 제한합니다.
 
 ## 결과를 보는 방법
 
@@ -270,7 +254,7 @@ node tools/telemetry_report.mjs
 
 ## 개인정보보호법 관점에서 확인할 점
 
-법률 판단이 아니라 수집을 시작하기 전에 확인할 목록입니다. 조문은 2026-09-11 시행
+법률 판단이 아니라 확인할 목록입니다. 조문은 2026-09-11 시행
 [개인정보 보호법](https://www.law.go.kr/LSW/lsInfoR.do?ancYnChk=0&efYd=20260911&lsiSeq=283839)을
 기준으로 했습니다.
 
