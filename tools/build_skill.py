@@ -106,7 +106,8 @@ def render(ops: list[dict]) -> str:
         lines.append("| id | backend | write | required | summary |")
         lines.append("| --- | --- | --- | --- | --- |")
         for op in sorted(by_cat[cat], key=lambda o: o["id"]):
-            backend = op.get("backend", "wts")
+            # The registry leaves out the backend of official-API operations.
+            backend = op.get("backend", "official")
             write = "yes" if op.get("write") else ""
             required = ", ".join(op.get("required", []) or [])
             summary = (op.get("summary", "") or "").replace("|", "\\|").replace("\n", " ")

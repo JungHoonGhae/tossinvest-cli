@@ -59,9 +59,9 @@ class TestRender(unittest.TestCase):
         hold = next(l for l in out.splitlines() if l.startswith("| `holdings`"))
         self.assertRegex(hold, r"\|\s*\|")  # empty write cell
 
-    def test_missing_backend_defaults_to_wts(self):
+    def test_missing_backend_means_official(self):
         out = B.render([{"id": "x", "category": "c", "summary": "s"}])
-        self.assertIn("| `x` | wts |", out)
+        self.assertIn("| `x` | official |", out)
 
     def test_generated_note_present(self):
         self.assertTrue(B.render(OPS).startswith(B.GENERATED_NOTE))

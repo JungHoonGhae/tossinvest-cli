@@ -122,7 +122,7 @@ tools/api_change_analysis.sh          # 미분석 변경마다 분석 파일과 
 `monitor api` 명령은 92개 read-only endpoint 를 schema-invariant probe 로 호출해 이런 변경을 사용자보다 먼저 감지합니다.
 
 `experimental.paper_trading=true`로 옵트인한 경우에는 모의 잔고·교육 요약·대기 주문·완료
-주문 4개를 추가해 총 95개를 검사합니다. 옵트인하지 않은 사용자의 일반 회귀 신호와 아직
+주문 4개를 추가해 총 96개를 검사합니다. 옵트인하지 않은 사용자의 일반 회귀 신호와 아직
 롤아웃 중인 기능의 신호가 섞이지 않도록 기본 목록에서는 제외합니다.
 
 ### 동작 흐름

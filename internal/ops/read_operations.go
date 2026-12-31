@@ -281,8 +281,8 @@ func readOperations() []Operation {
 		},
 		{
 			ID: "quote", Method: "GET", Path: "/api/v1/prices", Backend: "auto",
-			Category: "market", Summary: "One stock's quote by symbol or name. Web-session answers add change, volume, 52-week range, market cap.",
-			Params: []Param{{Name: "symbol", Type: "string", Required: true, Desc: "ticker, product code, or name; names need the web session"}},
+			Category: "market", Summary: "One stock's quote. Web-session answers add change, volume, 52-week range, market cap.",
+			Params: []Param{{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, or a Korean name; not a product code"}},
 			Probe: &ProbeSpec{Name: "quote-product-prices", Method: "GET",
 				URL: probeInfo + "/api/v1/product/stock-prices?meta=true&productCodes=A005930",
 				Check: func(status int, body []byte) error {
@@ -324,9 +324,9 @@ func readOperations() []Operation {
 			ID: "quote_chart", Method: "GET", Path: "/api/v1/candles", Backend: "auto",
 			Category: "market", Summary: "One stock's intraday candles (1m to 60m), oldest first. For daily bars or paging use candles.",
 			Params: []Param{
-				{Name: "symbol", Type: "string", Required: true, Desc: "ticker, product code, or name"},
-				{Name: "interval", Type: "string", Desc: "1m, 3m (default), 5m, 10m, 15m, 30m, or 60m; all but 1m need the web session"},
-				{Name: "count", Type: "integer", Desc: "number of candles (default 30); above 200 needs the web session"},
+				{Name: "symbol", Type: "string", Required: true, Desc: "ticker such as 005930 or AAPL, or a Korean name; not a product code"},
+				{Name: "interval", Type: "string", Desc: "1m, 3m (default), 5m, 10m, 15m, 30m, or 60m"},
+				{Name: "count", Type: "integer", Desc: "number of candles (default 30)"},
 			},
 			Probe: &ProbeSpec{Name: "quote-chart", Method: "GET",
 				URL:   probeInfo + "/api/v1/c-chart/kr-s/A005930/min:3?count=1&session=main&useAdjustedRate=true",

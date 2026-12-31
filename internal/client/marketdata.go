@@ -260,7 +260,7 @@ func (c *Client) RunScreener(ctx context.Context, presetID, nation string, size 
 		}
 	}
 	if preset == nil {
-		return domain.ScreenerResult{}, fmt.Errorf("screener preset %q not found (run `market screener` to list)", presetID)
+		return domain.ScreenerResult{}, fmt.Errorf("screener preset %q not found (list presets with `tossctl market screener` or the screener_presets operation)", presetID)
 	}
 	res, err := c.runScreenerFilters(ctx, preset.Filters, nation, size)
 	if err != nil {

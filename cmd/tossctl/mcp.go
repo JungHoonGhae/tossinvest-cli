@@ -70,6 +70,12 @@ func (m *mcpSessions) refresh(server *mcp.Server) {
 	server.SetAuthStatus(m.auth(sess))
 }
 
+func (m *mcpSessions) loggedIn() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.current != nil
+}
+
 // load reads the stored session, or returns nil when there is no usable one. An
 // unreadable file may be caught mid-write, so it gets a moment to settle; after
 // that it counts as logged out rather than keeping the previous session alive,
@@ -234,13 +240,22 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 			// release published while this long-running server is up, on a later
 			// tool result (the agent relays it). Honors update_check.enabled;
 			// bounded and cached; a network failure is silent.
-			if checker := newUpdateChecker(opts); checker != nil && (officialClient != nil || sess != nil) {
+			// Nothing is checked until some credential is connected, which a login
+			// may do later.
+			if checker := newUpdateChecker(opts); checker != nil {
 				cur := version.Current().Version
 				notifier := newMCPUpdateNotifier(checker, cur, updateActionHint(cur))
-				checkCtx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
-				server.AppendInstructions(notifier.startup(checkCtx))
-				cancel()
-				server.SetUpdateNotice(notifier.perCall)
+				if officialClient != nil || sess != nil {
+					checkCtx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
+					server.AppendInstructions(notifier.startup(checkCtx))
+					cancel()
+				}
+				server.SetUpdateNotice(func(ctx context.Context) string {
+					if officialClient == nil && !sessions.loggedIn() {
+						return ""
+					}
+					return notifier.perCall(ctx)
+				})
 			}
 
 			if serveHTTP {
