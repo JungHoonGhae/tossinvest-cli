@@ -117,12 +117,13 @@ func TestStreamRequiresSubscriptions(t *testing.T) {
 // TestStreamSubscriptionsGroupsByMarket pins the symbol → market rule: KRX codes
 // are numeric-leading alphanumeric codes, other symbols are treated as US.
 func TestStreamSubscriptionsGroupsByMarket(t *testing.T) {
-	subs := StreamSubscriptions([]string{"005930", "aapl", " ", " 0101n0 ", "ABCDEF"}, []string{"035420", "00680K"}, []string{"3"})
+	subs := StreamSubscriptions([]string{"005930", "aapl", " ", " 0101n0 ", "ABCDEF"}, []string{"035420", "00680K"}, []string{"3"}, []string{"3", "4"})
 	want := []Subscription{
 		{Type: "trade:kr", Codes: []string{"005930", "0101N0"}},
 		{Type: "trade:us", Codes: []string{"AAPL", "ABCDEF"}},
 		{Type: "orderbook:kr", Codes: []string{"035420", "00680K"}},
 		{Type: "personal:order", Codes: []string{"3"}},
+		{Type: "personal:conditional-order", Codes: []string{"3", "4"}},
 	}
 	if len(subs) != len(want) {
 		t.Fatalf("want %d subscriptions, got %+v", len(want), subs)
