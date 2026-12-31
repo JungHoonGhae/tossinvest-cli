@@ -124,6 +124,10 @@ func TestOpenAPILogoutRemovesFiles(t *testing.T) {
 	if err := os.WriteFile(tokenFile, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	accountFile := official.AccountSeqCacheFile(tokenFile)
+	if err := os.WriteFile(accountFile, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	opts := &rootOptions{configDir: dir}
 	cmd := newOpenAPICmd(opts)
@@ -139,6 +143,9 @@ func TestOpenAPILogoutRemovesFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(tokenFile); !os.IsNotExist(err) {
 		t.Fatal("token file should be deleted after logout")
+	}
+	if _, err := os.Stat(accountFile); !os.IsNotExist(err) {
+		t.Fatal("account cache should be deleted after logout")
 	}
 }
 
