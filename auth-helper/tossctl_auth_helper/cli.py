@@ -370,6 +370,8 @@ def command_login(args: argparse.Namespace) -> int:
                         detail = response.json().get("error", {}).get("message", "")
                     except Exception:
                         detail = ""
+                    # Server text: no control characters or extra lines on the terminal.
+                    detail = "".join(c if c.isprintable() else " " for c in str(detail))[:120]
                     log(f"Toss rejected the login request ({response.status}) {detail}".rstrip())
                 if not any(parsed.path.endswith(p) for p in QR_API_PATHS):
                     return

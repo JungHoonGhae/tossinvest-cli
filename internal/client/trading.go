@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 	tradingflow "github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 	"math"
 	"net/url"
@@ -266,7 +267,7 @@ func classifyPlacePrepareFailure(err error) error {
 	}
 
 	message := extractBrokerMessage(statusErr.Body)
-	switch classifyPrepareBranch(statusErr.Body, message) {
+	switch classifyPrepareBranch(statusErr.Body) {
 	case tradingflow.BranchFundingRequired:
 		return &tradingflow.BranchRequiredError{
 			Branch:        tradingflow.BranchFundingRequired,
@@ -304,7 +305,7 @@ func newOutcomeUnknownError(action tradingflow.Action, err error) error {
 	var statusErr *StatusError
 	if errors.As(err, &statusErr) {
 		if messages := collectJSONStringsForKeys(statusErr.Body, map[string]struct{}{"message": {}}); len(messages) > 0 {
-			err = fmt.Errorf("%w: %s", err, strings.Join(uniqueNonEmptyStrings(messages), " / "))
+			err = fmt.Errorf("%w: %s", err, joinServerMessages(messages))
 		}
 	}
 	return &tradingflow.OutcomeUnknownError{Action: action, Err: err}
@@ -325,8 +326,14 @@ func classifyPlaceCreateFailure(err error) error {
 	return err
 }
 
-func classifyPrepareBranch(body string, message string) tradingflow.Branch {
-	signals := strings.ToLower(strings.Join(append(extractJSONStrings(body), message), "\n"))
+// classifyPrepareBranch reads the raw body, not the masked message, so what is
+// hidden from the user cannot change the branch.
+func classifyPrepareBranch(body string) tradingflow.Branch {
+	texts := uniqueNonEmptyStrings(extractJSONStrings(body))
+	if len(texts) == 0 {
+		texts = []string{body}
+	}
+	signals := strings.ToLower(strings.Join(texts, "\n"))
 
 	if containsAny(signals,
 		"계좌 잔액이 부족",
@@ -409,12 +416,10 @@ func (c *Client) prefetchPostPrepareFXContext(ctx context.Context) {
 	_, _ = c.getExchangeQuoteForBuy(ctx)
 }
 
+// extractBrokerMessage returns the sentences the broker wrote for the user, safe
+// to print. Other fields may hold account data, so without a known field only
+// the error code is left.
 func extractBrokerMessage(body string) string {
-	body = strings.TrimSpace(body)
-	if body == "" {
-		return ""
-	}
-
 	preferred := collectJSONStringsForKeys(body, map[string]struct{}{
 		"title":       {},
 		"message":     {},
@@ -424,18 +429,17 @@ func extractBrokerMessage(body string) string {
 		"detail":      {},
 	})
 	if len(preferred) > 0 {
-		return strings.Join(uniqueNonEmptyStrings(preferred), " / ")
+		return joinServerMessages(preferred)
 	}
+	return privacy.ServerError(body)
+}
 
-	all := uniqueNonEmptyStrings(extractJSONStrings(body))
-	if len(all) == 0 {
-		return body
+func joinServerMessages(messages []string) string {
+	safe := make([]string, len(messages))
+	for i, message := range messages {
+		safe[i] = privacy.ServerMessage(message)
 	}
-	limit := len(all)
-	if limit > 3 {
-		limit = 3
-	}
-	return strings.Join(all[:limit], " / ")
+	return strings.Join(uniqueNonEmptyStrings(safe), " / ")
 }
 
 func collectJSONStringsForKeys(body string, keys map[string]struct{}) []string {
@@ -826,7 +830,7 @@ func (c *Client) lookupPendingOrder(ctx context.Context, orderID string) (pendin
 			return pendingOrderDetails{}, err
 		}
 		matched = append(matched, decoded)
-		labels = append(labels, pendingOrderLabel(decoded))
+		labels = append(labels, strconv.Quote(pendingOrderLabel(decoded)))
 	}
 	if len(matched) == 0 {
 		return pendingOrderDetails{}, fmt.Errorf("pending order %s was not found", orderID)

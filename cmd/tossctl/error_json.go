@@ -2,14 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"strings"
 
-	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/featuregate"
-	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/telemetry"
@@ -173,11 +170,6 @@ func nextStep(cmd *cobra.Command, err error, code telemetry.Error) string {
 // errorMessage is the text a person would have seen, with identifiers masked.
 func errorMessage(err error) string {
 	message := err.Error()
-	// The official client keeps the whole response body in its error.
-	var apiErr *official.APIError
-	if errors.As(failureCause(err), &apiErr) && apiErr.Body != "" {
-		message = strings.ReplaceAll(message, apiErr.Body, tossclient.ServerErrorSummary(apiErr.Body))
-	}
 	if home, homeErr := os.UserHomeDir(); homeErr == nil && len(home) > 1 {
 		message = strings.ReplaceAll(message, home, "~")
 	}

@@ -16,6 +16,8 @@ var (
 	sensitiveText = regexp.MustCompile(`\S*@\S*|\d[\d-]{6,}\d|[A-Za-z0-9_+/=-]{24,}`)
 	// Values that a label marks as secret, however short they are.
 	labelledSecret = regexp.MustCompile(`(?i)((?:set-)?cookie:\s*)[^\r\n]+|(bearer\s+)[^\s"',]+|([\w-]*(?:token|secret|session|password|utk|cookie|api_?key|account)[\w-]*["']?=["']?)[^\s"'&;,]+|([\w-]*(?:token|secret|session|password|utk|cookie|api_?key|account)[\w-]*"\s*:\s*)(?:"[^"]*|\d+)`)
+	// ServerError has already checked the id it shows.
+	shownRequestID = regexp.MustCompile(`\[requestId: [A-Za-z0-9_-]{1,64}\]`)
 	// Config keys and API paths are long enough to look like tokens but hold only
 	// lower-case words. An agent needs them to act on the message.
 	plainWords = regexp.MustCompile(`^(?:[a-z_=/-]|/v\d/)+$`)
@@ -28,6 +30,10 @@ func Text(value string) string { return maskText(value, nil) }
 // Text it hides labelled secrets of any length and keeps config keys and API
 // paths readable.
 func ErrorText(value string) string {
+	id := shownRequestID.FindStringIndex(value)
+	if id != nil {
+		return ErrorText(value[:id[0]]) + value[id[0]:id[1]] + ErrorText(value[id[1]:])
+	}
 	return maskText(labelledSecret.ReplaceAllString(value, "$1$2$3$4***"), plainWords.MatchString)
 }
 
