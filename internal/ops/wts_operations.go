@@ -273,6 +273,18 @@ func checkIndexInfo(status int, body []byte) error {
 	return nil
 }
 
+// expectPathKind is ExpectPath with alternatives, such as "number|null" for a
+// USD value Toss does not always have. The key itself must still be present.
+func expectPathKind(body []byte, path, kinds string) error {
+	var err error
+	for _, kind := range strings.Split(kinds, "|") {
+		if err = ExpectPath(body, path, kind); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 func statusAndCursorPage() func(int, []byte) error {
 	return func(status int, body []byte) error {
 		if err := ExpectStatus(status, 200); err != nil {
@@ -849,11 +861,11 @@ func wtsOperations() []Operation {
 							{"hiddenStock.all", "bool"},
 							{"hiddenStock.amount", "number"},
 							{"evaluatedAmountAfterFees.krw", "number"},
-							{"evaluatedAmountAfterFees.usd", "number"},
+							{"evaluatedAmountAfterFees.usd", "number|null"},
 							{"profitLossAmountAfterFees.krw", "number"},
-							{"profitLossAmountAfterFees.usd", "number"},
+							{"profitLossAmountAfterFees.usd", "number|null"},
 						} {
-							if err := ExpectPath(section.Data, expected[0], expected[1]); err != nil {
+							if err := expectPathKind(section.Data, expected[0], expected[1]); err != nil {
 								return err
 							}
 						}
@@ -868,11 +880,11 @@ func wtsOperations() []Operation {
 								{"folderName", "string"},
 								{"folderType", "string"},
 								{"evaluatedAmountAfterFees.krw", "number"},
-								{"evaluatedAmountAfterFees.usd", "number"},
+								{"evaluatedAmountAfterFees.usd", "number|null"},
 								{"profitLossAmountAfterFees.krw", "number"},
-								{"profitLossAmountAfterFees.usd", "number"},
+								{"profitLossAmountAfterFees.usd", "number|null"},
 							} {
-								if err := ExpectPath(folder, expected[0], expected[1]); err != nil {
+								if err := expectPathKind(folder, expected[0], expected[1]); err != nil {
 									return fmt.Errorf("folders[%d].%w", index, err)
 								}
 							}
@@ -900,11 +912,11 @@ func wtsOperations() []Operation {
 								}
 								for _, expected := range [][2]string{
 									{"evaluatedAmountAfterFees.krw", "number"},
-									{"evaluatedAmountAfterFees.usd", "number"},
+									{"evaluatedAmountAfterFees.usd", "number|null"},
 									{"profitLossAmountAfterFees.krw", "number"},
-									{"profitLossAmountAfterFees.usd", "number"},
+									{"profitLossAmountAfterFees.usd", "number|null"},
 								} {
-									if err := ExpectPath(item, expected[0], expected[1]); err != nil {
+									if err := expectPathKind(item, expected[0], expected[1]); err != nil {
 										return fmt.Errorf("folders[%d].items[%d].%w", index, itemIndex, err)
 									}
 								}

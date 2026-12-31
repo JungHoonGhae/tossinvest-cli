@@ -130,9 +130,18 @@ func truncateName(name string, maxRunes int) string {
 	return string(runes[:maxRunes-1]) + "…"
 }
 
-func usdOrDash(d domain.DualCurrency) string {
-	if d.USD == nil {
+func usdOrDash(d domain.DualCurrency) string { return optUSD(d.USD) }
+
+func optUSD(v *float64) string {
+	if v == nil {
 		return "-"
 	}
-	return formatUSD(*d.USD)
+	return formatUSD(*v)
+}
+
+func optPct(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return formatPct(*v)
 }

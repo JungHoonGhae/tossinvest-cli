@@ -31,7 +31,7 @@ func TestGetAssetPerformanceReadsVerifiedAllAccountChart(t *testing.T) {
 	if !got.HasKRStock || got.HasKRStockInRange || !got.HasProduct || !got.HasProductInRange {
 		t.Fatalf("availability flags = %#v", got)
 	}
-	if got.EvaluatedAmountDiff.KRW != 1200 || got.MaxEvaluated.Amount.USD != 11 || got.MinEvaluated.BaseDate != "2026-09-01" {
+	if got.EvaluatedAmountDiff.KRW != 1200 || *got.MaxEvaluated.Amount.USD != 11 || got.MinEvaluated.BaseDate != "2026-09-01" {
 		t.Fatalf("summary = %#v", got)
 	}
 	if len(got.Points) != 1 || got.Points[0].BaseDate != "2026-09-03" || got.Points[0].ProfitLossRate.KRW != 0.375 || !got.Points[0].Realtime {
@@ -89,7 +89,7 @@ func TestListAssetSnapshotsUsesVerifiedCursorContract(t *testing.T) {
 	if got.Scope != "all_accounts" || got.PageSize != 2 || got.NextCursor != "cursor-2" || !got.HasNext {
 		t.Fatalf("page metadata = %#v", got)
 	}
-	if len(got.Snapshots) != 1 || got.Snapshots[0].ProfitLossAmount.USD != 2 || !got.Snapshots[0].EvaluationComplete {
+	if len(got.Snapshots) != 1 || *got.Snapshots[0].ProfitLossAmount.USD != 2 || !got.Snapshots[0].EvaluationComplete {
 		t.Fatalf("snapshots = %#v", got.Snapshots)
 	}
 }
@@ -158,7 +158,7 @@ func TestGetAssetSnapshotMapsVerifiedAllAccountDetail(t *testing.T) {
 	if len(got.Markets) != 4 || got.Markets[0].Market != "kr" || got.Markets[1].Market != "option" || got.Markets[2].Market != "us" || got.Markets[3].Market != "bond" {
 		t.Fatalf("market order = %#v", got.Markets)
 	}
-	if len(got.Markets[2].Holdings) != 1 || got.Markets[2].Holdings[0].Symbol != "AAPL" || got.Markets[2].Holdings[0].ISIN != "US0378331005" || got.Markets[2].Holdings[0].PurchaseAmount.USD != 8 {
+	if len(got.Markets[2].Holdings) != 1 || got.Markets[2].Holdings[0].Symbol != "AAPL" || got.Markets[2].Holdings[0].ISIN != "US0378331005" || *got.Markets[2].Holdings[0].PurchaseAmount.USD != 8 {
 		t.Fatalf("US holdings = %#v", got.Markets[2].Holdings)
 	}
 }

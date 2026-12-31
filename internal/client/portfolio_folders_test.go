@@ -61,7 +61,7 @@ func TestListPortfolioFoldersUsesVerifiedGroupedHoldingsContract(t *testing.T) {
 	if got.AccountScope == "" || got.AccountScope == "selected-account" || got.SectionType != "FOLDER_OVERVIEW_V2" {
 		t.Fatalf("unsafe scope or section = %#v", got)
 	}
-	if got.EvaluatedAmountAfterFees.KRW != 1190 || got.ProfitLossRateAfterFees.USD != 0.19 || got.Hidden.Count != 2 {
+	if got.EvaluatedAmountAfterFees.KRW != 1190 || *got.ProfitLossRateAfterFees.USD != 0.19 || got.Hidden.Count != 2 {
 		t.Fatalf("overview = %#v", got)
 	}
 	if len(got.Folders) != 1 || got.Folders[0].Name != "Long term" || !got.Folders[0].Default || len(got.Folders[0].Items) != 1 {
@@ -71,7 +71,7 @@ func TestListPortfolioFoldersUsesVerifiedGroupedHoldingsContract(t *testing.T) {
 		t.Fatalf("internal mutation keys were not retained: %#v", got.Folders[0])
 	}
 	item := got.Folders[0].Items[0]
-	if item.Symbol != "TEST" || item.TradableQuantity != 1 || item.EvaluatedAmountAfterFees.KRW != 1190 || item.Commission.USD != 0.01 {
+	if item.Symbol != "TEST" || item.TradableQuantity != 1 || item.EvaluatedAmountAfterFees.KRW != 1190 || *item.Commission.USD != 0.01 {
 		t.Fatalf("item = %#v", item)
 	}
 }

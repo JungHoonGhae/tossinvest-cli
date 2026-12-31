@@ -22,9 +22,9 @@ func WriteAssetPerformance(w io.Writer, format Format, performance domain.AssetP
 				formatFloat(point.PrincipalAmount.KRW),
 				formatFloat(point.EvaluatedAmount.KRW),
 				formatFloat(point.ProfitLossRate.KRW),
-				formatFloat(point.PrincipalAmount.USD),
-				formatFloat(point.EvaluatedAmount.USD),
-				formatFloat(point.ProfitLossRate.USD),
+				optFloat(point.PrincipalAmount.USD),
+				optFloat(point.EvaluatedAmount.USD),
+				optFloat(point.ProfitLossRate.USD),
 				strconv.FormatBool(point.Realtime),
 			})
 		}
@@ -43,12 +43,12 @@ func writeAssetPerformanceTable(w io.Writer, performance domain.AssetPerformance
 	if _, err := fmt.Fprintf(w, "Scope: %s  Range: %s/%s\n", performance.Scope, performance.Range, performance.StepUnit); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "Change: KRW %s  USD %s\n", formatKRW(performance.EvaluatedAmountDiff.KRW), formatUSD(performance.EvaluatedAmountDiff.USD)); err != nil {
+	if _, err := fmt.Fprintf(w, "Change: KRW %s  USD %s\n", formatKRW(performance.EvaluatedAmountDiff.KRW), optUSD(performance.EvaluatedAmountDiff.USD)); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(w, "High: %s  KRW %s  USD %s\nLow:  %s  KRW %s  USD %s\n\n",
-		performance.MaxEvaluated.BaseDate, formatKRW(performance.MaxEvaluated.Amount.KRW), formatUSD(performance.MaxEvaluated.Amount.USD),
-		performance.MinEvaluated.BaseDate, formatKRW(performance.MinEvaluated.Amount.KRW), formatUSD(performance.MinEvaluated.Amount.USD)); err != nil {
+		performance.MaxEvaluated.BaseDate, formatKRW(performance.MaxEvaluated.Amount.KRW), optUSD(performance.MaxEvaluated.Amount.USD),
+		performance.MinEvaluated.BaseDate, formatKRW(performance.MinEvaluated.Amount.KRW), optUSD(performance.MinEvaluated.Amount.USD)); err != nil {
 		return err
 	}
 	rows := make([][]string, 0, len(performance.Points))
@@ -58,9 +58,9 @@ func writeAssetPerformanceTable(w io.Writer, performance domain.AssetPerformance
 			formatKRW(point.PrincipalAmount.KRW),
 			formatKRW(point.EvaluatedAmount.KRW),
 			formatPct(point.ProfitLossRate.KRW),
-			formatUSD(point.PrincipalAmount.USD),
-			formatUSD(point.EvaluatedAmount.USD),
-			formatPct(point.ProfitLossRate.USD),
+			optUSD(point.PrincipalAmount.USD),
+			optUSD(point.EvaluatedAmount.USD),
+			optPct(point.ProfitLossRate.USD),
 			fmt.Sprint(point.Realtime),
 		})
 	}
@@ -86,10 +86,10 @@ func WriteAssetSnapshots(w io.Writer, format Format, page domain.AssetSnapshotPa
 				formatFloat(point.EvaluatedAmount.KRW),
 				formatFloat(point.ProfitLossAmount.KRW),
 				formatFloat(point.ProfitLossRate.KRW),
-				formatFloat(point.PrincipalAmount.USD),
-				formatFloat(point.EvaluatedAmount.USD),
-				formatFloat(point.ProfitLossAmount.USD),
-				formatFloat(point.ProfitLossRate.USD),
+				optFloat(point.PrincipalAmount.USD),
+				optFloat(point.EvaluatedAmount.USD),
+				optFloat(point.ProfitLossAmount.USD),
+				optFloat(point.ProfitLossRate.USD),
 				strconv.FormatBool(point.Realtime),
 				strconv.FormatBool(point.EvaluationComplete),
 			})
@@ -117,10 +117,10 @@ func writeAssetSnapshotsTable(w io.Writer, page domain.AssetSnapshotPage) error 
 			formatKRW(point.EvaluatedAmount.KRW),
 			formatKRW(point.ProfitLossAmount.KRW),
 			formatPct(point.ProfitLossRate.KRW),
-			formatUSD(point.PrincipalAmount.USD),
-			formatUSD(point.EvaluatedAmount.USD),
-			formatUSD(point.ProfitLossAmount.USD),
-			formatPct(point.ProfitLossRate.USD),
+			optUSD(point.PrincipalAmount.USD),
+			optUSD(point.EvaluatedAmount.USD),
+			optUSD(point.ProfitLossAmount.USD),
+			optPct(point.ProfitLossRate.USD),
 			strconv.FormatBool(point.Realtime),
 			strconv.FormatBool(point.EvaluationComplete),
 		})
@@ -150,10 +150,10 @@ func WriteAssetSnapshot(w io.Writer, format Format, detail domain.AssetSnapshotD
 		appendSummary := func(market string, principal, evaluated, profitLoss domain.AssetAmount, rate domain.AssetRate) {
 			rows = append(rows, []string{
 				"summary", market, "", "", "", "", "", "", "", "", "",
-				formatFloat(principal.KRW), formatFloat(principal.USD),
-				formatFloat(evaluated.KRW), formatFloat(evaluated.USD),
-				formatFloat(profitLoss.KRW), formatFloat(profitLoss.USD),
-				formatFloat(rate.KRW), formatFloat(rate.USD),
+				formatFloat(principal.KRW), optFloat(principal.USD),
+				formatFloat(evaluated.KRW), optFloat(evaluated.USD),
+				formatFloat(profitLoss.KRW), optFloat(profitLoss.USD),
+				formatFloat(rate.KRW), optFloat(rate.USD),
 			})
 		}
 		appendSummary("total", detail.PrincipalAmount, detail.EvaluatedAmount, detail.ProfitLossAmount, detail.ProfitLossRate)
@@ -162,11 +162,11 @@ func WriteAssetSnapshot(w io.Writer, format Format, detail domain.AssetSnapshotD
 			for _, holding := range market.Holdings {
 				rows = append(rows, []string{
 					"holding", market.Market, holding.ProductCode, holding.ISIN, holding.Symbol, holding.Name, holding.MarketDivision, holding.Type,
-					formatFloat(holding.Quantity), formatFloat(holding.PurchasePrice.KRW), formatFloat(holding.PurchasePrice.USD),
-					formatFloat(holding.PurchaseAmount.KRW), formatFloat(holding.PurchaseAmount.USD),
-					formatFloat(holding.EvaluatedAmount.KRW), formatFloat(holding.EvaluatedAmount.USD),
-					formatFloat(holding.ProfitLossAmount.KRW), formatFloat(holding.ProfitLossAmount.USD),
-					formatFloat(holding.ProfitLossRate.KRW), formatFloat(holding.ProfitLossRate.USD),
+					formatFloat(holding.Quantity), formatFloat(holding.PurchasePrice.KRW), optFloat(holding.PurchasePrice.USD),
+					formatFloat(holding.PurchaseAmount.KRW), optFloat(holding.PurchaseAmount.USD),
+					formatFloat(holding.EvaluatedAmount.KRW), optFloat(holding.EvaluatedAmount.USD),
+					formatFloat(holding.ProfitLossAmount.KRW), optFloat(holding.ProfitLossAmount.USD),
+					formatFloat(holding.ProfitLossRate.KRW), optFloat(holding.ProfitLossRate.USD),
 				})
 			}
 		}
@@ -189,13 +189,13 @@ func writeAssetSnapshotTable(w io.Writer, detail domain.AssetSnapshotDetail) err
 	summaryRows := [][]string{{
 		"total",
 		formatKRW(detail.PrincipalAmount.KRW), formatKRW(detail.EvaluatedAmount.KRW), formatKRW(detail.ProfitLossAmount.KRW), formatPct(detail.ProfitLossRate.KRW),
-		formatUSD(detail.PrincipalAmount.USD), formatUSD(detail.EvaluatedAmount.USD), formatUSD(detail.ProfitLossAmount.USD), formatPct(detail.ProfitLossRate.USD),
+		optUSD(detail.PrincipalAmount.USD), optUSD(detail.EvaluatedAmount.USD), optUSD(detail.ProfitLossAmount.USD), optPct(detail.ProfitLossRate.USD),
 	}}
 	for _, market := range detail.Markets {
 		summaryRows = append(summaryRows, []string{
 			market.Market,
 			formatKRW(market.PrincipalAmount.KRW), formatKRW(market.EvaluatedAmount.KRW), formatKRW(market.ProfitLossAmount.KRW), formatPct(market.ProfitLossRate.KRW),
-			formatUSD(market.PrincipalAmount.USD), formatUSD(market.EvaluatedAmount.USD), formatUSD(market.ProfitLossAmount.USD), formatPct(market.ProfitLossRate.USD),
+			optUSD(market.PrincipalAmount.USD), optUSD(market.EvaluatedAmount.USD), optUSD(market.ProfitLossAmount.USD), optPct(market.ProfitLossRate.USD),
 		})
 	}
 	if err := renderTable(w,
@@ -221,10 +221,10 @@ func writeAssetSnapshotTable(w io.Writer, detail domain.AssetSnapshotDetail) err
 				formatKRW(holding.EvaluatedAmount.KRW),
 				formatKRW(holding.ProfitLossAmount.KRW),
 				formatPct(holding.ProfitLossRate.KRW),
-				formatUSD(holding.PurchaseAmount.USD),
-				formatUSD(holding.EvaluatedAmount.USD),
-				formatUSD(holding.ProfitLossAmount.USD),
-				formatPct(holding.ProfitLossRate.USD),
+				optUSD(holding.PurchaseAmount.USD),
+				optUSD(holding.EvaluatedAmount.USD),
+				optUSD(holding.ProfitLossAmount.USD),
+				optPct(holding.ProfitLossRate.USD),
 			})
 		}
 	}
