@@ -66,6 +66,37 @@ long-running agents. WTS features work with a web session, but official-only rea
 - On success, JSON on stdout; on failure, a non-zero exit code + stderr message.
 - `tossctl monitor api` checks 86 read endpoints by default, plus four paper probes after opt-in. It does not guarantee detection of every outage or data error.
 
+### Machine-readable errors
+
+Set the `TOSSCTL_ERROR_FORMAT=json` environment variable to get one line of JSON on stderr when a command fails. It also covers errors raised before the command runs, such as an unknown command or flag. Without it the text is unchanged. Success output and the exit code (`1` on failure) are the same either way.
+
+```bash
+TOSSCTL_ERROR_FORMAT=json tossctl portfolio positions --output json
+```
+
+```json
+{"error":{"code":"no_session","message":"no active session; run `tossctl auth login`","retryable":false,"next":"Ask the user to run `tossctl auth login`. An agent cannot approve the login."}}
+```
+
+- `code` is stable. `message` and `next` may change, so do not branch on their text. `http_status` appears only when known.
+- Retry only when `retryable` is `true`, with a delay. It is always `false` for placing, amending, or canceling orders and for settings changes.
+- Progress or backend-fallback notices may come first, so when the exit code is non-zero, read the **last line** of stderr.
+- An order that exits 0 with `status=unknown` was not confirmed. Check the order history instead of ordering again.
+
+| `code` | Meaning | `retryable` |
+|---|---|---|
+| `usage` | Unknown command, bad flag or value | No |
+| `no_session` · `auth_rejected` · `official_required` | No session, rejected or expired login, Open API key needed | No |
+| `ip_not_allowed` · `account_ambiguous` | IP not on the allowlist, account must be chosen | No |
+| `rate_limited` · `timeout` · `network` · `http_5xx` | Rate limit, timeout, connection failure, server error | Reads only |
+| `http_4xx` · `http_other` · `decode` | Request refused, unexpected status, unreadable response | No |
+| `trading_gate` | Stopped by config or the `--execute`/`--confirm` check; nothing was sent | No |
+| `broker_action_required` · `broker_rejected` | Toss needs another step, order refused | No |
+| `order_unconfirmed` | May have been accepted. **Do not resend**; check `orders list` and `orders completed` first | No |
+| `canceled` · `other` | Interrupted, unclassified | No |
+
+Values that look like tokens, cookies, account numbers, or emails are replaced with `***` in `message`. MCP errors are not affected.
+
 ## Don't
 
 - Leave real account data in public output, commits, or logs.

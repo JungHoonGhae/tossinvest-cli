@@ -146,7 +146,7 @@ func (c *Client) postJSON(ctx context.Context, endpoint string, body json.RawMes
 		return err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return newStatusError(resp.StatusCode, endpoint, data)
+		return newResponseError(resp, endpoint, data)
 	}
 
 	return json.Unmarshal(data, target)
