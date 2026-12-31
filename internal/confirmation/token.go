@@ -23,6 +23,17 @@ func Token(canonical string) string {
 	return hex.EncodeToString(sum[:])[:tokenLength]
 }
 
+// SessionToken is Token bound to the web session behind key, so a preview from
+// one login cannot confirm a write made with another.
+func SessionToken(key []byte, canonical string) (string, error) {
+	if len(key) == 0 {
+		return "", fmt.Errorf("confirmation key is unavailable")
+	}
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte(canonical))
+	return hex.EncodeToString(mac.Sum(nil))[:tokenLength], nil
+}
+
 // Matches compares a supplied token with the preview token in constant time.
 func Matches(supplied, expected string) bool {
 	return subtle.ConstantTimeCompare([]byte(supplied), []byte(expected)) == 1

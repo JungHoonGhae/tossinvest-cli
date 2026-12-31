@@ -23,6 +23,8 @@ type fakeAllowlistClient struct {
 	addHook             func(context.Context, string) error
 }
 
+func (*fakeAllowlistClient) ConfirmationKey(string) []byte { return []byte("dummy-session") }
+
 func (f *fakeAllowlistClient) OpenAPIAllowedIPs(context.Context) ([]string, error) {
 	return append([]string(nil), f.ips...), nil
 }

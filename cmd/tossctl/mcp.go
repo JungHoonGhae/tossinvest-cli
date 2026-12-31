@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
+	"reflect"
+	"sync"
 	"syscall"
 	"time"
 
@@ -36,6 +39,68 @@ func mcpOfficialBackends(cfg config.File, creds *official.Credentials, tokenFile
 	tradingSvc := trading.NewService(cfg.Trading, mcp.OfficialBroker{Client: officialClient}).
 		WithLineage(orderlineage.NewService(lineageFile))
 	return officialClient, tradingSvc
+}
+
+// mcpSessions keeps a running MCP server on the web session currently stored on
+// disk, so logging in, switching accounts, and logging out need no restart.
+type mcpSessions struct {
+	store *session.FileStore
+	log   io.Writer
+	build func(*session.Session) (*hybrid.Client, mcp.Services)
+	auth  func(*session.Session) mcp.AuthStatus
+
+	mu      sync.Mutex
+	current *session.Session // nil: not logged in
+	lastErr string
+}
+
+// refresh runs before every call. Calls that already started keep the backends
+// they took from the server.
+func (m *mcpSessions) refresh(server *mcp.Server) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sess := m.load()
+	if !reflect.DeepEqual(sess, m.current) {
+		routed, services := m.build(sess)
+		server.SetBackends(routed, services, m.auth(sess))
+		m.current = sess
+		return
+	}
+	// Same session, but it may have expired since the last call.
+	server.SetAuthStatus(m.auth(sess))
+}
+
+func (m *mcpSessions) loggedIn() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.current != nil
+}
+
+// load reads the stored session, or returns nil when there is no usable one. An
+// unreadable file may be caught mid-write, so it gets a moment to settle; after
+// that it counts as logged out rather than keeping the previous session alive,
+// because nothing says that session is still the one the user wants.
+func (m *mcpSessions) load() *session.Session {
+	sess, err := m.store.Load(context.Background())
+	for range 6 {
+		if err == nil || errors.Is(err, session.ErrNoSession) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+		sess, err = m.store.Load(context.Background())
+	}
+	message := ""
+	if err != nil && !errors.Is(err, session.ErrNoSession) {
+		message = err.Error()
+	}
+	if message != "" && message != m.lastErr {
+		fmt.Fprintf(m.log, "warning: ignoring unreadable web session file: %s\n", message)
+	}
+	m.lastErr = message
+	if err != nil || (len(sess.Cookies) == 0 && len(sess.Headers) == 0) {
+		return nil
+	}
+	return sess
 }
 
 // newMCPCmd builds the `tossctl mcp` command: a stdio Model Context Protocol
@@ -117,54 +182,54 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 				cfg, creds, tokenFile, resolveLineageFile(opts), prefer,
 			)
 
-			// WTS web-session client (optional): serves the WTS-only reads.
-			store := session.NewFileStore(resolveSessionFile(opts))
-			sess, err := store.Load(context.Background())
-			if err != nil && !errors.Is(err, session.ErrNoSession) {
-				return err
-			}
-			var wtsClient *tossclient.Client
-			if sess != nil {
-				wtsClient = tossclient.New(tossclient.Config{Session: sess, TradingPolicy: cfg.Trading})
-			}
-
-			// Hybrid router — the same official→WTS fallback the CLI applies, so
-			// agents and humans resolve a read the same way. hybrid embeds the WTS
-			// client, so it needs a non-nil one even when no session exists; the
-			// sessionless client is never reached, because Catalog.Call gates WTS
-			// operations on the auth snapshot set below.
-			routedWTS := wtsClient
-			if routedWTS == nil {
-				routedWTS = tossclient.New(tossclient.Config{TradingPolicy: cfg.Trading})
-			}
-			routed := hybrid.New(routedWTS, officialClient,
-				hybrid.Policy{Prefer: prefer, Fallback: cfg.OpenAPI.Fallback}, os.Stderr)
-			if tradingSvc != nil {
-				tradingSvc.WithConditionalBroker(routed)
-			}
-
-			var ipManager *openapiip.Service
-			if sess != nil {
-				ipManager = openapiip.NewService(routed, openapiip.NewHTTPResolver(nil, ""))
-			}
 			historyFile, err := historyPath(opts)
 			if err != nil {
 				return err
 			}
-			server := newServer(officialClient, routed, mcp.Services{
-				History:        history.New(historyFile, routedWTS),
-				Trading:        tradingSvc,
-				OpenAPIIP:      ipManager,
-				PriceAlerts:    pricealert.NewService(routed),
-				HiddenHoldings: hiddenholding.NewService(routed),
-				Watchlists:     watchlistservice.NewService(routed),
-				Paper:          papertrading.NewService(routed),
-				Experiments:    enabledExperiments(cfg),
-			}, "tossinvest-cli", version.Current().Version)
-
+			sessions := &mcpSessions{
+				store: session.NewFileStore(resolveSessionFile(opts)),
+				log:   cmd.ErrOrStderr(),
+				// Everything that holds a web session is rebuilt together, so no
+				// client, cache, or service outlives the session it came from.
+				// Trading settings and official credentials keep their startup values.
+				build: func(sess *session.Session) (*hybrid.Client, mcp.Services) {
+					// hybrid embeds the WTS client, so it needs a non-nil one even
+					// without a session; that one is never reached, because Catalog.Call
+					// gates WTS operations on the auth snapshot.
+					wts := tossclient.New(tossclient.Config{Session: sess, TradingPolicy: cfg.Trading})
+					// The same official→WTS fallback the CLI applies, so agents and
+					// humans resolve a read the same way.
+					routed := hybrid.New(wts, officialClient,
+						hybrid.Policy{Prefer: prefer, Fallback: cfg.OpenAPI.Fallback}, os.Stderr)
+					services := mcp.Services{
+						History:        history.New(historyFile, wts),
+						PriceAlerts:    pricealert.NewService(routed),
+						HiddenHoldings: hiddenholding.NewService(routed),
+						Watchlists:     watchlistservice.NewService(routed),
+						Paper:          papertrading.NewService(routed),
+						Experiments:    enabledExperiments(cfg),
+					}
+					if tradingSvc != nil {
+						svc := *tradingSvc // a running call keeps its own broker
+						services.Trading = svc.WithConditionalBroker(routed)
+					}
+					if sess != nil {
+						services.OpenAPIIP = openapiip.NewService(routed, openapiip.NewHTTPResolver(nil, ""))
+					}
+					return routed, services
+				},
+				auth: func(sess *session.Session) mcp.AuthStatus {
+					return authSnapshot(sess, officialClient, tokenFile)
+				},
+			}
+			sess := sessions.load()
+			routed, services := sessions.build(sess)
+			server := newServer(officialClient, routed, services, "tossinvest-cli", version.Current().Version)
+			sessions.current = sess
 			// Read-only auth snapshot for the auth_status operation (no secrets —
 			// only connected flags + expiry timestamps).
-			server.SetAuthStatus(authSnapshot(sess, officialClient, tokenFile))
+			server.SetAuthStatus(sessions.auth(sess))
+			server.SetBeforeCall(func() { sessions.refresh(server) })
 
 			if configDir, ok := telemetryConfigDir(cmd.Root()); ok {
 				server.SetCallObserver(mcpTelemetry(configDir))
@@ -175,13 +240,22 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 			// release published while this long-running server is up, on a later
 			// tool result (the agent relays it). Honors update_check.enabled;
 			// bounded and cached; a network failure is silent.
-			if checker := newUpdateChecker(opts); checker != nil && (officialClient != nil || sess != nil) {
+			// Nothing is checked until some credential is connected, which a login
+			// may do later.
+			if checker := newUpdateChecker(opts); checker != nil {
 				cur := version.Current().Version
 				notifier := newMCPUpdateNotifier(checker, cur, updateActionHint(cur))
-				checkCtx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
-				server.AppendInstructions(notifier.startup(checkCtx))
-				cancel()
-				server.SetUpdateNotice(notifier.perCall)
+				if officialClient != nil || sess != nil {
+					checkCtx, cancel := context.WithTimeout(cmd.Context(), 2*time.Second)
+					server.AppendInstructions(notifier.startup(checkCtx))
+					cancel()
+				}
+				server.SetUpdateNotice(func(ctx context.Context) string {
+					if officialClient == nil && !sessions.loggedIn() {
+						return ""
+					}
+					return notifier.perCall(ctx)
+				})
 			}
 
 			if serveHTTP {

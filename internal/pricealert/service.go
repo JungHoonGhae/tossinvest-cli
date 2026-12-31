@@ -26,6 +26,7 @@ const (
 )
 
 type Client interface {
+	ConfirmationKey(string) []byte
 	ResolveProductCode(context.Context, string) (string, error)
 	ListPriceAlerts(context.Context, string) (domain.PriceAlerts, error)
 	AddPriceAlert(context.Context, string, float64, string) error
@@ -159,7 +160,10 @@ func (s *Service) buildPlan(ctx context.Context, action Action, symbol string, t
 		return Plan{}, err
 	}
 	plan.Canonical = string(encoded)
-	plan.ConfirmToken = confirmation.Token(plan.Canonical)
+	plan.ConfirmToken, err = confirmation.SessionToken(s.client.ConfirmationKey("securities-price-alert"), plan.Canonical)
+	if err != nil {
+		return Plan{}, err
+	}
 	return plan, nil
 }
 

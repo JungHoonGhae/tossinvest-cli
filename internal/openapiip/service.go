@@ -23,6 +23,7 @@ const defaultPublicIPURL = "https://api.ipify.org"
 
 // AllowlistClient is the narrow WTS capability needed by Service.
 type AllowlistClient interface {
+	ConfirmationKey(string) []byte
 	OpenAPIAllowedIPs(context.Context) ([]string, error)
 	AddOpenAPIAllowedIP(context.Context, string) error
 	DeleteOpenAPIAllowedIP(context.Context, string) error
@@ -171,7 +172,10 @@ func (s *Service) buildPlan(ctx context.Context) (Plan, error) {
 		return Plan{}, err
 	}
 	plan.Canonical = canonical
-	plan.ConfirmToken = confirmation.Token(canonical)
+	plan.ConfirmToken, err = confirmation.SessionToken(s.client.ConfirmationKey("openapi-ip"), canonical)
+	if err != nil {
+		return Plan{}, err
+	}
 	return plan, nil
 }
 

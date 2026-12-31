@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -969,5 +970,30 @@ func TestCallOperationAppendsUpdateNotice(t *testing.T) {
 	}
 	if !json.Valid([]byte(content[0]["text"].(string))) {
 		t.Fatalf("the payload block must stay valid JSON: %v", content[0]["text"])
+	}
+}
+
+// Backends may be swapped while calls run; each call must see one whole set.
+func TestSetBackendsDuringCalls(t *testing.T) {
+	routed := hybrid.New(tossclient.New(tossclient.Config{}), nil, hybrid.Policy{}, io.Discard)
+	trading := trading.NewService(config.Trading{}, nil)
+	server := NewReadOnlyServer(nil, routed, Services{Trading: trading}, "test", "0.0.0")
+	on := AuthStatus{WTS: BackendStatus{Connected: true}}
+	server.SetBeforeCall(func() { server.SetBackends(routed, Services{Trading: trading}, on) })
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				server.SetAuthStatus(on)
+				res, rerr := server.handleToolsCall(context.Background(), json.RawMessage(`{"name":"call_operation","arguments":{"operation":"auth_status"}}`))
+				if rerr != nil || res.(map[string]any)["isError"] != false {
+					t.Errorf("call failed: %v %v", res, rerr)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if server.callDeps().Trading != nil {
+		t.Error("a read-only server must not regain a trading service")
 	}
 }

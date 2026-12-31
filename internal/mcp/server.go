@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/hiddenholding"
@@ -38,8 +39,12 @@ const protocolVersion = "2025-06-18"
 // to avoid a new dependency for three tools; swap in an MCP SDK if the surface
 // grows materially.
 type Server struct {
-	catalog      *Catalog
+	catalog *Catalog
+	// deps is replaced, never modified, once the server runs: a call takes one
+	// value and keeps it to the end. depsMu guards the pointer.
+	depsMu       sync.Mutex
 	deps         *Deps
+	official     *official.Client
 	name         string
 	version      string
 	instructions string
@@ -47,6 +52,8 @@ type Server struct {
 	// non-empty text is appended to that result as one more text block.
 	updateNotice func(context.Context) string
 	readOnly     bool
+	// beforeCall, when set, runs before each call_operation takes its backends.
+	beforeCall func()
 	// callObserver, when set, sees the outcome of each known operation. It must
 	// not block.
 	callObserver func(ops.Operation, error, time.Duration)
@@ -71,7 +78,7 @@ type Services struct {
 const baseInstructions = "Toss Securities via a 3-tool catalog. Call list_operations first " +
 	"(optionally with a query) to find an operation id, then describe_operation for its parameter " +
 	"schema, then call_operation to run it. Operations with backend \"wts\" need a Toss web session " +
-	"(`tossctl auth login`); those with backend \"auto\" work with either credential (official first, " +
+	"(`tossctl auth login`, picked up on the next call without a restart); those with backend \"auto\" work with either credential (official first, " +
 	"web-session fallback); backend \"none\" is local and needs no credentials; the rest need official Open API credentials (`tossctl openapi login`). " +
 	"Use portfolio_briefing to combine holdings-related reads, or history_list/history_positions/history_transactions/history_compare for offline observations. history_sync previews an explicit local append and requires fresh execute/confirm to save. call_operation accepts optional fields to select result JSON paths before size limits. " +
 	"Every write returns a preview. Live and preference writes require execute + confirm token. Inspect mutation policy before execution: it declares risk, " +
@@ -97,18 +104,23 @@ func NewServer(official *official.Client, routed *hybrid.Client, services Servic
 		instructions += " Enabled experimental operations are labeled experimental in discovery and may change without notice. Isolated paper writes declare simulation_execute and need execute=true without a live confirmation token."
 	}
 	return &Server{
-		catalog: NewCatalog(services.Experiments...),
-		deps: &Deps{
-			History: services.History,
-			Client:  official, WTS: routed, Trading: services.Trading,
-			OpenAPIIP: services.OpenAPIIP, PriceAlerts: services.PriceAlerts,
-			HiddenHoldings: services.HiddenHoldings,
-			Watchlists:     services.Watchlists,
-			Paper:          services.Paper,
-		},
+		catalog:      NewCatalog(services.Experiments...),
+		deps:         newDeps(official, routed, services),
+		official:     official,
 		name:         name,
 		version:      version,
 		instructions: instructions,
+	}
+}
+
+func newDeps(official *official.Client, routed *hybrid.Client, services Services) *Deps {
+	return &Deps{
+		History: services.History,
+		Client:  official, WTS: routed, Trading: services.Trading,
+		OpenAPIIP: services.OpenAPIIP, PriceAlerts: services.PriceAlerts,
+		HiddenHoldings: services.HiddenHoldings,
+		Watchlists:     services.Watchlists,
+		Paper:          services.Paper,
 	}
 }
 
@@ -118,7 +130,8 @@ const readOnlyInstructions = "Read-only access to Toss Securities via a 3-tool c
 	"schema, then call_operation to run it. call_operation accepts optional fields to select result JSON paths before size limits. " +
 	"Orders, settings changes, and every other state-changing operation are unavailable here, previews included; " +
 	"the user must run them on the computer where tossctl is installed. If an operation reports missing credentials, " +
-	"the user must log in on that computer and restart this server."
+	"the user must log in on that computer; a web session (`tossctl auth login`) works on the next call, " +
+	"while official Open API credentials need this server restarted."
 
 // NewReadOnlyServer is NewServer restricted to operations that do not change
 // state. It is the only kind of server ListenAndServeHTTP accepts.
@@ -134,7 +147,40 @@ func NewReadOnlyServer(official *official.Client, routed *hybrid.Client, service
 // SetAuthStatus records the read-only auth snapshot returned by the auth_status
 // operation (connected + expiry per backend; no secrets).
 func (s *Server) SetAuthStatus(a AuthStatus) {
-	s.deps.Auth = a
+	s.depsMu.Lock()
+	defer s.depsMu.Unlock()
+	deps := *s.deps
+	deps.Auth = a
+	s.deps = &deps
+}
+
+// SetBackends replaces everything bound to a web session at once. Calls already
+// running finish on the previous backends. The official client, the catalog, and
+// its experiments stay as constructed.
+func (s *Server) SetBackends(routed *hybrid.Client, services Services, auth AuthStatus) {
+	if s.readOnly {
+		services.Trading = nil
+	}
+	deps := newDeps(s.official, routed, services)
+	deps.Auth = auth
+	s.depsMu.Lock()
+	defer s.depsMu.Unlock()
+	s.deps = deps
+}
+
+// SetBeforeCall installs a hook that runs before each call_operation takes its
+// backends, so it may call SetBackends or SetAuthStatus for that same call.
+func (s *Server) SetBeforeCall(fn func()) {
+	s.beforeCall = fn
+}
+
+func (s *Server) callDeps() *Deps {
+	if s.beforeCall != nil {
+		s.beforeCall()
+	}
+	s.depsMu.Lock()
+	defer s.depsMu.Unlock()
+	return s.deps
 }
 
 // AppendInstructions adds a line to the initialize `instructions` text (e.g. an
@@ -704,8 +750,9 @@ func (s *Server) handleToolsCall(ctx context.Context, params json.RawMessage) (a
 				return toolError("call_operation 'params' must be a JSON object: got null")
 			}
 		}
+		deps := s.callDeps()
 		begin := time.Now()
-		result, err := s.catalog.Call(ctx, s.deps, id, opArgs)
+		result, err := s.catalog.Call(ctx, deps, id, opArgs)
 		if op, known := s.catalog.Get(id); known && s.callObserver != nil {
 			s.callObserver(op, err, time.Since(begin))
 		}

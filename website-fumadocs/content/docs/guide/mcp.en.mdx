@@ -175,8 +175,14 @@ Register the tunnel address and token in the client. For example, in Claude Code
 - If the tunnel provider terminates HTTPS, it can see the token and the results. Check whether your tunnel is encrypted all the way to your computer.
 - Requests carrying an `Origin` header are refused by default. Allow only the client you need with `--allow-origin https://app.example.com`. Web apps calling directly from a browser (CORS) are not supported.
 - Clients that cannot send a token header and only offer OAuth login cannot connect.
-- Restart the server after logging in again. Requests are limited to 1 MiB and 60 seconds of processing.
+- Requests are limited to 1 MiB and 60 seconds of processing.
 - MCP `2026-07-28` and older `2025-11-25` and `2025-06-18` clients are supported.
+
+### After changing your login
+
+You can run `tossctl auth login` or `tossctl auth logout` while the server is up. The next call uses the new web session, and a call already running finishes with the session it started with. Confirmation tokens for web settings changes from the previous session no longer work, so request a new preview.
+
+Restart the server after changing your official API key (`tossctl openapi login`) or the trading settings in `config.json`.
 
 ## CLI vs MCP — when to use which (complementary)
 

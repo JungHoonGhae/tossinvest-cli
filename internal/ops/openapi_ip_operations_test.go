@@ -15,6 +15,8 @@ type opsAllowlistClient struct {
 	ips []string
 }
 
+func (*opsAllowlistClient) ConfirmationKey(string) []byte { return []byte("dummy-session") }
+
 func (c *opsAllowlistClient) OpenAPIAllowedIPs(context.Context) ([]string, error) {
 	return append([]string(nil), c.ips...), nil
 }
