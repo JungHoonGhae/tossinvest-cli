@@ -258,14 +258,14 @@ func newMarketCmd(opts *rootOptions) *cobra.Command {
 		Annotations: map[string]string{"source": "wts", "domain": "securities"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 && earningsMajor {
-				return fmt.Errorf("--major cannot be used with an event id")
+				return invalidInputf("--major cannot be used with an event id")
 			}
 			var eventID int64
 			if len(args) == 1 {
 				var parseErr error
 				eventID, parseErr = strconv.ParseInt(args[0], 10, 64)
 				if parseErr != nil || eventID <= 0 {
-					return fmt.Errorf("invalid event id %q: expected a positive integer", args[0])
+					return invalidInputf("invalid event id %q: expected a positive integer", args[0])
 				}
 			}
 			app, err := newAppContext(opts)
@@ -311,11 +311,11 @@ func newMarketCmd(opts *rootOptions) *cobra.Command {
 			if len(args) == 1 {
 				id, perr := strconv.Atoi(args[0])
 				if perr != nil {
-					return fmt.Errorf("invalid sector id %q", args[0])
+					return invalidInputf("invalid sector id %q", args[0])
 				}
 				sub, found := findSector(sectors.Items, id)
 				if !found {
-					return fmt.Errorf("sector id %d not found (run `market sectors` to list)", id)
+					return invalidInputf("sector id %d not found (run `market sectors` to list)", id)
 				}
 				sectors.Items = sub
 			}
@@ -331,7 +331,7 @@ func newMarketCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := strconv.Atoi(args[0])
 			if err != nil || id <= 0 {
-				return fmt.Errorf("invalid sector id %q (run `market sectors` to list ids)", args[0])
+				return invalidInputf("invalid sector id %q (run `market sectors` to list ids)", args[0])
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
@@ -360,7 +360,7 @@ func newMarketCmd(opts *rootOptions) *cobra.Command {
 				return err
 			}
 			if newsLimit < 0 {
-				return fmt.Errorf("--limit 은 0 보다 커야 합니다")
+				return invalidInputf("--limit 은 0 보다 커야 합니다")
 			}
 			app, err := newAppContext(opts)
 			if err != nil {
@@ -433,7 +433,7 @@ func newMarketCmd(opts *rootOptions) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			scope := strings.ToLower(strings.TrimSpace(briefingScope))
 			if scope != "personalized" && scope != "kr" && scope != "us" {
-				return fmt.Errorf("invalid --scope %q: use personalized, kr, or us", briefingScope)
+				return invalidInputf("invalid --scope %q: use personalized, kr, or us", briefingScope)
 			}
 			app, err := newAppContext(opts)
 			if err != nil {

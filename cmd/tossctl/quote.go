@@ -101,7 +101,7 @@ func newQuoteCmd(opts *rootOptions) *cobra.Command {
 			}
 
 			if !isTerminal(cmd.OutOrStdout()) {
-				return fmt.Errorf("--live requires an interactive terminal")
+				return invalidInputf("--live requires an interactive terminal")
 			}
 
 			if batchInterval < 1 {
@@ -637,5 +637,5 @@ func parseSupplyKind(v string) (domain.SupplyKind, error) {
 	for _, k := range official.SupplyKinds() {
 		names = append(names, string(k))
 	}
-	return "", fmt.Errorf("unknown --type %q (want one of: %s)", v, strings.Join(names, ", "))
+	return "", invalidInputf("unknown --type %q (want one of: %s)", v, strings.Join(names, ", "))
 }

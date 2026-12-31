@@ -212,6 +212,7 @@ Paper writes require explicit approval in the current request and `--execute`; t
 | Command | Description |
 |------|------|
 | `tossctl stream --trade <symbol>` | Official WebSocket trade subscription (official key required; not exposed as MCP streaming) |
+| `tossctl stream --conditional-order` | Your own conditional order events: triggered, completed, canceled, modified (read-only, official key required). JSON lines by default; an explicit `--output table` prints conditional order events as a table. Missed events are not resent, so after a reconnect check `order conditional list --status OPEN` and `--status CLOSED` |
 | `tossctl update --check` | Read-only update check |
 | `tossctl push listen` | Real-time push stream (orders/fills/holdings) via SSE |
 | `tossctl monitor api` | 82 read probes by default, four more after paper opt-in; exit 0 on success, 1 on failure |
