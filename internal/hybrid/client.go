@@ -412,6 +412,30 @@ func (c *Client) OfficialOrders(ctx context.Context, filter official.OrdersFilte
 	})
 }
 
+// Strategies serves one page of official auto-order strategies. official-only:
+// no WTS equivalent exists.
+func (c *Client) Strategies(ctx context.Context, filter official.StrategiesFilter) (domain.StrategyList, error) {
+	return officialOnly(c, func(off *official.Client) (domain.StrategyList, error) {
+		return off.Strategies(ctx, filter)
+	})
+}
+
+// Strategy serves one official auto-order strategy with its trading rules.
+// official-only.
+func (c *Client) Strategy(ctx context.Context, id string) (domain.StrategyDetail, error) {
+	return officialOnly(c, func(off *official.Client) (domain.StrategyDetail, error) {
+		return off.Strategy(ctx, id)
+	})
+}
+
+// StrategyRuns serves one page of execution history for one official strategy.
+// official-only.
+func (c *Client) StrategyRuns(ctx context.Context, id string, filter official.StrategyRunsFilter) (domain.StrategyRunList, error) {
+	return officialOnly(c, func(off *official.Client) (domain.StrategyRunList, error) {
+		return off.StrategyRuns(ctx, id, filter)
+	})
+}
+
 // ModifyConditionalOrder modifies a conditional order. official-only. The
 // returned ref is the replacement order; intent.ID is invalid afterwards.
 func (c *Client) ModifyConditionalOrder(ctx context.Context, intent orderintent.ConditionalModifyIntent) (domain.ConditionalOrderRef, error) {

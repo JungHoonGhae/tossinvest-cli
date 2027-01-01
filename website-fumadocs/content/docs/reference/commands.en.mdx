@@ -124,6 +124,9 @@ Trading is disabled by default. See the [Safety Model](/en/docs/guide/safety).
 | `tossctl orders list` · `orders completed` · `order show <id>` | Pending/filled/single lookup |
 | `tossctl orders completed --all-dates --market all --size 50 --page 1` | Recent completed and canceled orders across all dates |
 | `tossctl orders official [--status OPEN\|CLOSED] [--symbol] [--from] [--to]` | Official order list with raw statuses, one page per call for closed orders (`--limit`, `--cursor`), official key required |
+| `tossctl strategy list [--status OPEN\|CLOSED] [--limit] [--cursor]` | List official auto-order strategies, one page per call, official key required |
+| `tossctl strategy show <strategy-id>` | Show one official auto-order strategy and its trading rules, official key required |
+| `tossctl strategy runs <strategy-id> [--triggered-only] [--limit] [--cursor]` | List execution runs and generated orders for an official strategy, official key required |
 
 `orders official` needs only an official key, not a web session, and defaults to orders in
 progress (`OPEN`). Use `--status CLOSED` for filled, canceled and other finished orders. It is
