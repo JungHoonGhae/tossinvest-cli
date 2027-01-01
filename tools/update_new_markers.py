@@ -28,6 +28,7 @@ FILES = [
 # Longest keys are matched first so e.g. "market ranking" never matches a
 # "community rankings" row. Date = CHANGELOG version date of first appearance.
 FEATURE_DATES = {
+    "strategy list": "2027-01-01",
     "quote news": "2026-12-31",
     "quote filings": "2026-12-31",
     "quote target-price": "2026-12-31",
@@ -121,7 +122,6 @@ UNRELEASED_FEATURES = {
     "account transfer-accounts",
     "portfolio performance",
     "portfolio folders",
-    "strategy list",
     "strategy delete",
     "watchlist group create",
 }
