@@ -75,7 +75,7 @@ func TestTransactionsLedgerWithoutOfficialKeyReturnsLoginHint(t *testing.T) {
 	}
 }
 
-func TestStrategyReadsWithoutOfficialKeyReturnLoginHint(t *testing.T) {
+func TestStrategyCommandsWithoutOfficialKeyReturnLoginHint(t *testing.T) {
 	t.Setenv("TOSSCTL_OPENAPI_KEY", "")
 	t.Setenv("TOSSCTL_OPENAPI_SECRET", "")
 
@@ -83,6 +83,7 @@ func TestStrategyReadsWithoutOfficialKeyReturnLoginHint(t *testing.T) {
 		{"strategy", "list"},
 		{"strategy", "show", "strat-1"},
 		{"strategy", "runs", "strat-1"},
+		{"strategy", "delete", "strat-1"},
 	} {
 		cmd := newRootCmd()
 		var stdout, stderr bytes.Buffer

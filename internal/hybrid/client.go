@@ -436,6 +436,18 @@ func (c *Client) StrategyRuns(ctx context.Context, id string, filter official.St
 	})
 }
 
+// RecentStrategyRuns serves the newest page of execution history. official-only.
+func (c *Client) RecentStrategyRuns(ctx context.Context, id string) (domain.StrategyRunList, error) {
+	return c.StrategyRuns(ctx, id, official.StrategyRunsFilter{})
+}
+
+// DeleteStrategy deletes an auto-order strategy. official-only.
+func (c *Client) DeleteStrategy(ctx context.Context, id string) error {
+	return officialOnlyDo(c, func(off *official.Client) error {
+		return off.DeleteStrategy(ctx, id)
+	})
+}
+
 // ModifyConditionalOrder modifies a conditional order. official-only. The
 // returned ref is the replacement order; intent.ID is invalid afterwards.
 func (c *Client) ModifyConditionalOrder(ctx context.Context, intent orderintent.ConditionalModifyIntent) (domain.ConditionalOrderRef, error) {

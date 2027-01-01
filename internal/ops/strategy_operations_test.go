@@ -6,10 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/hybrid"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 )
 
 func newStrategyOpsDeps(t *testing.T, handle func(w http.ResponseWriter, r *http.Request)) *Deps {
@@ -120,6 +124,92 @@ func TestStrategyOperationsReturnInvalidInputOnBadParams(t *testing.T) {
 		_, err := cat.Call(context.Background(), deps, tc.op, tc.args)
 		if !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%s(%v): want ErrInvalidInput, got %v", tc.op, tc.args, err)
+		}
+	}
+}
+
+// strategyServer serves one strategy and counts what reaches it.
+func strategyServer(t *testing.T, reads, deletes *int) *Deps {
+	status := "ACTIVE"
+	deps := newStrategyOpsDeps(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/strategies/strat-1":
+			*deletes++
+			status = "DELETED"
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/strategies/strat-1":
+			*reads++
+			_, _ = w.Write([]byte(`{"result":{"strategyId":"strat-1","name":"Dummy","status":"` + status + `","baseMarket":"KR","endDate":"2027-05-31","createdAt":"2026-11-25T09:00:00+09:00","tradingRules":{"rules":[]}}}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/strategies/strat-1/runs":
+			*reads++
+			_, _ = w.Write([]byte(`{"result":{"runs":[],"nextCursor":null,"hasNext":false}}`))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	return deps
+}
+
+func TestDeleteStrategyOperation(t *testing.T) {
+	for name, tc := range map[string]struct {
+		policy config.Trading
+		ok     bool
+	}{
+		"allowed":     {config.Trading{StrategyDelete: true, AllowLiveOrderActions: true}, true},
+		"setting off": {config.Trading{Cancel: true, Conditional: true, AllowLiveOrderActions: true}, false},
+		"master off":  {config.Trading{StrategyDelete: true}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var reads, deletes int
+			deps := strategyServer(t, &reads, &deletes)
+			deps.Trading = trading.NewService(tc.policy, nil).WithStrategyBroker(hybrid.New(nil, deps.Client, hybrid.Policy{Prefer: "auto"}, nil))
+			call := func(args map[string]any) (any, error) {
+				return NewCatalog().Call(context.Background(), deps, "delete_strategy", args)
+			}
+			res, err := call(map[string]any{"strategy_id": "strat-1"})
+			preview, ok := res.(trading.StrategyDeletePreview)
+			if err != nil || !ok || preview.ConfirmToken == "" || preview.MutationReady != tc.ok || deletes != 0 {
+				t.Fatalf("preview = %#v, %v, %d deletes", res, err, deletes)
+			}
+			if tc.ok {
+				for _, confirm := range []string{"", "wrong"} {
+					if _, err := call(map[string]any{"strategy_id": "strat-1", "execute": true, "confirm": confirm}); err == nil || deletes != 0 {
+						t.Fatalf("confirm %q: err = %v, %d deletes", confirm, err, deletes)
+					}
+				}
+			}
+			reads = 0
+			res, err = call(map[string]any{"strategy_id": "strat-1", "execute": true, "confirm": preview.ConfirmToken})
+			if !tc.ok {
+				if err == nil || deletes != 0 || reads != 0 {
+					t.Fatalf("closed gate: err = %v, %d deletes, %d reads", err, deletes, reads)
+				}
+				return
+			}
+			if result, ok := res.(trading.StrategyDeleteResult); err != nil || !ok || !result.Confirmed || deletes != 1 {
+				t.Fatalf("result = %#v, %v, %d deletes", res, err, deletes)
+			}
+		})
+	}
+}
+
+func TestDeleteStrategyOperationRefusesBadIDs(t *testing.T) {
+	var reads, deletes int
+	deps := strategyServer(t, &reads, &deletes)
+	deps.Trading = trading.NewService(config.Trading{}, nil)
+	for _, args := range []map[string]any{{}, {"strategy_id": " "}, {"strategy_id": "."}, {"strategy_id": ".."}} {
+		if _, err := NewCatalog().Call(context.Background(), deps, "delete_strategy", args); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%v: err = %v, want ErrInvalidInput", args, err)
+		}
+	}
+}
+
+// Creating strategies is not supported; only the delete may write.
+func TestCatalogHasNoStrategyCreate(t *testing.T) {
+	for _, op := range NewCatalog().List("", 0) {
+		if op.Write && strings.Contains(op.Path, "/strategies") && op.ID != "delete_strategy" {
+			t.Errorf("unexpected strategy write %s (%s %s)", op.ID, op.Method, op.Path)
 		}
 	}
 }

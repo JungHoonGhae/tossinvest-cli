@@ -133,6 +133,8 @@ var tableWriters = []any{
 	WriteStrategies,
 	WriteStrategy,
 	WriteStrategyRuns,
+	WriteStrategyDeletePreview,
+	WriteStrategyDeleteResult,
 	WriteSupplySeries,
 	WriteTradingPreview,
 	WriteMutationResult,

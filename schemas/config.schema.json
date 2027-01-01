@@ -41,6 +41,11 @@
           "type": "boolean",
           "default": false
         },
+        "strategy_delete": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow deleting official auto-order strategies. Also needs allow_live_order_actions."
+        },
         "allow_live_order_actions": {
           "type": "boolean",
           "default": false

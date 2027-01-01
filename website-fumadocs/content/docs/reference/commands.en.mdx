@@ -127,6 +127,7 @@ Trading is disabled by default. See the [Safety Model](/en/docs/guide/safety).
 | `tossctl strategy list [--status OPEN\|CLOSED] [--limit] [--cursor]` | List official auto-order strategies, one page per call, official key required |
 | `tossctl strategy show <strategy-id>` | Show one official auto-order strategy and its trading rules, official key required |
 | `tossctl strategy runs <strategy-id> [--triggered-only] [--limit] [--cursor]` | List execution runs and generated orders for an official strategy, official key required |
+| `tossctl strategy delete <strategy-id> [--execute --confirm <token>]` | Delete an official auto-order strategy. Previews by default; needs the `trading.strategy_delete` setting and an official key. Does not cancel orders already placed |
 
 `orders official` needs only an official key, not a web session, and defaults to orders in
 progress (`OPEN`). Use `--status CLOSED` for filled, canceled and other finished orders. It is

@@ -38,8 +38,12 @@ func TestDescribeOperationFailure(t *testing.T) {
 			wantCode := tc.code
 			if order {
 				wantCode = tc.orderCode
-				if !notSubmitted[executed.Code] && !strings.Contains(executed.Next, "pending_orders") {
-					t.Errorf("%s %s: must point at the orders first: %q", op.ID, tc.code, executed.Next)
+				check := "pending_orders"
+				if op.ID == deleteStrategyOperation {
+					check = "First check strategy and strategy_runs"
+				}
+				if !notSubmitted[executed.Code] && !strings.Contains(executed.Next, check) {
+					t.Errorf("%s %s: must point at %q first: %q", op.ID, tc.code, check, executed.Next)
 				}
 			}
 			if executed.Code != wantCode {

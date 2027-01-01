@@ -20,6 +20,7 @@ func newStrategyCmd(opts *rootOptions) *cobra.Command {
 		newStrategyListCmd(opts),
 		newStrategyShowCmd(opts),
 		newStrategyRunsCmd(opts),
+		newStrategyDeleteCmd(opts),
 	)
 	return cmd
 }

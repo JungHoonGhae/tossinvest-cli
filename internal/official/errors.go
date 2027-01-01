@@ -3,6 +3,7 @@ package official
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -25,6 +26,9 @@ var (
 	// ErrAccountChanged: the key's only account is not the one this process
 	// started with. Raised for order writes only, before anything is sent.
 	ErrAccountChanged = errors.New("official: account changed while tossctl was running")
+	// ErrOrderBlocked: the user blocked Open API orders in the Toss settings
+	// (403 order-blocked). The request was refused; the key itself is fine.
+	ErrOrderBlocked = errors.New("official: Open API orders are blocked in the Toss settings")
 )
 
 // APIError represents a non-retryable 4xx error from the official API.
@@ -53,11 +57,14 @@ func (e *rateLimitError) Unwrap() error { return ErrRateLimited }
 var reIPWord = regexp.MustCompile(`\bip\b`)
 
 // classifyStatus maps an HTTP status code (and optional response body) to a
-// typed error. 401/403 become ErrIPNotAllowed when the body mentions "ip" as a
+// typed error. 403 with code order-blocked → ErrOrderBlocked, decided before the
+// text is searched for "ip". Other 401/403 become ErrIPNotAllowed when the body mentions "ip" as a
 // whole word (case-insensitive), otherwise ErrAuth. 429 → ErrRateLimited. ≥500 →
 // ErrServer. All other 4xx → *APIError (passthrough, no fallback).
 func classifyStatus(code int, body []byte) error {
 	switch {
+	case code == 403 && errorCode(body) == "order-blocked":
+		return ErrOrderBlocked
 	case code == 401 || code == 403:
 		if reIPWord.Match(bytes.ToLower(body)) {
 			return ErrIPNotAllowed
@@ -70,6 +77,17 @@ func classifyStatus(code int, body []byte) error {
 	default:
 		return &APIError{Code: code, Body: string(body)}
 	}
+}
+
+// errorCode returns error.code from an ErrorResponse body, or "".
+func errorCode(body []byte) string {
+	var envelope struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &envelope)
+	return envelope.Error.Code
 }
 
 // ShouldFallback reports whether err indicates the official API is unavailable

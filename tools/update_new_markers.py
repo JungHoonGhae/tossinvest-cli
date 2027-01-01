@@ -122,6 +122,7 @@ UNRELEASED_FEATURES = {
     "portfolio performance",
     "portfolio folders",
     "strategy list",
+    "strategy delete",
     "watchlist group create",
 }
 

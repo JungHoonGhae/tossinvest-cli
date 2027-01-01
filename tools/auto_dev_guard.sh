@@ -9,7 +9,7 @@
 #        auto_dev_guard.sh --files < paths   (one changed path per line, renames as both paths)
 set -euo pipefail
 
-protected='^(internal/trading/|internal/orderintent/|internal/client/(trading|order_reconciler|order_funding)[^/]*\.go$|internal/official/(orders_write|conditional_writes)[^/]*\.go$|internal/hybrid/broker[^/]*\.go$|internal/ops/write_operations[^/]*\.go$|cmd/tossctl/order[^/]*\.go$|\.github/|install\.sh$|install\.ps1$|internal/selfupdate/|auth-helper/|go\.mod$|go\.sum$|Makefile$|renovate\.json$|website-fumadocs/package\.json$|website-fumadocs/pnpm-lock\.yaml$|tools/(approve_automation_ci|open_automation_pr|api_change_analysis)\.sh$|tools/auto_dev_|docs/automation/auto-dev\.md$)'
+protected='^(internal/trading/|internal/orderintent/|internal/client/(trading|order_reconciler|order_funding)[^/]*\.go$|internal/official/(orders_write|conditional_writes|strategy_writes)[^/]*\.go$|internal/hybrid/broker[^/]*\.go$|internal/ops/write_operations[^/]*\.go$|cmd/tossctl/(order|strategy_delete)[^/]*\.go$|\.github/|install\.sh$|install\.ps1$|internal/selfupdate/|auth-helper/|go\.mod$|go\.sum$|Makefile$|renovate\.json$|website-fumadocs/package\.json$|website-fumadocs/pnpm-lock\.yaml$|tools/(approve_automation_ci|open_automation_pr|api_change_analysis)\.sh$|tools/auto_dev_|docs/automation/auto-dev\.md$)'
 
 if [ "${1:-}" = "--files" ]; then
   changed="$(cat)"

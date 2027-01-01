@@ -174,6 +174,7 @@ func newOpsCallCmd(opts *rootOptions) *cobra.Command {
 			// the human-oriented `order` command retains its legacy hybrid broker.
 			officialTrading := trading.NewService(app.config.Trading, ops.OfficialBroker{Client: officialClient}).
 				WithConditionalBroker(app.client).
+				WithStrategyBroker(app.client).
 				WithLineage(app.lineageService)
 			deps := &ops.Deps{
 				History:        history.New(historyFile, app.client.Client),

@@ -88,3 +88,19 @@ func TestShouldFallbackOnClientTimeoutButNotCancel(t *testing.T) {
 		t.Fatal("caller cancellation must not fall back")
 	}
 }
+
+// The body is the spec's example for createStrategy's 403 (docs/migration/openapi.latest.json).
+const orderBlockedBody = `{"error":{"requestId":"01HXYZABCDEFG123456789","code":"order-blocked","message":"OpenAPI 주문이 차단된 상태입니다. 토스증권 앱 또는 WTS 의 Open API 설정에서 주문 차단을 해제한 뒤 다시 시도해 주세요."}}`
+
+// Orders blocked in the Toss settings are not a credential problem.
+func TestClassifyOrderBlocked(t *testing.T) {
+	for _, body := range []string{orderBlockedBody, `{"error":{"code":"order-blocked","message":"blocked for this ip"}}`} {
+		err := classifyStatus(403, []byte(body))
+		if errors.Is(err, ErrAuth) || errors.Is(err, ErrIPNotAllowed) {
+			t.Errorf("%s: classified as %v", body, err)
+		}
+		if ShouldFallback(err) {
+			t.Errorf("%s: must not fall back to another backend", body)
+		}
+	}
+}

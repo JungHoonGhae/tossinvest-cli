@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/domain"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 )
 
 const defaultBaseURL = "https://openapi.tossinvest.com"
@@ -213,11 +214,11 @@ func (c *Client) orderAccountSeq(ctx context.Context) (int, error) {
 	}
 	seq, err := c.lookUpSoleAccount(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("the request was not sent: could not confirm the account: %w", err)
+		return 0, trading.NotSent(fmt.Errorf("the request was not sent: could not confirm the account: %w", err))
 	}
 	c.noteFirstSeqLocked(seq)
 	if seq != c.firstSeq {
-		return 0, fmt.Errorf("the request was not sent: %w (was %d, now %d); restart the running tossctl process, check the account and preview the order again", ErrAccountChanged, c.firstSeq, seq)
+		return 0, trading.NotSent(fmt.Errorf("the request was not sent: %w (was %d, now %d); restart the running tossctl process, check the account and preview the order again", ErrAccountChanged, c.firstSeq, seq))
 	}
 	c.accountSeq = seq
 	return seq, nil
@@ -280,25 +281,26 @@ func accountHeader(seq int) map[string]string {
 func (c *Client) send(ctx context.Context, makeReq func(tok string) (*http.Request, error), out any) error {
 	tok, err := c.tm.token(ctx)
 	if err != nil {
-		return err
+		return trading.NotSent(err)
 	}
 	req, err := makeReq(tok)
 	if err != nil {
-		return err
+		return trading.NotSent(err)
 	}
 	code, body, err := c.doRequest(req)
 	if err != nil {
 		return err
 	}
 	if code == http.StatusUnauthorized {
-		// Force-refresh the token and retry once.
+		// Force-refresh the token and retry once. Until the second request goes
+		// out nothing has taken effect: the first was refused for its token.
 		tok, err = c.tm.refresh(ctx, tok)
 		if err != nil {
-			return err
+			return trading.NotSent(err)
 		}
 		req, err = makeReq(tok)
 		if err != nil {
-			return err
+			return trading.NotSent(err)
 		}
 		code, body, err = c.doRequest(req)
 		if err != nil {

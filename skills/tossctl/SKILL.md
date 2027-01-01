@@ -88,7 +88,7 @@ deliberately hard to do by accident:
 - **Every write returns a preview first.** To actually execute, you pass
   `execute: true` and then a **confirm token** returned by the preview. One call
   never both previews and commits.
-- **Order writes** (place/cancel/modify, conditional orders) additionally require
+- **Order writes** (place/cancel/modify, conditional orders, `delete_strategy`) additionally require
   the user to have **opted into trading** in `config.json`. If trading is not
   enabled, a preview still works but execution is refused — tell the user to
   enable it rather than trying to force it.
@@ -121,6 +121,7 @@ its second text block). The first text block stays the plain message.
   Check `tossctl orders list` and `tossctl orders completed` (`tossctl orders
   official` when only an Open API key is connected), or `pending_orders` and
   `completed_orders` over MCP, then tell the user.
+  For a strategy delete, check `tossctl strategy show <strategy-id>` (`strategy` over MCP) instead.
   Treat an order that exits 0 with `status=unknown` the same way.
 - `http_4xx`, `http_other`, `decode`, `canceled`, `other` — do not repeat the
   same command unchanged.

@@ -32,6 +32,7 @@ type Trading struct {
 	Cancel                bool                `json:"cancel"`
 	Amend                 bool                `json:"amend"`
 	Conditional           bool                `json:"conditional"`
+	StrategyDelete        bool                `json:"strategy_delete"`
 	AllowLiveOrderActions bool                `json:"allow_live_order_actions"`
 	DangerousAutomation   DangerousAutomation `json:"dangerous_automation"`
 }
@@ -56,6 +57,9 @@ func (t Trading) EnabledActions() []string {
 	if t.Conditional {
 		enabled = append(enabled, "conditional")
 	}
+	if t.StrategyDelete {
+		enabled = append(enabled, "strategy_delete")
+	}
 	return enabled
 }
 
@@ -75,7 +79,7 @@ func (d DangerousAutomation) EnabledActions() []string {
 // (cmd/tossctl/conditional_gate.go), so a config with only Conditional on still
 // has a live mutation path open.
 func (t Trading) AnyMutationEnabled() bool {
-	return t.Place || t.Cancel || t.Amend || t.Conditional
+	return t.Place || t.Cancel || t.Amend || t.Conditional || t.StrategyDelete
 }
 
 type UpdateCheck struct {
@@ -147,6 +151,7 @@ type rawTrading struct {
 	Cancel                bool                    `json:"cancel"`
 	Amend                 bool                    `json:"amend"`
 	Conditional           bool                    `json:"conditional"`
+	StrategyDelete        bool                    `json:"strategy_delete"`
 	AllowLiveOrderActions *bool                   `json:"allow_live_order_actions"`
 	AllowDangerousExecute *bool                   `json:"allow_dangerous_execute"`
 	DangerousAutomation   *rawDangerousAutomation `json:"dangerous_automation"`
@@ -327,6 +332,7 @@ func (s *Service) load() (File, bool, legacyMetadata, error) {
 	cfg.Trading.Cancel = raw.Trading.Cancel
 	cfg.Trading.Amend = raw.Trading.Amend
 	cfg.Trading.Conditional = raw.Trading.Conditional
+	cfg.Trading.StrategyDelete = raw.Trading.StrategyDelete
 
 	// trading.grant was removed in v0.4.3 — it gated nothing that the other
 	// per-action toggles + allow_live_order_actions didn't already gate. We

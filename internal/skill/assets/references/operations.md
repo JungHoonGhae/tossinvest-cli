@@ -2,7 +2,7 @@
 
 # tossctl operations
 
-140 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
+141 operations, grouped by category. Each is callable by `id` via `call_operation` (MCP) or `tossctl ops call <id>`. Always confirm the current parameter schema with `describe_operation` before calling — this list is a map, not the contract.
 
 Columns: **backend** = credential channel (`wts` web session · `official` Open API · `auto` either · `none` local); **write** = mutates state (preview-then-confirm, gated); **required** = params you must pass.
 
@@ -132,6 +132,7 @@ Columns: **backend** = credential channel (`wts` web session · `official` Open 
 | `completed_orders` | wts |  |  | Completed orders, including canceled orders, with average execution price and executed quantity. Defaults to the current month; all_dates reads unified history without a date filter. |
 | `conditional_order` | official |  | conditional_order_id | Fetch one conditional order by id. |
 | `conditional_orders` | official |  |  | List conditional orders. Returns one page; pass next_cursor back as cursor when has_next is true. |
+| `delete_strategy` | official | yes | strategy_id | Delete an auto-order strategy so it stops ordering. Gated; preview unless execute=true. |
 | `modify_conditional_order` | official | yes | conditional_order_id, quantity, expire_date, first_side, first_trigger | Modify a WATCHING/PAUSED conditional order. Gated; preview unless execute=true. Returns a new id; the old one stops working. |
 | `modify_order` | official | yes | order_id | Modify a pending order's quantity/price. Gated; preview unless execute=true. |
 | `order` | official |  | order_id | One Open API-supported order by id. Unsupported types, including pre/post-market closing-price orders, are absent as in the list. |

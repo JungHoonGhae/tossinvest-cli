@@ -211,7 +211,7 @@ func newMCPCmd(opts *rootOptions) *cobra.Command {
 					}
 					if tradingSvc != nil {
 						svc := *tradingSvc // a running call keeps its own broker
-						services.Trading = svc.WithConditionalBroker(routed)
+						services.Trading = svc.WithConditionalBroker(routed).WithStrategyBroker(routed)
 					}
 					if sess != nil {
 						services.OpenAPIIP = openapiip.NewService(routed, openapiip.NewHTTPResolver(nil, ""))

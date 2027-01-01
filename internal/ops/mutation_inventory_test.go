@@ -35,6 +35,7 @@ func TestOfficialFinancialMutationsDeclareUnknownTransportOutcome(t *testing.T) 
 	for _, id := range []string{
 		"place_order", "cancel_order", "modify_order",
 		"place_conditional_order", "cancel_conditional_order", "modify_conditional_order",
+		"delete_strategy",
 	} {
 		op, ok := catalog.Get(id)
 		if !ok || op.Mutation == nil {

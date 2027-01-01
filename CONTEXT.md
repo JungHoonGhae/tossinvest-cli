@@ -290,5 +290,10 @@ hybrid 라우터는 세션이 없어도 구성되므로(임베드된 WTS 클라�
   한 페이지씩 `next_cursor`/`has_next` 로 반환한다. 상세의 `trading_rules` 는 임의 깊이의
   `IF`/`ORDER` 노드 트리를 그대로 보존하고, 실행 이력의 상태·실패 사유 코드는 서버가 새 값을
   추가해도 깨지지 않게 원문 문자열 그대로 통과시킨다.
-- **쓰기 제외** — 전략 생성(`POST /api/v1/strategies`)과 삭제(`DELETE /api/v1/strategies/{strategyId}`)는
-  거래일마다 반복 주문을 만드는 금융 변경이므로 별도 설정 게이트·확인 토큰 검토 전에는 노출하지 않는다.
+- **삭제 (`strategy delete`, MCP `delete_strategy`)** — `trading.strategy_delete` 와
+  `trading.allow_live_order_actions` 가 모두 켜져야 하고, 확인 토큰은 전략의 이름·상태·기준 시장·
+  종료일·규칙에 묶인다. 최근 주문은 토큰에 묶지 않는다(새 주문이 생겨도 전략을 멈출 수 있어야 한다).
+  한 번만 보내고 다시 읽어 확인한다. 이미 접수된 주문(ORDERED)은 취소되지 않으며, 예약 중
+  (SCHEDULED) 주문의 처리는 토스 문서에 없으므로 취소된다고 쓰지 않는다.
+- **생성 제외** — 전략 생성(`POST /api/v1/strategies`)은 거래일마다 반복 주문을 만드는 금융 변경이라
+  노출하지 않는다.

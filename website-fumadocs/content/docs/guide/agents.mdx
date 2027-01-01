@@ -91,7 +91,7 @@ TOSSCTL_ERROR_FORMAT=json tossctl portfolio positions --output json
 | `http_4xx` · `http_other` · `decode` | 요청 거절, 예상 밖 응답, 응답 해석 실패 | 아니요 |
 | `trading_gate` | 설정이나 `--execute`·`--confirm` 확인에서 막힘. 전송되지 않음 | 아니요 |
 | `broker_action_required` · `broker_rejected` | 토스에서 추가 확인 필요, 주문 거절 | 아니요 |
-| `order_unconfirmed` | 접수됐을 수도 있음. **재전송 금지**, `orders list`·`orders completed` 먼저 확인 | 아니요 |
+| `order_unconfirmed` | 접수됐을 수도 있음. **재전송 금지**, `orders list`·`orders completed`(전략 삭제는 `strategy show`) 먼저 확인 | 아니요 |
 | `canceled` · `other` | 중단됨, 분류하지 못한 오류 | 아니요 |
 
 토큰·쿠키·계좌번호·이메일처럼 보이는 값은 `message`에서 `***`로 가립니다.

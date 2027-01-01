@@ -65,6 +65,7 @@ type Service struct {
 	policy      config.Trading
 	broker      Broker
 	conditional ConditionalBroker
+	strategy    StrategyBroker
 	lineage     LineageRecorder // optional; nil disables recording
 	resolver    LineageResolver // optional; nil disables stale-id resolution
 }
@@ -379,6 +380,15 @@ func (s *Service) ModifyConditional(ctx context.Context, intent orderintent.Cond
 }
 
 func (s *Service) guard(ctx context.Context, action Action, preview Preview, opts ExecuteOptions) error {
+	if err := s.guardPolicy(action, opts); err != nil {
+		return err
+	}
+	return matchConfirm(preview, opts)
+}
+
+// guardPolicy is the part of guard that needs no preview, so a workflow whose
+// preview reads the server can refuse before sending anything.
+func (s *Service) guardPolicy(action Action, opts ExecuteOptions) error {
 	if err := s.requireActionEnabled(action); err != nil {
 		return err
 	}
@@ -388,6 +398,10 @@ func (s *Service) guard(ctx context.Context, action Action, preview Preview, opt
 	if !s.policy.AllowLiveOrderActions {
 		return ErrLiveActionsDisabled
 	}
+	return nil
+}
+
+func matchConfirm(preview Preview, opts ExecuteOptions) error {
 	if !confirmation.Matches(opts.Confirm, preview.ConfirmToken) {
 		return ErrConfirmMismatch
 	}
@@ -405,6 +419,8 @@ func (s *Service) requireActionEnabled(action Action) error {
 		enabled = s.policy.Amend
 	case ActionConditional:
 		enabled = s.policy.Conditional
+	case ActionStrategyDelete:
+		enabled = s.policy.StrategyDelete
 	}
 	if enabled {
 		return nil
