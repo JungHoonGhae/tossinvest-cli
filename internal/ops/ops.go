@@ -163,6 +163,15 @@ func financialMutation(verification string) *MutationPolicy {
 	}
 }
 
+// financialStateMutation is a financial write whose token also binds the current
+// server state, so a preview goes stale when its target changes.
+func financialStateMutation(verification string) *MutationPolicy {
+	policy := financialMutation(verification)
+	policy.AuthorizationMode = MutationAuthorizationState
+	policy.RequiresFreshConfirmation = true
+	return policy
+}
+
 func destructiveMutation(verification string) *MutationPolicy {
 	return &MutationPolicy{
 		RiskLevel: MutationRiskDestructive, Reversibility: MutationIrreversible,

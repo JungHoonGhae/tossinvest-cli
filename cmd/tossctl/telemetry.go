@@ -307,7 +307,7 @@ func failedBackend(err error) (telemetry.Backend, bool) {
 		return telemetry.BackendWTS, true
 	}
 	var apiErr *official.APIError
-	if errors.As(cause, &apiErr) || official.ShouldFallback(cause) {
+	if errors.As(cause, &apiErr) || official.ShouldFallback(cause) || errors.Is(cause, official.ErrOrderBlocked) {
 		return telemetry.BackendOpenAPI, true
 	}
 	return "", false
@@ -358,7 +358,7 @@ func classifyFailure(err error) (telemetry.Error, int) {
 	case is(trading.ErrPlaceNotReconciled, trading.ErrCancelStillPending):
 		return telemetry.ErrOrderUnconfirmed, 0
 	case errors.As(err, &disabled), is(trading.ErrExecuteRequired, trading.ErrLiveActionsDisabled,
-		trading.ErrConfirmMismatch, trading.ErrLiveMutationPending, trading.ErrPlaceUnsupported):
+		trading.ErrConfirmMismatch, trading.ErrLiveMutationPending, trading.ErrPlaceUnsupported, trading.ErrStrategyEnded):
 		return telemetry.ErrTradingGate, 0
 	case is(context.Canceled):
 		return telemetry.ErrCanceled, 0
@@ -368,6 +368,8 @@ func classifyFailure(err error) (telemetry.Error, int) {
 		return classifyStatus(status.StatusCode)
 	case errors.As(err, &apiErr):
 		return classifyStatus(apiErr.Code)
+	case is(official.ErrOrderBlocked):
+		return telemetry.ErrBrokerRejected, 403
 	case is(official.ErrIPNotAllowed):
 		return telemetry.ErrIPNotAllowed, 0
 	case is(official.ErrAuth):

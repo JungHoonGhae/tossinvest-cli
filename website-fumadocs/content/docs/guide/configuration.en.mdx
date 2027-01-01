@@ -22,6 +22,7 @@ tossctl config status
     "cancel": false,
     "amend": false,
     "conditional": false,
+    "strategy_delete": false,
     "allow_live_order_actions": false,
     "dangerous_automation": {
       "accept_fx_consent": false
@@ -45,9 +46,10 @@ tossctl config status
 | Key | Description |
 |----|------|
 | `trading.place`·`cancel`·`amend`·`conditional` | Enable each order path |
+| `trading.strategy_delete` | Allow deleting official auto-order strategies. Cannot be undone, and does not cancel orders already placed |
 | `trading.sell` | Allow sells when `place` is also enabled |
 | `trading.fractional` | Allow US fractional orders when `place` is also enabled |
-| `trading.allow_live_order_actions` | Master kill switch for every live-account order |
+| `trading.allow_live_order_actions` | Master kill switch for every live-account order and strategy delete |
 | `trading.dangerous_automation.accept_fx_consent` | Accept only post-prepare FX consent for supported WTS US-stock KRW buys; never skips order execute/confirm |
 | `openapi.enabled`·`prefer`·`fallback` | Official routing, starting preference, and eligible read fallback to WTS; never cross-backend order retry |
 | `openapi.account_seq` | Official API account sequence. 0 auto-selects only when there is a single account; with several, orders are refused and reads fall back to WTS. Find the sequence with `tossctl openapi status` |

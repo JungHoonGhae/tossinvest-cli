@@ -13,6 +13,7 @@ import (
 	tossclient "github.com/JungHoonGhae/tossinvest-cli/internal/client"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/config"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/hybrid"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/session"
@@ -61,6 +62,9 @@ func userFacingCommandError(err error) (friendly error) {
 	}
 	if errors.Is(err, auth.ErrExtensionNotConfigured) {
 		return fmt.Errorf("internal error: ExtensionRunner is not configured")
+	}
+	if errors.Is(err, official.ErrOrderBlocked) {
+		return fmt.Errorf("Toss refused the request because Open API orders are blocked; nothing was placed or changed. To lift the block, change it yourself in the Open API settings of the Toss Securities app or web")
 	}
 	if errors.Is(err, trading.ErrExecuteRequired) {
 		return fmt.Errorf("live trading is blocked by default; rerun with `--execute` after reviewing `tossctl order preview`")

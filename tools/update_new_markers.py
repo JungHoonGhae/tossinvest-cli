@@ -122,6 +122,7 @@ UNRELEASED_FEATURES = {
     "account transfer-accounts",
     "portfolio performance",
     "portfolio folders",
+    "strategy delete",
     "watchlist group create",
 }
 

@@ -221,6 +221,8 @@ func assertOfficialOnlyUnavailable(t *testing.T, c *Client) {
 			_, err := c.StrategyRuns(ctx, "strat-1", official.StrategyRunsFilter{})
 			return err
 		}},
+		{"RecentStrategyRuns", func() error { _, err := c.RecentStrategyRuns(ctx, "strat-1"); return err }},
+		{"DeleteStrategy", func() error { return c.DeleteStrategy(ctx, "strat-1") }},
 		{"ListStocks", func() error { _, err := c.ListStocks(ctx, "KOSPI", "", "", false); return err }},
 	}
 	for _, tc := range calls {
@@ -233,6 +235,7 @@ func assertOfficialOnlyUnavailable(t *testing.T, c *Client) {
 }
 
 func TestNewOfficialOnlyReadsDelegateToOfficial(t *testing.T) {
+	deletes := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/oauth2/token":
@@ -257,6 +260,11 @@ func TestNewOfficialOnlyReadsDelegateToOfficial(t *testing.T) {
 		case "/api/v1/strategies":
 			_, _ = io.WriteString(w, `{"result":{"strategies":[{"strategyId":"strat-1","name":"Dummy","status":"ACTIVE","baseMarket":"KR","endDate":"2027-05-31","createdAt":"2026-11-25T09:00:00+09:00"}],"nextCursor":null,"hasNext":false}}`)
 		case "/api/v1/strategies/strat-1":
+			if r.Method == http.MethodDelete {
+				deletes++
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			_, _ = io.WriteString(w, `{"result":{"strategyId":"strat-1","name":"Dummy","status":"ACTIVE","baseMarket":"KR","endDate":"2027-05-31","createdAt":"2026-11-25T09:00:00+09:00","tradingRules":{"rules":[]}}}`)
 		case "/api/v1/strategies/strat-1/runs":
 			_, _ = io.WriteString(w, `{"result":{"runs":[{"runDate":"2026-11-26","status":"NOT_TRIGGERED","reason":null,"orders":[]}],"nextCursor":null,"hasNext":false}}`)
@@ -302,6 +310,12 @@ func TestNewOfficialOnlyReadsDelegateToOfficial(t *testing.T) {
 	runs, err := c.StrategyRuns(context.Background(), "strat-1", official.StrategyRunsFilter{})
 	if err != nil || len(runs.Runs) != 1 || runs.Runs[0].Status != "NOT_TRIGGERED" {
 		t.Fatalf("StrategyRuns delegation = %+v, %v", runs, err)
+	}
+	if recent, err := c.RecentStrategyRuns(context.Background(), "strat-1"); err != nil || len(recent.Runs) != 1 {
+		t.Fatalf("RecentStrategyRuns delegation = %+v, %v", recent, err)
+	}
+	if err := c.DeleteStrategy(context.Background(), "strat-1"); err != nil || deletes != 1 {
+		t.Fatalf("DeleteStrategy delegation: %v, %d deletes", err, deletes)
 	}
 }
 

@@ -9,6 +9,12 @@ Version history below (source: the Korean-language [CHANGELOG.md](https://github
 
 ## [Unreleased]
 
+### 새 기능
+- **공식 자동 주문 전략 삭제** — `strategy delete <id>` 와 MCP `delete_strategy` 로 전략을 삭제합니다. 기본은 미리보기이고, 설정 `trading.strategy_delete`(기본 꺼짐)와 `trading.allow_live_order_actions` 를 모두 켠 뒤 확인 토큰을 넣어야 삭제합니다. **되돌릴 수 없고, 이미 접수된 주문은 취소하지 않습니다.** 예약 중(SCHEDULED)인 주문이 어떻게 되는지는 토스 문서에 없으므로 삭제한 뒤 `strategy runs <id>` 로 확인하세요. 전략 생성은 지원하지 않습니다. 안정 오퍼레이션은 141개입니다.
+
+### 버그 수정
+- 토스증권에서 Open API 주문을 막아 둔 상태(`403 order-blocked`)를 키 인증 실패로 안내하던 문제를 고쳤습니다. 이제 주문 차단을 해제하라고 안내하고, 오류 코드는 `broker_rejected` 입니다.
+
 ## [0.63.0] - 2027-01-01
 
 ### 업데이트 후 확인할 것

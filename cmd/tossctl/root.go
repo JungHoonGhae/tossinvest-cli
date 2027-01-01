@@ -693,6 +693,7 @@ func newAppContext(opts *rootOptions) (*appContext, error) {
 		// mutates through it (cobra, MCP, `ops call`) leaves the same trail.
 		tradingService: trading.NewService(cfg.Trading, h.Broker()).
 			WithConditionalBroker(h).
+			WithStrategyBroker(h).
 			WithLineage(lineage),
 	}, nil
 }

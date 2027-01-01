@@ -36,6 +36,7 @@ func orderWrites() map[string]func(*Client) error {
 			return err
 		},
 		"conditional cancel": func(c *Client) error { return c.CancelConditionalOrder(ctx, "c1") },
+		"strategy delete":    func(c *Client) error { return c.DeleteStrategy(ctx, "s1") },
 	}
 }
 

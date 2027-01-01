@@ -37,7 +37,7 @@ For hosts supporting `mcpServers` JSON (such as Claude Desktop), see [JSON confi
 
 ## Why a catalog — load schemas when needed
 
-tossctl's default API surface is **140 operations**. Instead of listing every schema up front, agents discover the operation and schema they need. Tool-loading behavior varies by host, so no fixed token savings are guaranteed.
+tossctl's default API surface is **141 operations**. Instead of listing every schema up front, agents discover the operation and schema they need. Tool-loading behavior varies by host, so no fixed token savings are guaranteed.
 
 Following [KIS_MCP_Server](https://github.com/pineconedata/kis-mcp-server)'s catalog mode, tossctl
 exposes **just 3 fixed tools** up front and keeps every operation behind them, fetching a schema
@@ -94,6 +94,9 @@ and a write flag; inspect every write's full `mutation` policy through `describe
   `trading_settings`, `securities_transfer_accounts`, and `accumulation_funding_status` respectively. The last operation also accepts the legacy `banking_status` alias. The
   first two accept an optional `account` key for non-primary Securities accounts.
 - **Live writes** — create/cancel/amend always use the **official API path only** (never WTS). The live-order catalog is wired to an official broker, unlike the WTS route available to regular CLI orders.
+- **Strategy delete** — `delete_strategy` deletes an official auto-order strategy. It needs both
+  `trading.strategy_delete` and `allow_live_order_actions`, and the same preview and `confirm` as orders.
+  It cannot be undone and does not cancel orders already placed. Restart the MCP server after changing the setting.
 - **WTS settings writes** — Open API allowed IPs, target-price alerts, hidden holdings, and watchlist
   folders/items are changeable. Each previews by default, requires `execute:true` plus a valid
   `confirm` token, and re-reads server state. Watchlist tokens are bound to the current WTS session

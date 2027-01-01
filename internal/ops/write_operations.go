@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/JungHoonGhae/tossinvest-cli/internal/official"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/orderintent"
@@ -192,6 +193,19 @@ func writeOperations() []Operation {
 			}, executeParams...),
 			handler: conditionalModifyHandler,
 		},
+		{
+			ID: "delete_strategy", Method: "DELETE", Path: "/api/v1/strategies/{strategyId}",
+			Category: "order", Summary: "Delete an auto-order strategy so it stops ordering. Gated; preview unless execute=true.",
+			Notes:    "Cannot be undone. Does not cancel orders the strategy already placed. Toss does not document what happens to its SCHEDULED orders, so read strategy_runs again afterwards. confirmed=false means the strategy was not read back as DELETED.",
+			Write:    true,
+			Mutation: financialStateMutation("official response only, then the strategy and its recent runs are read back; a transport error leaves the outcome unknown unless the strategy reads back as DELETED—inspect strategy before retrying"),
+			Params: []Param{
+				{Name: "strategy_id", Type: "string", Required: true},
+				{Name: "execute", Type: "boolean", Desc: "false/omitted = preview; true = delete the strategy"},
+				{Name: "confirm", Type: "string", Desc: "confirm_token from the preview (required when execute=true)"},
+			},
+			handler: deleteStrategyHandler,
+		},
 	}
 }
 
@@ -275,6 +289,25 @@ func conditionalModifyHandler(ctx context.Context, d *Deps, args map[string]any)
 		return d.Trading.PreviewConditionalModify(intent), nil
 	}
 	return d.Trading.ModifyConditional(ctx, intent, trading.ExecuteOptions{Execute: true, Confirm: confirm})
+}
+
+func deleteStrategyHandler(ctx context.Context, d *Deps, args map[string]any) (any, error) {
+	id, err := argString(args, "strategy_id")
+	if err != nil {
+		return nil, err
+	}
+	id = strings.TrimSpace(id)
+	if id == "" || id == "." || id == ".." {
+		return nil, &callError{"invalid strategy_id", ErrInvalidInput}
+	}
+	execute, confirm, err := executeArgs(args)
+	if err != nil {
+		return nil, err
+	}
+	if !execute {
+		return d.Trading.PreviewStrategyDelete(ctx, id)
+	}
+	return d.Trading.DeleteStrategy(ctx, id, trading.ExecuteOptions{Execute: true, Confirm: confirm})
 }
 
 func conditionalShapeArgs(args map[string]any) (orderintent.ConditionalShape, error) {

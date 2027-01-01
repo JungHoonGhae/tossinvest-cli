@@ -15,7 +15,19 @@ var (
 	ErrPlaceNotReconciled      = errors.New("placed order was not found in pending reconciliation")
 	ErrCancelStillPending      = errors.New("pending order still present after cancel reconciliation")
 	ErrInteractiveAuthRequired = errors.New("broker requires interactive trade authentication")
+	ErrStrategyEnded           = errors.New("the strategy has already ended; only ACTIVE or PAUSED strategies can be deleted. Nothing was sent")
+	// ErrNotSent marks a failure from before a write could take effect, to tell
+	// it from a lost answer. See NotSent.
+	ErrNotSent = errors.New("request not sent")
 )
+
+// NotSent returns err, unchanged in text and kind, that also matches ErrNotSent.
+func NotSent(err error) error { return notSentError{err} }
+
+type notSentError struct{ error }
+
+func (e notSentError) Unwrap() error        { return e.error }
+func (e notSentError) Is(target error) bool { return target == ErrNotSent }
 
 type Branch string
 
@@ -81,10 +93,11 @@ func (e *PrepareRejectedError) Error() string {
 type Action string
 
 const (
-	ActionPlace       Action = "place"
-	ActionCancel      Action = "cancel"
-	ActionAmend       Action = "amend"
-	ActionConditional Action = "conditional"
+	ActionPlace          Action = "place"
+	ActionCancel         Action = "cancel"
+	ActionAmend          Action = "amend"
+	ActionConditional    Action = "conditional"
+	ActionStrategyDelete Action = "strategy_delete"
 )
 
 type DisabledActionError struct {
@@ -104,6 +117,9 @@ type OutcomeUnknownError struct {
 }
 
 func (e *OutcomeUnknownError) Error() string {
+	if e.Action == ActionStrategyDelete {
+		return fmt.Sprintf("the strategy delete request was sent but its outcome is unknown; the strategy may already be deleted. It was not resent. Check `tossctl strategy show <strategy-id>` before trying again: %v", e.Err)
+	}
 	return fmt.Sprintf("the %s request was sent but its outcome is unknown; the broker may have accepted it. It was not resent. Check `tossctl orders list` and `tossctl orders completed` before trying again: %v", e.Action, e.Err)
 }
 

@@ -127,6 +127,7 @@ description: 주요 CLI 명령과 전체 기능 탐색 방법
 | `tossctl strategy list [--status OPEN\|CLOSED] [--limit] [--cursor]` | 공식 자동 주문 전략 목록 조회(한 페이지씩, 공식 키 필요) |
 | `tossctl strategy show <strategy-id>` | 공식 자동 주문 전략 상세와 거래 규칙 조회(공식 키 필요) |
 | `tossctl strategy runs <strategy-id> [--triggered-only] [--limit] [--cursor]` | 공식 자동 주문 전략 실행 이력과 생성 주문 조회(공식 키 필요) |
+| `tossctl strategy delete <strategy-id> [--execute --confirm <token>]` | 공식 자동 주문 전략 삭제. 미리보기가 기본이며 `trading.strategy_delete` 설정과 공식 키 필요. 이미 접수된 주문은 취소하지 않음 |
 
 `orders official`은 웹 로그인 없이 공식 키만으로 동작하며 기본은 진행 중 주문(`OPEN`)입니다.
 체결·취소 등 끝난 주문은 `--status CLOSED`로 봅니다. 웹 세션 결과와 섞거나 자동으로 전환하지

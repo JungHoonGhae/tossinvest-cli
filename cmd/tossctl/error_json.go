@@ -12,6 +12,7 @@ import (
 	"github.com/JungHoonGhae/tossinvest-cli/internal/ops"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/privacy"
 	"github.com/JungHoonGhae/tossinvest-cli/internal/telemetry"
+	"github.com/JungHoonGhae/tossinvest-cli/internal/trading"
 	"github.com/spf13/cobra"
 )
 
@@ -81,9 +82,32 @@ func operationEffect(op ops.Operation) effect {
 const (
 	checkOrdersFirst = "The request may have reached the broker. Do not resend it. First check `tossctl orders list` and `tossctl orders completed` (with only an Open API key: `tossctl orders official`; for conditional orders: `tossctl order conditional list`), then ask the user."
 	// checkOrdersFirstMCP is the same advice in terms of catalog operations.
-	checkOrdersFirstMCP = "The request may have reached the broker. Do not resend it. First check pending_orders and completed_orders (with only an Open API key: orders; for conditional orders: conditional_orders), then ask the user."
-	checkStateFirst     = "The change may already have been applied. Read the current state back before trying again."
+	checkOrdersFirstMCP   = "The request may have reached the broker. Do not resend it. First check pending_orders and completed_orders (with only an Open API key: orders; for conditional orders: conditional_orders), then ask the user."
+	checkStrategyFirst    = "The strategy may already be deleted. Do not resend the request. First check `tossctl strategy show <strategy-id>`, then ask the user."
+	checkStrategyFirstMCP = "The strategy may already be deleted. Do not resend the request. First check strategy and strategy_runs, then ask the user."
+	checkStateFirst       = "The change may already have been applied. Read the current state back before trying again."
 )
+
+const deleteStrategyOperation = "delete_strategy"
+
+// deletesStrategy reports whether cmd's order effect is a strategy delete, whose
+// outcome shows in the strategy rather than in the order list.
+func deletesStrategy(cmd *cobra.Command) bool {
+	if cmd.CommandPath() == "tossctl strategy delete" {
+		return true
+	}
+	args := cmd.Flags().Args()
+	return cmd.Annotations["writes_state"] == "possible" && len(args) > 0 && args[0] == deleteStrategyOperation
+}
+
+// notSent reports a strategy delete, or its preview, that failed while reading
+// the strategy or the account, so the strategy is as it was.
+func notSent(err error) bool { return errors.Is(failureCause(err), trading.ErrNotSent) }
+
+func (report errorReport) withoutEffect() errorReport {
+	report.Next = "No delete was sent; the strategy is unchanged by this command. " + report.Next
+	return report
+}
 
 // describeFailure adds what a caller may safely do next to the shared failure
 // category. When it is unclear whether a write went through, it never suggests
@@ -91,7 +115,14 @@ const (
 func describeFailure(cmd *cobra.Command, err error, started bool) errorReport {
 	code, status := classifyCommandFailure(cmd, err, started)
 	report := errorReport{Code: code, Message: errorMessage(err), HTTPStatus: status, Next: nextStep(cmd, err, code)}
-	return report.settle(commandEffect(cmd), readsAPI(cmd), checkOrdersFirst)
+	check := checkOrdersFirst
+	if deletesStrategy(cmd) {
+		if notSent(err) {
+			return report.withoutEffect()
+		}
+		check = checkStrategyFirst
+	}
+	return report.settle(commandEffect(cmd), readsAPI(cmd), check)
 }
 
 // describeOperationFailure is describeFailure for an MCP call. op is nil when
@@ -112,10 +143,17 @@ func describeOperationFailure(op *ops.Operation, args map[string]any, err error)
 			what = operationEffect(*op)
 		}
 	}
-	if code == telemetry.ErrOrderUnconfirmed {
-		report.Next = checkOrdersFirstMCP
+	check := checkOrdersFirstMCP
+	if op != nil && op.ID == deleteStrategyOperation {
+		if notSent(err) {
+			return report.withoutEffect()
+		}
+		check = checkStrategyFirstMCP
 	}
-	return report.settle(what, reads, checkOrdersFirstMCP)
+	if code == telemetry.ErrOrderUnconfirmed {
+		report.Next = check
+	}
+	return report.settle(what, reads, check)
 }
 
 func reportOperationFailure(op *ops.Operation, args map[string]any, err error) any {
@@ -206,6 +244,9 @@ func nextStep(cmd *cobra.Command, err error, code telemetry.Error) string {
 	case telemetry.ErrBrokerAction:
 		return "Ask the user to finish the step in the Toss app or web, then start again from a new preview."
 	case telemetry.ErrBrokerRejected:
+		if errors.Is(failureCause(err), official.ErrOrderBlocked) {
+			return "Nothing was placed or changed. Ask the user to lift the order block in the Open API settings of the Toss app or web; they may have set it on purpose, so do not try another route."
+		}
 		return "The broker refused the order. Show the user the reason and start again from a new preview."
 	case telemetry.ErrOrderUnconfirmed:
 		return checkOrdersFirst

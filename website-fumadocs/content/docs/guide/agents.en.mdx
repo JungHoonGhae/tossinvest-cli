@@ -93,7 +93,7 @@ TOSSCTL_ERROR_FORMAT=json tossctl portfolio positions --output json
 | `http_4xx` · `http_other` · `decode` | Request refused, unexpected status, unreadable response | No |
 | `trading_gate` | Stopped by config or the `--execute`/`--confirm` check; nothing was sent | No |
 | `broker_action_required` · `broker_rejected` | Toss needs another step, order refused | No |
-| `order_unconfirmed` | May have been accepted. **Do not resend**; check `orders list` and `orders completed` first | No |
+| `order_unconfirmed` | May have been accepted. **Do not resend**; check `orders list` and `orders completed` (`strategy show` for a strategy delete) first | No |
 | `canceled` · `other` | Interrupted, unclassified | No |
 
 Values that look like tokens, cookies, account numbers, or emails are replaced with `***` in `message`.

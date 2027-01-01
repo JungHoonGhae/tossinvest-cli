@@ -22,7 +22,8 @@ explicitly allow them in `config.json`.
 
 - Without `place`, no order can be placed.
 - Selling requires the additional `sell` grant (the user scopes "buy-only / include sell").
-- `allow_live_order_actions` is the master kill switch for every live-account order.
+- `allow_live_order_actions` is the master kill switch for every live-account order and strategy delete.
+- Deleting an auto-order strategy also needs `strategy_delete`. It cannot be undone and does not cancel orders already placed.
 
 ## Two-step execution gate
 

@@ -106,6 +106,7 @@ func TestMutatingAnnotationOnTradeCommands(t *testing.T) {
 		"tossctl order conditional place":  true,
 		"tossctl order conditional cancel": true,
 		"tossctl order conditional modify": true,
+		"tossctl strategy delete":          true,
 	}
 	for _, c := range leafCommands(newRootCmd()) {
 		path := c.CommandPath()
@@ -141,6 +142,7 @@ func TestStateChangingCommandsDeclareRiskAndReversibility(t *testing.T) {
 		"tossctl order conditional place":           {"financial", "irreversible"},
 		"tossctl order conditional cancel":          {"financial", "irreversible"},
 		"tossctl order conditional modify":          {"financial", "irreversible"},
+		"tossctl strategy delete":                   {"financial", "irreversible"},
 		"tossctl paper init":                        {"simulation", "unknown"},
 		"tossctl paper deposit":                     {"simulation", "unknown"},
 		"tossctl paper order place":                 {"simulation", "irreversible-in-simulation"},

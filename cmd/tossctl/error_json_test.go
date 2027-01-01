@@ -63,6 +63,8 @@ var failures = []struct {
 	{&tossclient.StatusError{StatusCode: 302}, telemetry.ErrUnexpectedStatus, 302, false, telemetry.ErrOrderUnconfirmed},
 	{json.Unmarshal([]byte("<html>"), &struct{}{}), telemetry.ErrDecode, 0, false, telemetry.ErrOrderUnconfirmed},
 	{userFacingTradingError(config.Paths{}, trading.ErrConfirmMismatch), telemetry.ErrTradingGate, 0, false, telemetry.ErrTradingGate},
+	{fmt.Errorf("%w (status FINISHED)", trading.ErrStrategyEnded), telemetry.ErrTradingGate, 0, false, telemetry.ErrTradingGate},
+	{fmt.Errorf("%w: dummy", official.ErrOrderBlocked), telemetry.ErrBrokerRejected, 403, false, telemetry.ErrBrokerRejected},
 	{trading.ErrInteractiveAuthRequired, telemetry.ErrBrokerAction, 0, false, telemetry.ErrBrokerAction},
 	{&trading.PrepareRejectedError{StatusCode: 422}, telemetry.ErrBrokerRejected, 422, false, telemetry.ErrBrokerRejected},
 	{&trading.OutcomeUnknownError{Action: "place", Err: context.DeadlineExceeded}, telemetry.ErrOrderUnconfirmed, 0, false, telemetry.ErrOrderUnconfirmed},
@@ -83,6 +85,8 @@ func TestDescribeFailure(t *testing.T) {
 		"amend":       parsedCommand(t, "order", "amend"),
 		"conditional": parsedCommand(t, "order", "conditional", "cancel", "1"),
 		"ops":         parsedCommand(t, "ops", "call", "place_order"),
+		"strategy":    parsedCommand(t, "strategy", "delete", "strat-1", "--execute"),
+		"opsStrategy": parsedCommand(t, "ops", "call", "delete_strategy"),
 	}
 	for _, tc := range failures {
 		got := describeFailure(read, tc.err, true)
@@ -97,8 +101,12 @@ func TestDescribeFailure(t *testing.T) {
 			if got.Retryable {
 				t.Errorf("%s %s: an order must never be marked retryable", name, tc.code)
 			}
-			if !notSubmitted[got.Code] && !strings.Contains(got.Next, "tossctl orders list") {
-				t.Errorf("%s %s: must point at the order history first: %q", name, tc.code, got.Next)
+			check := "tossctl orders list"
+			if strings.HasSuffix(strings.ToLower(name), "strategy") {
+				check = "First check `tossctl strategy show"
+			}
+			if !notSubmitted[got.Code] && !strings.Contains(got.Next, check) {
+				t.Errorf("%s %s: must point at %q first: %q", name, tc.code, check, got.Next)
 			}
 		}
 	}
@@ -323,6 +331,23 @@ func TestErrorCodesAreDocumented(t *testing.T) {
 		for _, tc := range failures {
 			if !strings.Contains(string(body), "`"+string(tc.code)+"`") {
 				t.Errorf("%s does not list %s", file, tc.code)
+			}
+		}
+	}
+}
+
+// Renewing the key does not lift an order block, and the block may be deliberate.
+func TestOrderBlockedIsNotAnAuthProblem(t *testing.T) {
+	blocked := userFacingTradingError(config.Paths{}, fmt.Errorf("%w: dummy", official.ErrOrderBlocked))
+	cmd := describeFailure(parsedCommand(t, "order", "place", "--symbol", "AAPL", "--side", "buy"), blocked, true)
+	op, _ := ops.NewCatalog().Get("place_order")
+	for _, got := range []errorReport{cmd, describeOperationFailure(&op, map[string]any{"execute": true}, blocked)} {
+		if got.Retryable || !strings.Contains(got.Next, "order block") {
+			t.Errorf("got %+v", got)
+		}
+		for _, wrong := range []string{"renew", "reissue", "openapi login", "auth login", "allowed IP", "IP list"} {
+			if strings.Contains(got.Message+got.Next, wrong) {
+				t.Errorf("an order block must not suggest %q: %+v", wrong, got)
 			}
 		}
 	}

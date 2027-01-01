@@ -140,6 +140,7 @@ var koreanNames = map[string][]string{
 	"tax_overseas":                 {"양도소득세", "해외주식 세금"},
 	"strategies":                   {"전략 목록", "자동 주문 전략"},
 	"strategy":                     {"전략 상세", "전략 규칙"},
+	"delete_strategy":              {"전략 삭제", "자동 주문 전략 삭제"},
 	"strategy_runs":                {"전략 실행 이력", "전략 실행 기록"},
 	"tax_ria":                      {"양도세 절세", "절세 계좌"},
 	"theme_rankings":               {"테마 순위", "인기 테마"},

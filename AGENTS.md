@@ -20,7 +20,7 @@ Every leaf command carries machine-readable annotations:
   endpoints are unofficial and may change without notice.
 - `mutating: true`: the command can change account state (live trading). It is
   attached to `order place`, `order cancel`, `order amend`, `order conditional
-  place|cancel|modify`, and `ops call` (because that generic dispatcher can
+  place|cancel|modify`, `strategy delete`, and `ops call` (because that generic dispatcher can
   invoke write operations).
 - `writes_state: true`: a non-trading command changes a preference or resource.
   `writes_state: possible` on `ops call` means the selected operation decides;

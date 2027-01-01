@@ -23,7 +23,8 @@ application core + 로컬 상태 파일`로 나뉩니다. 일반 Toss Banking/My
 - opt-in 미국 옵션 모의투자: 격리 원장 조회·주문과 실주문 preview 전환
 - `orders completed`, `order show <id>` 기반 주문 상태 조회
   - 공식 Open API 주문 목록: `orders official` — 상태 원문 표시, 웹 세션과 섞거나 폴백하지 않음 (공식 키 필요)
-  - 공식 Open API 자동 주문 전략 조회: `strategy list/show/runs` — 목록·거래 규칙·실행 이력 조회, 읽기 전용 (공식 키 필요)
+  - 공식 Open API 자동 주문 전략 조회: `strategy list/show/runs` — 목록·거래 규칙·실행 이력 조회 (공식 키 필요)
+  - 공식 Open API 자동 주문 전략 삭제: `strategy delete` — `trading.strategy_delete` 게이트와 preview/confirm, 한 번만 전송하고 전략을 다시 읽어 확인. 전략 생성은 미지원
 - 거래내역 ledger: `transactions list/overview` — 매매/입출금/배당/주식입출고 + 현금 overview (KR/US, table/JSON/CSV, 200일 캡)
   - 공식 Open API 거래내역: `transactions ledger` — 결제일 기준 국내·미국 통합 목록, 한 페이지씩 커서로 (공식 키 필요)
 - 실시간 푸시: `push listen` — 토스 SSE 채널(`sse-message.tossinvest.com`) 구독으로 주문/가격/보유종목 변경 알림을 JSONL 스트림으로 출력 (이벤트 분류는 [`docs/reverse-engineering/push-events.md`](reverse-engineering/push-events.md))
@@ -271,6 +272,10 @@ official-only다. 조건주문은 모든 표면에서 official-only다. 현재 o
 자동 post-read를 하지 않으므로 transport error가 나면 성공/실패를 단정하지 않고 관련 주문
 상태를 확인한 뒤에만 재시도한다.
 
+`strategy delete`(ops/MCP `delete_strategy`)도 official-only이며 같은 게이트를 쓴다. 다만 확인
+토큰은 방금 읽은 전략의 이름·상태·종료일·규칙에 묶이고, 삭제 뒤 전략과 최근 실행 이력을 다시
+읽는다. 응답이 끊겨도 `DELETED`로 읽히면 성공으로 알리고, 아니면 결과를 알 수 없다고 알린다.
+
 ### 4. Paper simulation and live preview handoff
 
 ```mermaid
@@ -311,7 +316,7 @@ sequenceDiagram
 | WTS 사용자 설정 | `--execute` + 해당 preview의 `--confirm <token>`; 되돌릴 수 없는 삭제는 별도 acknowledgement | 계좌·세션·현재 상태에 묶인 토큰과 사후 재조회 |
 | 모의투자 | `experimental.paper_trading=true` + `--execute` (`simulation_execute`) | `/paper/` 격리 원장만 호출하며 실거래 권한을 부여하지 않음 |
 
-실거래의 기능별 게이트는 `place`, `cancel`, `amend`, `conditional`이고, `sell`과
+실거래의 기능별 게이트는 `place`, `cancel`, `amend`, `conditional`, `strategy_delete`이고, `sell`과
 `fractional`은 사용자 자가 제한이다. 환전 동의 자동화는
 `dangerous_automation.accept_fx_consent`로 별도 관리한다.
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -555,5 +556,38 @@ func TestLoadRejectsFutureSchemaVersion(t *testing.T) {
 	_, err := NewService(configPath).Load(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "schema_version") {
 		t.Fatalf("expected schema_version rejection, got %v", err)
+	}
+}
+
+// A config written before the setting existed must load with it off, and saving
+// another setting must not drop it.
+func TestStrategyDeleteSetting(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "config.json")
+	service := NewService(path)
+	for body, want := range map[string]bool{
+		`{"schema_version":1,"trading":{"cancel":true,"allow_live_order_actions":true}}`: false,
+		`{"schema_version":1,"trading":{"strategy_delete":true}}`:                        true,
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := service.Load(ctx)
+		if err != nil || cfg.Trading.StrategyDelete != want {
+			t.Errorf("%s: strategy_delete = %v, %v", body, cfg.Trading.StrategyDelete, err)
+		}
+		if got := slices.Contains(cfg.Trading.EnabledActions(), "strategy_delete"); got != want {
+			t.Errorf("%s: EnabledActions = %v", body, cfg.Trading.EnabledActions())
+		}
+		if err := service.SetExperimentalPaperTrading(ctx, true); err != nil {
+			t.Fatal(err)
+		}
+		if cfg, err = service.Load(ctx); err != nil || cfg.Trading.StrategyDelete != want {
+			t.Errorf("%s: after saving another setting: %v, %v", body, cfg.Trading.StrategyDelete, err)
+		}
+	}
+	if !(Trading{StrategyDelete: true}).AnyMutationEnabled() {
+		t.Error("strategy_delete alone opens a mutation path")
 	}
 }

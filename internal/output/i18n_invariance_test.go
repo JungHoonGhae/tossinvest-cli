@@ -203,6 +203,18 @@ func TestJSONOutputLanguageInvariant(t *testing.T) {
 				return WriteStrategyRuns(w, FormatJSON, strategyRunListFixture())
 			},
 		},
+		{
+			name: "strategyDeletePreview",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategyDeletePreview(w, FormatJSON, strategyDeletePreviewFixture())
+			},
+		},
+		{
+			name: "strategyDeleteResult",
+			render: func(w *bytes.Buffer) error {
+				return WriteStrategyDeleteResult(w, FormatJSON, strategyDeleteResultFixture(strategyOrdersFixture("SCHEDULED")))
+			},
+		},
 	}
 
 	for _, r := range renderers {

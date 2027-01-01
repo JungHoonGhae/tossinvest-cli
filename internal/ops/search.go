@@ -28,6 +28,7 @@ var searchKeywords = map[string]string{
 	"conditional_order":        "조건주문 상세 조건주문 예약주문 조회 단건 stop loss",
 	"strategies":               "자동 주문 전략 목록 전략 목록 매매 전략 strategy list",
 	"strategy":                 "전략 상세 전략 규칙 자동 주문 전략 상세 조회 단건 trading rules",
+	"delete_strategy":          "전략 삭제 자동 주문 전략 삭제 전략 중지 멈추기 strategy delete stop",
 	"strategy_runs":            "전략 실행 이력 전략 실행 기록 자동 주문 전략 실행 결과 runs history",
 	"sellable_quantity":        "팔 수 있는 수량 매도 가능 수량",
 	"order_funding":            "주문 가능 여부 필요 입금액 주문 가능 증거금 부족 금액 입금 환전 필요",
